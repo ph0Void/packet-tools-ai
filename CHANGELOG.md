@@ -1,0 +1,86 @@
+# Changelog
+
+Release notes for Packet Tools AI, newest first.
+
+## v1.3.7 — 2026-12-07
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.7.
+
+- Publishes the three npm packages together: `@packet-tools-ai/root` (installer + MCP runtime), `@packet-tools-ai/app` (web app with the AI SDK 7 backend) and `@packet-tools-ai/mcp`. The 1.3.6 release only published `root`, so 1.3.7 aligns the published artifacts with the repository version.
+- Requires **Node >= 22.12** for the web app and the desktop installer (AI SDK 7 is ESM-only and is loaded from CommonJS with `require(esm)`).
+
+## v1.3.6 — 2026-12-06
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.6.
+
+### Server (`@packet-tools/server`)
+
+- **Agent engine migrated to AI SDK 7** (`ai@7.1.1`) and the `@ai-sdk/*` v7 providers (OpenAI 4, Anthropic 4, Google 4, OpenAI-compatible 3, DeepSeek 3, Alibaba 2, Moonshot 3). LangChain, LangGraph and Deep Agents remain removed.
+- **CommonJS preserved**: AI SDK 7 is ESM-only and is loaded from the CJS build with `require(esm)`. `tsconfig` now uses `module: "node20"` + `moduleResolution: "node16"`, so the desktop's bytenode obfuscation keeps working. Runtime requires **Node >= 22.12**.
+- Migrated the v7 renames: `stepCountIs` -> `isStepCount`, `fullStream` -> `stream`, `system` -> `instructions`. The language-model fallback middleware now declares spec `v4`.
+- Removed `experimental_context`: tools receive the turn runtime through their closure (same object as before, so lazy loading and the duplicate guard are unchanged).
+- Chat image attachments now use the v7 `file` content part.
+- Grok keeps Chat Completions through `@ai-sdk/openai-compatible`; `@ai-sdk/xai` was removed because v5 dropped Chat Completions.
+- Anthropic prompt caching keeps travelling in `instructions` with its `providerOptions`.
+- Tests updated to the v4 model spec and the `grok.chat` provider id.
+
+### Web (`@packet-tools/web`)
+
+- Declares `ai@^7.1.1` explicitly (types only). No SSE contract or rendering changes: the chat still consumes the same custom events and the tool cards keep their states.
+
+### App and desktop
+
+- Node **>= 22.12** is enforced when launching the npm app and when packaging the desktop installer (the bundled Node is the build machine's runtime).
+
+## v1.3.5 — 2026-12-06
+
+Accumulated changes since v1.3.0. All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.5; the Packet Tracer extension interfaces ships as v1.2.7.
+
+### Cisco Packet Tracer (extension)
+
+- **`addModule` fixed**: the Packet Tracer API expects the slot **path** (`"0/0"`), not an index. The extension now resolves it with `getRootModule()` → `getModuleCount()`/`getModuleAt()` → `getSlotPath()`, accepts an explicit path, validates the model against `getSupportedModule()` and returns the new `interfaces`.
+- **Cloud and IoT tools**: `getCloudInfo`, `configureCloudConnection` (port bridging, sub-links, POTS numbers, DSL/cable), `getIotState` (Thing sensors, MCU/SBC programming output) and `mcuProject` (`start`, `stop`, `status`, `runCode`, `clearOutput`).
+- **`getDeviceApi`**: read-only diagnostic that lists a device's ports and the Packet Tracer API processes/methods it exposes.
+- **`setSimulationMode`** now understands `"realtime"`/`"simulation"` (previously any string enabled simulation).
+- **`skipBoot`** is only called when the method exists, so `Cloud-PT` no longer throws when adding a module.
+- **`linkType:"auto"` resolved** to serial/coaxial/console/modem and, for copper, straight with a cross retry; failures list both devices' free ports.
+- **`configurePcIp`** validates the host methods and returns a clear error instead of a `TypeError` on `MCU-PT`/`SBC-PT`.
+- **Console robustness**: waits for a booting console before sending, and trusts a valid prompt even when `isBooting()` stays `true` (2960 switches).
+- **`ping` over CLI** fills `sourceIp`/`targetIp`.
+- **Fixed crash** `Property 'getPort1' ... is not a function` when the canvas contains wireless-only IoT devices (`Thing`, `Light`).
+- Documented Packet Tracer limits: `Cloud-PT` has no IP/NAT/DHCP/DNS in the API, IoT sensors are not exposed on the tested models, `PLC` is not in this installation's catalog, and MCU projects must be created in the GUI.
+
+### MCP (`@packet-tools-ai/mcp`)
+
+- New tools: `packet_tracer_get_device_api`, `packet_tracer_get_iot_state`, `packet_tracer_mcu_project`, `packet_tracer_get_cloud_info`, `packet_tracer_configure_cloud_connection`.
+- `packet_tracer_configure_ios_device`: retries the batch (sending an Enter to wake the console) and falls back to `runDeviceCommands` when the two-phase engine still rejects it.
+- `packet_tracer_add_module`: `slot` accepts an index (0-3) or a path such as `"0/0"`.
+- Database-backed connection manager for SSH, Telnet, serial, GNS3, EVE-NG, PNetLab, Containerlab and Packet Tracer.
+
+### Server (`@packet-tools/server`)
+
+- Console engine: per-device mutex, automatic chunking of long batches (8 commands), config-mode confirmation and interactive-prompt handling, with a new `pt-consola-lotes` test suite.
+- Durable HITL approvals that rehydrate after a reload, live autonomous mode, and cancellable turns.
+- LLM provider layer phase 1 (registry, factory, resolver, encrypted secrets).
+- Chat token usage persisted per chat and streamed as the additive `usage` SSE event.
+
+### Web (`@packet-tools/web`)
+
+- Rehydratable HITL and plan option cards in the chat.
+- Animated ECG trace behind the login card.
+- Removed the free-model warning from chat.
+
+### Virtual labs and tooling
+
+- EVE-NG and PNetLab integrated as connections, agent tools and MCP tools.
+- Containerlab: lab editor, runtime and MCP tools.
+
+### CLI
+
+- `packet-tools-ai update`: checks the npm registry, detects global/local/npx installs and updates with confirmation (`--check`, `--json`, `--yes`, `--pre`), covered by `scripts/verify-update.mjs`.
+
+## v1.3.0 — 2026-12-05
+
+- Agent engine migrated to **AI SDK 6** (`ToolLoopAgent`); LangChain, LangGraph and Deep Agents removed.
+- Per-chat token usage with the `ChatContextMeter` in the chat header.
+- Multi-agent specialists rebuilt on AI SDK 6 with HITL approvals through `ApprovalBroker`.

@@ -1,0 +1,19 @@
+-- Ampliación de los enums `AiProvider` y `TypeDevice`.
+--
+-- SQLite guarda los enums como TEXT **sin restricción CHECK**, así que añadir valores a un
+-- enum de Prisma no genera ningún DDL: la tabla ya acepta cualquier cadena y ninguna fila
+-- existente deja de ser válida. `prisma migrate dev` lo detecta como "Already in sync" y
+-- por eso esta migración no lleva SQL.
+--
+-- Lo que SÍ cambia es el cliente generado (`src/prisma/generated`), que es quien valida el
+-- enum al deserializar una fila: mientras no se regeneraba, un proveedor guardado como
+-- GROK o un dispositivo como FORTIGATE se leían con el enum viejo y fallaban. De ahí que
+-- esta migración exista: queda registrada para que el runner de escritorio
+-- (`src/desktop/Bootstrap.ts`) y `prisma migrate deploy` la apliquen en instalaciones
+-- limpias y para que el historial coincida con el schema.
+--
+-- AiProvider añade: GROK, DEEPSEEK, ZAI, XIAOMI, QWEN, MOONSHOT, META.
+-- TypeDevice añade: FORTIGATE, H3C, PALO_ALTO, ARISTA, VYOS (y confirma JUNIPER).
+--
+-- Los valores nuevos son retrocompatibles por construcción: sólo se pueden escribir a
+-- partir de esta versión, así que no hay backfill ni rewrites que hacer.

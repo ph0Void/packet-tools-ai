@@ -1,0 +1,80 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+
+# temp
+/.turbo
+
+# other
+# OJO: `scripts/` NO se ignora entero. `scripts/build.mjs` es el que fuerza
+# NODE_ENV=production antes de `next build` (el `.env` de la raiz exporta
+# NODE_ENV=development y rompe el prerender; ver AGENTS.md). Sin este fichero
+# versionado, un clon limpio no puede construir el web: `npm run build` falla.
+# `scripts/check-tooloutput.ts` es el check ejecutable de los parsers puros de
+# la salida de herramientas, `scripts/check-turno-corte.ts` el del final de un
+# turno (cancelación/presupuesto/error y el reintento real),
+# `scripts/check-adjuntos.ts` el de la lectura de adjuntos por endpoint y
+# `scripts/check-comandos-standard.ts` el de los comandos de una automatización
+# `STANDARD` (lectura del `payload` y protocolos admitidos); el web no tiene tests
+# (ver AGENTS.md).
+# `scripts/check-validacion-equipos.ts` es el de la selección de equipos por
+# automatización (misma marca en `STANDARD`, GNS3 fuera de lo manual, tope de
+# 20 equipos e ids colgantes descartados).
+# `scripts/check-informes.ts` es el del informe generado (`normalizarReporte` y el
+# segmento `report` en la historia: anidado, campos planos y descartes).
+# `scripts/check-chat-ux.ts` cubre las opciones de plan por tarjeta, el aviso de
+# modelo gratuito y la normalización defensiva de aprobaciones pendientes.
+# `scripts/check-containerlab.ts` cubre el parser de topologías, el layout, el
+# merge de runtime, los LEDs y el escape HTML del resaltador de YAML.
+# `scripts/check-edicion-containerlab.ts` cubre los helpers puros que añaden y
+# eliminan nodos/enlaces en el YAML sin tocar React.
+/scripts/*
+!/scripts/build.mjs
+!/scripts/check-tooloutput.ts
+!/scripts/check-turno-corte.ts
+!/scripts/check-adjuntos.ts
+!/scripts/check-comandos-standard.ts
+!/scripts/check-validacion-equipos.ts
+!/scripts/check-informes.ts
+!/scripts/check-chat-ux.ts
+!/scripts/check-containerlab.ts
+!/scripts/check-edicion-containerlab.ts
