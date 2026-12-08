@@ -67,6 +67,8 @@ next-env.d.ts
 # merge de runtime, los LEDs y el escape HTML del resaltador de YAML.
 # `scripts/check-edicion-containerlab.ts` cubre los helpers puros que añaden y
 # eliminan nodos/enlaces en el YAML sin tocar React.
+# `scripts/check-yaml-autocomplete.ts` cubre las sugerencias contextuales del
+# editor YAML (claves, catálogo, endpoints, prefijo, reemplazo y límites).
 /scripts/*
 !/scripts/build.mjs
 !/scripts/check-tooloutput.ts
@@ -78,3 +80,4 @@ next-env.d.ts
 !/scripts/check-chat-ux.ts
 !/scripts/check-containerlab.ts
 !/scripts/check-edicion-containerlab.ts
+!/scripts/check-yaml-autocomplete.ts

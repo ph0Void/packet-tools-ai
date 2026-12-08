@@ -1,7 +1,7 @@
 export const EDITOR_MIN_WIDTH = 280;
 export const CANVAS_MIN_WIDTH = 320;
 export const EDITOR_MAX_WIDTH = 900;
-export const EDITOR_DEFAULT_WIDTH = 620;
+export const EDITOR_DEFAULT_WIDTH = 440;
 
 export const CONSOLE_MIN_HEIGHT = 110;
 export const CONSOLE_DEFAULT_HEIGHT = 220;
@@ -28,13 +28,17 @@ export type CollapseField = "editorCollapsed" | "canvasCollapsed" | "consoleColl
 export const LAYOUT_DEFAULTS: Readonly<ContainerlabLayout> = Object.freeze({
   editorWidth: EDITOR_DEFAULT_WIDTH,
   consoleHeight: CONSOLE_DEFAULT_HEIGHT,
-  editorCollapsed: false,
+  editorCollapsed: true,
   canvasCollapsed: false,
-  consoleCollapsed: false,
+  consoleCollapsed: true,
 });
 
 function numeroSeguro(valor: unknown, respaldo: number): number {
   return typeof valor === "number" && Number.isFinite(valor) ? valor : respaldo;
+}
+
+function booleanoSeguro(valor: unknown, respaldo: boolean): boolean {
+  return typeof valor === "boolean" ? valor : respaldo;
 }
 
 export function clampEditorWidth(value: unknown, containerWidth: unknown): number {
@@ -65,9 +69,17 @@ export function normalizarLayout(raw: unknown): ContainerlabLayout {
   return {
     editorWidth: clampEditorWidth(datos.editorWidth, ANCHO_REFERENCIA),
     consoleHeight: clampConsoleHeight(datos.consoleHeight, ALTO_REFERENCIA),
-    editorCollapsed: datos.editorCollapsed === true,
-    canvasCollapsed: datos.canvasCollapsed === true,
-    consoleCollapsed: datos.consoleCollapsed === true,
+    editorCollapsed: booleanoSeguro(datos.editorCollapsed, LAYOUT_DEFAULTS.editorCollapsed),
+    canvasCollapsed: booleanoSeguro(datos.canvasCollapsed, LAYOUT_DEFAULTS.canvasCollapsed),
+    consoleCollapsed: booleanoSeguro(datos.consoleCollapsed, LAYOUT_DEFAULTS.consoleCollapsed),
+  };
+}
+
+export function migrarLayout(raw: unknown): ContainerlabLayout {
+  return {
+    ...normalizarLayout(raw),
+    editorCollapsed: LAYOUT_DEFAULTS.editorCollapsed,
+    consoleCollapsed: LAYOUT_DEFAULTS.consoleCollapsed,
   };
 }
 

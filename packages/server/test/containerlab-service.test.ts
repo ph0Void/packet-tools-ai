@@ -24,11 +24,22 @@ class FakeRunner implements ContainerlabRunner {
 
   readonly inspectAll: Record<string, unknown[]> = {};
 
+  readonly runs: Array<{ bin: string; args: string[]; options?: RunOptions }> = [];
+
+  readonly streamRuns: Array<{ bin: string; args: string[] }> = [];
+
   streamGate: Promise<void> | null = null;
+
+  saveGate: Promise<void> | null = null;
+
+  saveStarted = false;
+
+  saveFails = false;
 
   private readonly mtimes = new Map<string, number>();
 
-  async run(_bin: string, args: string[], _options?: RunOptions): Promise<RunResult> {
+  async run(bin: string, args: string[], options?: RunOptions): Promise<RunResult> {
+    this.runs.push({ bin, args, options });
     if (args[0] === "inspect") {
       if (args.includes("--all")) {
         return {
@@ -60,10 +71,16 @@ class FakeRunner implements ContainerlabRunner {
   }
 
   async runStream(
-    _bin: string,
+    bin: string,
     args: string[],
     _options: RunStreamOptions,
   ): Promise<RunResult> {
+    this.streamRuns.push({ bin, args });
+    if (args[0] === "save") {
+      this.saveStarted = true;
+      if (this.saveFails) throw new Error("save-fail");
+      if (this.saveGate) await this.saveGate;
+    }
     if (args[0] === "deploy" && this.streamGate) await this.streamGate;
     return { stdout: "", stderr: "", code: 0, timedOut: false };
   }
@@ -476,5 +493,406 @@ describe("ContainerlabService robustez de archivos y locks", () => {
     } catch (error) {
       expect((error as { code?: string }).code).toBe("TERMINAL");
     }
+  });
+});
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const LAB_PLAIN = `name: lab
+topology:
+  nodes:
+    a:
+      kind: linux
+      image: alpine:latest
+`;
+
+function servicioCon(runner: FakeRunner): ContainerlabService {
+  const servicio = new ContainerlabService(async () => runner);
+  (servicio as unknown as { auditar: () => Promise<void> }).auditar = async () => undefined;
+  return servicio;
+}
+
+function conContenedor(estado: "running" | "exited" | "starting" = "running"): unknown[] {
+  return [{ container_name: "clab-lab-a", state: estado, status: estado === "running" ? "Up (healthy)" : estado }];
+}
+
+describe("ContainerlabClient.execArgv (sin shell)", () => {
+  it("valida contenedor, argv y byte nulo", async () => {
+    const client = new ContainerlabClient(new FakeRunner());
+    await expect(client.execArgv("bad name", ["sh", "-lc", "x"])).rejects.toMatchObject({
+      code: "INVALID",
+    });
+    await expect(client.execArgv("clab-lab-a", [])).rejects.toMatchObject({ code: "INVALID" });
+    await expect(client.execArgv("clab-lab-a", ["echo", "a\u0000b"])).rejects.toMatchObject({
+      code: "INVALID",
+    });
+  });
+
+  it("pasa -i y stdin sin envolver en shell", async () => {
+    const runner = new FakeRunner();
+    const client = new ContainerlabClient(runner);
+    await client.execArgv("clab-lab-a", ["vtysh", "-c", "show running-config"], { stdin: "x" });
+    const ultima = runner.runs[runner.runs.length - 1];
+    expect(ultima.bin).toBe(envConfig.CONTAINERLAB_DOCKER_BIN);
+    expect(ultima.args).toEqual([
+      "exec",
+      "-i",
+      "clab-lab-a",
+      "vtysh",
+      "-c",
+      "show running-config",
+    ]);
+    expect(ultima.options?.stdin).toBe("x");
+
+    await client.execArgv("clab-lab-a", ["vtysh", "-c", "show running-config"]);
+    const sinStdin = runner.runs[runner.runs.length - 1];
+    expect(sinStdin.args[1]).toBe("clab-lab-a");
+    expect(sinStdin.options?.stdin).toBeUndefined();
+  });
+});
+
+describe("ContainerlabService.execNodeArgv: nodo desplegado y en ejecuci�n", () => {
+  it("distingue no desplegado, parado y running", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+
+    await expect(
+      servicio.execNodeArgv(ACTOR, "lab", "a", ["vtysh", "-c", "show running-config"]),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    runner.inspectAll.lab = conContenedor("exited");
+    await expect(
+      servicio.execNodeArgv(ACTOR, "lab", "a", ["vtysh", "-c", "show running-config"]),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+
+    runner.inspectAll.lab = conContenedor("running");
+    const resultado = await servicio.execNodeArgv(ACTOR, "lab", "a", [
+      "vtysh",
+      "-c",
+      "show running-config",
+    ]);
+    expect(resultado.container).toBe("clab-lab-a");
+    expect(runner.runs.some((llamada) => llamada.args[0] === "exec")).toBe(true);
+  });
+});
+
+describe("ContainerlabService.applyNodeConfig", () => {
+  it("dryRun pasa por el lock del laboratorio", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = conContenedor("running");
+
+    let liberar: () => void = () => undefined;
+    runner.streamGate = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    await servicio.deploy(ACTOR, "lab", {});
+    await expect(
+      servicio.applyNodeConfig(ACTOR, "lab", "a", {
+        commands: ["ip link set eth1 up"],
+        mode: "shell",
+        dryRun: true,
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    liberar();
+    await servicio.waitOperation("lab", 5_000);
+  });
+
+  it("aplica la blocklist antes de ejecutar", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = conContenedor("running");
+
+    await expect(
+      servicio.applyNodeConfig(ACTOR, "lab", "a", {
+        commands: ["rm -rf /"],
+        mode: "shell",
+      }),
+    ).rejects.toMatchObject({ code: "EXEC_BLOQUEADO" });
+    expect(runner.runs.some((llamada) => llamada.args[0] === "exec")).toBe(false);
+  });
+
+  it("verifica con el plan de lectura y respeta save=false", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = conContenedor("running");
+
+    const resultado = await servicio.applyNodeConfig(ACTOR, "lab", "a", {
+      commands: ["ip link set eth1 up"],
+      mode: "shell",
+      verify: ["ip route"],
+      save: false,
+    });
+    expect(resultado.dryRun).toBe(false);
+    if (resultado.dryRun) throw new Error("deb�a ejecutar");
+    expect(resultado.saved).toBe(false);
+    expect(resultado.verify).toHaveLength(1);
+    expect(resultado.verify[0].command).toContain("ip route");
+    expect(runner.runs.filter((llamada) => llamada.args[0] === "exec")).toHaveLength(2);
+    expect(runner.streamRuns.some((llamada) => llamada.args[0] === "save")).toBe(false);
+  });
+
+  it("guarda dentro del lock: un segundo apply recibe CONFLICT mientras corre el save", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = conContenedor("running");
+
+    let liberar: () => void = () => undefined;
+    runner.saveGate = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    runner.saveStarted = false;
+    const primera = servicio.applyNodeConfig(ACTOR, "lab", "a", {
+      commands: ["ip link set eth1 up"],
+      mode: "shell",
+      save: true,
+    });
+    for (let intento = 0; intento < 500 && !runner.saveStarted; intento += 1) await delay(2);
+
+    await expect(
+      servicio.applyNodeConfig(ACTOR, "lab", "a", {
+        commands: ["ip link set eth1 up"],
+        mode: "shell",
+        dryRun: true,
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+
+    liberar();
+    const resultado = await primera;
+    expect(resultado.dryRun).toBe(false);
+    if (resultado.dryRun) throw new Error("deb�a ejecutar");
+    expect(resultado.saved).toBe(true);
+    expect(resultado.saveError).toBeNull();
+    expect(runner.streamRuns.some((llamada) => llamada.args[0] === "save")).toBe(true);
+  });
+
+  it("si el save falla conserva el resultado de la aplicaci�n", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = conContenedor("running");
+    runner.saveFails = true;
+
+    const resultado = await servicio.applyNodeConfig(ACTOR, "lab", "a", {
+      commands: ["ip link set eth1 up"],
+      mode: "shell",
+    });
+    if (resultado.dryRun) throw new Error("deb�a ejecutar");
+    expect(resultado.results).toHaveLength(1);
+    expect(resultado.saved).toBe(false);
+    expect(resultado.saveError).toContain("save-fail");
+  });
+});
+
+describe("ContainerlabService.setStartupConfig: confinamiento por laboratorio", () => {
+  const YAML_CON_COMENTARIO = `# cabecera del laboratorio
+name: lab
+topology:
+  nodes:
+    a:
+      kind: frr
+      image: frrouting/frr:latest
+`;
+
+  it("por defecto escribe configs/<lab>/<node>.cfg y actualiza el YAML", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    const root = rootLocal();
+    runner.files.set(`${root}/lab.clab.yml`, YAML_CON_COMENTARIO);
+
+    const resultado = await servicio.setStartupConfig(ACTOR, "lab", "a", "hostname a\n");
+    expect(resultado.configPath).toBe("configs/lab/a.cfg");
+    expect(runner.files.get(`${path.join(root, "configs", "lab", "a.cfg")}`)).toBe("hostname a\n");
+    const yaml = runner.files.get(`${root}/lab.clab.yml`) ?? "";
+    expect(yaml).toContain("# cabecera del laboratorio");
+    expect(yaml).toContain("startup-config: configs/lab/a.cfg");
+    expect([...runner.files.keys()].some((ruta) => ruta.endsWith(".tmp"))).toBe(false);
+  });
+
+  it("acepta una ruta expl�cita dentro de configs/<lab>/ y la conserva", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    const root = rootLocal();
+    runner.files.set(`${root}/lab.clab.yml`, YAML_CON_COMENTARIO);
+
+    const resultado = await servicio.setStartupConfig(
+      ACTOR,
+      "lab",
+      "a",
+      "hostname a\n",
+      "configs/lab/leaf-a.cfg",
+    );
+    expect(resultado.configPath).toBe("configs/lab/leaf-a.cfg");
+    expect(runner.files.has(`${path.join(root, "configs", "lab", "leaf-a.cfg")}`)).toBe(true);
+  });
+
+  it("rechaza rutas de otro lab, extensiones de YAML y dotfiles", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, YAML_CON_COMENTARIO);
+
+    for (const ruta of [
+      "otro-lab.clab.yml",
+      "configs/otro/leaf1.cfg",
+      "configs/lab/config.clab.yml",
+      "configs/lab/config.yml",
+      "configs/lab/config.yaml",
+      "configs/lab/data.json",
+      "configs/lab/.deployed-hashes.json",
+    ]) {
+      await expect(
+        servicio.setStartupConfig(ACTOR, "lab", "a", "x\n", ruta),
+        ruta,
+      ).rejects.toMatchObject({ code: "INVALID" });
+    }
+  });
+
+  it("dos laboratorios con el mismo nodo generan rutas distintas", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    const root = rootLocal();
+    const yaml = (nombre: string) =>
+      `name: ${nombre}\ntopology:\n  nodes:\n    leaf1:\n      kind: frr\n      image: frrouting/frr:latest\n`;
+    runner.files.set(`${root}/lab1.clab.yml`, yaml("lab1"));
+    runner.files.set(`${root}/lab2.clab.yml`, yaml("lab2"));
+
+    const uno = await servicio.setStartupConfig(ACTOR, "lab1", "leaf1", "a\n");
+    const dos = await servicio.setStartupConfig(ACTOR, "lab2", "leaf1", "b\n");
+    expect(uno.configPath).toBe("configs/lab1/leaf1.cfg");
+    expect(dos.configPath).toBe("configs/lab2/leaf1.cfg");
+    expect(uno.configPath).not.toBe(dos.configPath);
+  });
+
+  it("no sigue un symlink de la carpeta de configs fuera de la ra�z", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, YAML_CON_COMENTARIO);
+    const original = runner.realPath.bind(runner);
+    runner.realPath = async (ruta: string) =>
+      ruta.replace(/\\/g, "/").includes("/configs/")
+        ? path.resolve("C:/fuera/de/la/raiz/escape.cfg")
+        : original(ruta);
+
+    await expect(
+      servicio.setStartupConfig(ACTOR, "lab", "a", "x\n", "configs/lab/a.cfg"),
+    ).rejects.toMatchObject({ code: "INVALID_NAME" });
+  });
+
+  it("rechaza configs/<lab> como symlink hacia otro laboratorio dentro de la raíz", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    const root = rootLocal();
+    runner.files.set(`${root}/lab.clab.yml`, YAML_CON_COMENTARIO);
+    // El destino del symlink ya tiene contenido, así `realPath(configs)` resuelve.
+    runner.files.set(path.join(root, "configs", "lab2", "keep.cfg"), "x");
+
+    const carpetaLab = path.resolve(root, "configs", "lab");
+    const carpetaLab2 = path.resolve(root, "configs", "lab2");
+    const original = runner.realPath.bind(runner);
+    runner.realPath = async (ruta: string) => {
+      if (path.resolve(ruta) === carpetaLab) return carpetaLab2;
+      return original(ruta);
+    };
+
+    await expect(
+      servicio.setStartupConfig(ACTOR, "lab", "a", "x\n", "configs/lab/a.cfg"),
+    ).rejects.toMatchObject({ code: "INVALID_NAME" });
+    expect(runner.files.has(path.join(root, "configs", "lab", "a.cfg"))).toBe(false);
+    expect(runner.files.has(path.join(root, "configs", "lab2", "a.cfg"))).toBe(false);
+  });
+});
+
+describe("ContainerlabService.waitReady", () => {
+  it("sin despliegue o sin nodos devuelve ready:false al instante", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = [];
+
+    const inicio = Date.now();
+    const resultado = await servicio.waitReady(ACTOR, "lab", 60);
+    expect(resultado.ready).toBe(false);
+    expect(resultado.status.nodes).toEqual([]);
+    expect(Date.now() - inicio).toBeLessThan(1_000);
+  });
+
+  it("respeta el timeout con nodos que no arrancan", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = conContenedor("starting");
+
+    const inicio = Date.now();
+    const resultado = await servicio.waitReady(ACTOR, "lab", 5);
+    expect(resultado.ready).toBe(false);
+    expect(Date.now() - inicio).toBeGreaterThanOrEqual(4_000);
+  }, 20_000);
+});
+
+describe("ContainerlabService.nodeInterfaces", () => {
+  it("distingue nodo inexistente en el YAML y nodo no desplegado", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+
+    await expect(servicio.nodeInterfaces(ACTOR, "lab", "zzz")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    await expect(servicio.nodeInterfaces(ACTOR, "lab", "a")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("procesa todos los nodos en tandas y los devuelve completos", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    const nodos = Array.from({ length: 9 }, (_, indice) => indice + 1);
+    const yaml = `name: lab\ntopology:\n  nodes:\n${nodos
+      .map((numero) => `    a${numero}:\n      kind: linux\n`)
+      .join("")}`;
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, yaml);
+    runner.inspectAll.lab = nodos.map((numero) => ({
+      container_name: `clab-lab-a${numero}`,
+      state: "running",
+    }));
+
+    const resultado = await servicio.nodeInterfaces(ACTOR, "lab");
+    expect(resultado).toHaveLength(9);
+    expect(resultado.map((entrada) => entrada.node)).toEqual(
+      nodos.map((numero) => `a${numero}`),
+    );
+  });
+});
+
+describe("ContainerlabService.pingNode y pullImage", () => {
+  it("rechaza destinos e im�genes inv�lidas antes de ejecutar", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = conContenedor("running");
+
+    await expect(
+      servicio.pingNode(ACTOR, "lab", "a", "8.8.8.8; rm -rf /"),
+    ).rejects.toMatchObject({ code: "INVALID" });
+    await expect(servicio.pullImage(ACTOR, "../evil:latest")).rejects.toMatchObject({
+      code: "INVALID",
+    });
+    expect(runner.runs.some((llamada) => llamada.args[0] === "pull")).toBe(false);
+  });
+
+  it("descarga con un timeout acotado al step", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    const resultado = await servicio.pullImage(ACTOR, "ghcr.io/nokia/srlinux:latest");
+    expect(resultado.image).toBe("ghcr.io/nokia/srlinux:latest");
+    const pull = runner.runs.find((llamada) => llamada.args[0] === "pull");
+    expect(pull?.options?.timeoutMs).toBe(300_000);
   });
 });

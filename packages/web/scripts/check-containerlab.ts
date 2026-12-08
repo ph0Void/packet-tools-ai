@@ -10,6 +10,7 @@ import {
   type RuntimeNodeView,
 } from "../src/component/containerlab/topology";
 import { kindStyle } from "../src/component/containerlab/kindStyles";
+import { calcularBandas } from "../src/component/containerlab/bandasTopologia";
 import { resaltarYaml } from "../src/component/containerlab/resaltarYaml";
 import {
   CANVAS_MIN_WIDTH,
@@ -24,6 +25,7 @@ import {
   clampConsoleHeight,
   clampEditorWidth,
   layoutInicial,
+  migrarLayout,
   normalizarLayout,
   resetConsoleHeight,
   resetEditorWidth,
@@ -276,12 +278,87 @@ check("bridge se reconoce como switch", kindStyle("bridge").icon === "network");
 check("kind desconocido tiene fallback", kindStyle("raro-increible").icon === "boxes");
 check("kind vacío tiene fallback legible", kindStyle(null).label.length > 0);
 check("consola por kind", kindStyle("frr").consoleCommand === "vtysh");
+check("router, switch y host conservan icono", kindStyle("frr").icon === "router" && kindStyle("arista_ceos").icon === "network" && kindStyle("linux").icon === "server" && kindStyle("host").icon === "monitor");
+check("firewall y seguridad usan escudo", kindStyle("paloalto").icon === "firewall" && kindStyle("fortinet").icon === "firewall" && kindStyle("firewall").family === "security");
+check("cliente/terminal usa terminal", kindStyle("client").icon === "terminal" && kindStyle("pc").icon === "terminal");
 check(
   "kinds exponen clave i18n (sin texto fijo en la UI)",
   kindStyle("frr").labelKey === "frr" &&
     kindStyle("ovs-bridge").labelKey === "ovs" &&
     kindStyle(null).labelKey === "unknown",
 );
+
+section("bandas CLOS");
+
+const topoCLOS = parseTopology(`name: clos
+topology:
+  groups:
+    super-spine: { kind: frr }
+    spine: { kind: frr }
+    leaf: { kind: frr }
+    hosts: { kind: linux }
+  nodes:
+    ss1: { group: super-spine }
+    ss2: { group: super-spine }
+    sp1: { group: spine }
+    sp2: { group: spine }
+    lf1: { group: leaf }
+    lf2: { group: leaf }
+    h1: { group: hosts }
+    h2: { group: hosts }
+    aislado: {}
+  links:
+    - endpoints: ["ss1:eth1", "sp1:eth1"]
+`);
+const nodosCLOS = buildNodesAndEdges(topoCLOS, null, "UNDEFINED").nodes;
+const bandasCLOS = calcularBandas(topoCLOS, nodosCLOS);
+const rolPorGrupo: Record<string, string> = {
+  "super-spine": "superSpine",
+  spine: "spine",
+  leaf: "leaf",
+  hosts: "hosts",
+};
+check("bandas por grupo", bandasCLOS.map((b) => b.rol).join(",") === "superSpine,spine,leaf,hosts", bandasCLOS.map((b) => b.rol).join(","));
+check("cada banda cuenta al menos dos nodos", bandasCLOS.every((b) => b.count >= 2));
+check("un nodo aislado no crea banda", !bandasCLOS.some((b) => b.count === 1));
+check(
+  "bounds: cada banda contiene todos sus miembros con márgenes",
+  bandasCLOS.every((banda) => {
+    const miembros = nodosCLOS.filter(
+      (nodo) => rolPorGrupo[nodo.data.info.group ?? ""] === banda.rol,
+    );
+    return (
+      miembros.length === banda.count &&
+      miembros.every(
+        (nodo) =>
+          nodo.position.x >= banda.x + 40 &&
+          nodo.position.y >= banda.y + 48 &&
+          nodo.position.x <= banda.x + banda.width - 220 &&
+          nodo.position.y <= banda.y + banda.height - 120,
+      )
+    );
+  }),
+  JSON.stringify(bandasCLOS),
+);
+check(
+  "ids de banda no colisionan con nodos reales",
+  bandasCLOS.every((b) => b.id === `banda::${b.rol}` && !nodosCLOS.some((n) => n.id === b.id)),
+);
+check("bandas ordenadas por Y", bandasCLOS.every((b, i) => i === 0 || (bandasCLOS[i - 1]?.y ?? 0) <= b.y));
+const topoPrefijos = parseTopology(`name: prefijos
+topology:
+  nodes:
+    spine-a: {}
+    spine-b: {}
+    leaf-a: {}
+    leaf-b: {}
+    server-a: {}
+    server-b: {}
+    otro: {}
+`);
+const bandasPrefijos = calcularBandas(topoPrefijos, buildNodesAndEdges(topoPrefijos, null, "UNDEFINED").nodes);
+check("bandas por prefijo de nombre", bandasPrefijos.map((b) => b.rol).join(",") === "spine,leaf,hosts", bandasPrefijos.map((b) => b.rol).join(","));
+check("topología sin nodos no genera bandas", calcularBandas(topoCLOS, []).length === 0);
 
 section("resaltarYaml (escapa HTML)");
 
@@ -665,12 +742,13 @@ check("consola limitada al 55vh", clampConsoleHeight(9999, 800) === 440);
 check("NaN de consola usa la altura por defecto", clampConsoleHeight(Number.NaN, 800) === CONSOLE_DEFAULT_HEIGHT);
 check("viewport inválido no rompe la consola", clampConsoleHeight(900, Number.NaN) === CONSOLE_DEFAULT_HEIGHT);
 check(
-  "layout inicial usa los defaults",
-  layoutInicial().editorWidth === EDITOR_DEFAULT_WIDTH &&
+  "layout inicial usa los defaults (canvas primero)",
+  EDITOR_DEFAULT_WIDTH === 440 &&
+    layoutInicial().editorWidth === EDITOR_DEFAULT_WIDTH &&
     layoutInicial().consoleHeight === CONSOLE_DEFAULT_HEIGHT &&
-    !layoutInicial().editorCollapsed &&
+    layoutInicial().editorCollapsed &&
     !layoutInicial().canvasCollapsed &&
-    !layoutInicial().consoleCollapsed,
+    layoutInicial().consoleCollapsed,
 );
 check(
   "normaliza JSON de layout corrupto",
@@ -685,15 +763,33 @@ check(
     return (
       normalizado.editorWidth === EDITOR_MIN_WIDTH &&
       normalizado.consoleHeight === CONSOLE_DEFAULT_HEIGHT &&
-      !normalizado.editorCollapsed &&
+      normalizado.editorCollapsed &&
       !normalizado.canvasCollapsed &&
-      !normalizado.consoleCollapsed
+      normalizado.consoleCollapsed
     );
   })(),
 );
 check(
   "normaliza null con defaults",
   JSON.stringify(normalizarLayout(null)) === JSON.stringify(LAYOUT_DEFAULTS),
+);
+check(
+  "migración v2 conserva tamaños y colapsa los paneles",
+  (() => {
+    const migrado = migrarLayout({
+      editorWidth: 700,
+      consoleHeight: 340,
+      editorCollapsed: false,
+      consoleCollapsed: false,
+    });
+    return (
+      migrado.editorWidth === 700 &&
+      migrado.consoleHeight === 340 &&
+      migrado.editorCollapsed &&
+      migrado.consoleCollapsed &&
+      !migrado.canvasCollapsed
+    );
+  })(),
 );
 check(
   "toggle de colapso idempotente",

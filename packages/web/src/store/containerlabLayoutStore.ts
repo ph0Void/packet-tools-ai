@@ -7,6 +7,7 @@ import {
   clampConsoleHeight,
   clampEditorWidth,
   layoutInicial,
+  migrarLayout,
   normalizarLayout,
   type ContainerlabLayout,
 } from "@/component/containerlab/layout";
@@ -41,6 +42,8 @@ export const useContainerlabLayoutStore = create<ContainerlabLayoutState>()(
     }),
     {
       name: "containerlab-layout-storage",
+      version: 2,
+      migrate: (persistido) => migrarLayout(persistido),
       partialize: (estado) => ({
         editorWidth: estado.editorWidth,
         consoleHeight: estado.consoleHeight,

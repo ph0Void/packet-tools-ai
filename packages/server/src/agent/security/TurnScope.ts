@@ -156,6 +156,15 @@ export const HERRAMIENTAS_DE_LABS = new Set([
   "clab_impairment_reset",
   "clab_link_state",
   "clab_inventory_sync",
+  "clab_generate_clos",
+  "clab_node_config_get",
+  "clab_apply_config",
+  "clab_set_startup_config",
+  "clab_wait_ready",
+  "clab_ping",
+  "clab_list_images",
+  "clab_pull_image",
+  "clab_node_interfaces",
 ]);
 
 const CLAVES_DE_EQUIPO = ["providerId", "deviceProviderId"] as const;

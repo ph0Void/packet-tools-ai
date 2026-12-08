@@ -545,6 +545,24 @@ section("esquemas Containerlab en el chat");
     "etiqueta legible de la edición",
     etiquetaHerramienta("clab_edit_topology") === "Edición de topología",
   );
+  check(
+    "clab_generate_clos pinta tarjeta de esquema",
+    parseClabTopology("clab_generate_clos", json({ yaml: "name: clos", topology: disenio }))?.nodes === 2,
+  );
+  const etiquetasNuevas: Record<string, string> = {
+    clab_generate_clos: "Generación de topología CLOS",
+    clab_node_config_get: "Lectura de configuración",
+    clab_apply_config: "Aplicación de configuración",
+    clab_set_startup_config: "Configuración de arranque",
+    clab_wait_ready: "Espera a que el lab esté listo",
+    clab_ping: "Prueba de conectividad",
+    clab_list_images: "Listado de imágenes",
+    clab_pull_image: "Descarga de imagen",
+    clab_node_interfaces: "Interfaces del nodo",
+  };
+  for (const [tool, etiqueta] of Object.entries(etiquetasNuevas)) {
+    check(`etiqueta legible de ${tool}`, etiquetaHerramienta(tool) === etiqueta, etiquetaHerramienta(tool));
+  }
 }
 
 console.log(

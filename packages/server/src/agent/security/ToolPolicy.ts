@@ -641,6 +641,56 @@ export const TOOL_POLICIES: Record<string, ToolPolicyEntry> = {
     autoApprove: true,
     label: "Sincronizar inventario Containerlab",
   },
+  clab_generate_clos: {
+    access: "mutating",
+    kind: "simulation",
+    autoApprove: true,
+    label: "Generar fabric CLOS Containerlab",
+  },
+  clab_node_config_get: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Leer configuración del nodo Containerlab",
+  },
+  clab_apply_config: {
+    access: "mutating",
+    kind: "simulation",
+    commandsField: "commands",
+    risk: "dangerous",
+    label: "Aplicar configuración al nodo Containerlab",
+  },
+  clab_set_startup_config: {
+    access: "mutating",
+    kind: "simulation",
+    risk: "config",
+    label: "Escribir startup-config del nodo Containerlab",
+  },
+  clab_wait_ready: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Esperar nodos listos de Containerlab",
+  },
+  clab_ping: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Ping desde nodo Containerlab",
+  },
+  clab_list_images: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Listar imágenes de Containerlab",
+  },
+  clab_pull_image: {
+    access: "mutating",
+    kind: "simulation",
+    risk: "config",
+    label: "Descargar imagen de Containerlab",
+  },
+  clab_node_interfaces: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Interfaces de nodo Containerlab",
+  },
 
   open_terminal_console: {
     access: "readonly",

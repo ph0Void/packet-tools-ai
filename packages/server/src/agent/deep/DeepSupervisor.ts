@@ -204,7 +204,7 @@ export async function createSupervisorAgent(
   const labsLine = specialists.some(
     (specialist) => specialist.definition.name === "lab_specialist",
   )
-    ? "- EVE-NG or PNetLab labs (list labs/nodes, power, consoles, startup configs, snapshots, boot configs): delegate to 'lab_specialist'.\n- Containerlab (design/create/edit .clab.yml schemes from natural language, deploy, nodes, links): delegate to 'lab_specialist'."
+    ? "- EVE-NG or PNetLab labs (list labs/nodes, power, consoles, startup configs, snapshots, boot configs): delegate to 'lab_specialist'.\n- Containerlab (design/create/edit .clab.yml schemes, generate CLOS fabrics, deploy, wait until nodes are ready, read/apply node configuration by vendor, verify with reads, set startup-config, ping, inspect interfaces, list/pull images, nodes, links): delegate to 'lab_specialist'."
     : "";
   const instructions = [
     await buildSystemPrompt(BASE_SUPERVISOR_PROMPT),

@@ -76,7 +76,10 @@ export default function ContainerlabWorkspace({
   const [mostrarLogs, setMostrarLogs] = useState(false);
   const [anchoContenedor, setAnchoContenedor] = useState(0);
   const [arrastrando, setArrastrando] = useState(false);
+  const [focoToken, setFocoToken] = useState(0);
+  const [modoEnfoque, setModoEnfoque] = useState(false);
   const contenedorRef = useRef<HTMLDivElement | null>(null);
+  const layoutAnterior = useRef<{ editorCollapsed: boolean; consoleCollapsed: boolean } | null>(null);
 
   const activeLab = useContainerlabStore((s) => s.activeLab);
   const labs = useContainerlabStore((s) => s.labs);
@@ -168,6 +171,46 @@ export default function ContainerlabWorkspace({
     setLabsTab(pestana);
     setLabsKey((valor) => valor + 1);
     setLabsOpen(true);
+  };
+
+  const salirDeEnfoque = () => {
+    if (!modoEnfoque && !layoutAnterior.current) return;
+    setModoEnfoque(false);
+    layoutAnterior.current = null;
+  };
+
+  const abrirYaml = () => {
+    salirDeEnfoque();
+    if (editorCollapsed) setFocoToken((valor) => valor + 1);
+    toggleEditor();
+  };
+
+  const abrirConsola = () => {
+    salirDeEnfoque();
+    if (consoleCollapsed) {
+      setPestanaConsola("salida");
+      setConsolaToken((valor) => valor + 1);
+    }
+    toggleConsole();
+  };
+
+  const enfoqueDisponible = modoEnfoque || !editorCollapsed || !consoleCollapsed;
+  const enfocarLienzo = () => {
+    if (!enfoqueDisponible) return;
+    if (modoEnfoque) {
+      const anterior = layoutAnterior.current;
+      setModoEnfoque(false);
+      if (anterior) {
+        if (anterior.editorCollapsed !== editorCollapsed) toggleEditor();
+        if (anterior.consoleCollapsed !== consoleCollapsed) toggleConsole();
+        layoutAnterior.current = null;
+      }
+      return;
+    }
+    layoutAnterior.current = { editorCollapsed, consoleCollapsed };
+    setModoEnfoque(true);
+    if (!editorCollapsed) toggleEditor();
+    if (!consoleCollapsed) toggleConsole();
   };
 
   const nodoSeleccionado = topologia.nodes.find((n) => n.id === selectedNodeId) ?? null;
@@ -351,9 +394,17 @@ export default function ContainerlabWorkspace({
         onOpenLabs={() => abrirLabs("open")}
         onDestroy={() => setDestroyOpen(true)}
         onSettings={() => setCapOpen(true)}
+        onCapabilities={() => setCapOpen(true)}
         onSave={() => void save(t.containerlab.toasts.saved)}
         onAddNode={() => setAddNodeOpen(true)}
         onAddLink={() => setAddLinkOpen(true)}
+        editorOpen={!editorCollapsed}
+        consoleOpen={!consoleCollapsed}
+        focusActive={modoEnfoque}
+        focusDisponible={enfoqueDisponible}
+        onToggleYaml={abrirYaml}
+        onToggleConsole={abrirConsola}
+        onFocusCanvas={enfocarLienzo}
       />
 
       {!capabilitiesLoading && capabilities === null && (
@@ -430,7 +481,7 @@ export default function ContainerlabWorkspace({
                 <aside className="hidden w-11 shrink-0 flex-col items-center gap-3 border-r border-border/60 bg-card/40 py-3 md:flex">
                   <button
                     type="button"
-                    onClick={toggleEditor}
+                    onClick={abrirYaml}
                     title={layout.expandEditor}
                     aria-label={layout.expandEditor}
                     className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -456,7 +507,11 @@ export default function ContainerlabWorkspace({
                   arrastrando && "transition-none",
                 )}
               >
-                <YamlEditor readOnly={!canManage} onCollapse={toggleEditor} />
+                <YamlEditor
+                  readOnly={!canManage}
+                  onCollapse={toggleEditor}
+                  focusToken={focoToken}
+                />
               </section>
               {!editorCollapsed && !canvasCollapsed && (
                 <PaneSplitter
@@ -495,7 +550,7 @@ export default function ContainerlabWorkspace({
                     <div className="mt-3 flex items-center justify-center gap-2">
                       <button
                         type="button"
-                        onClick={toggleEditor}
+                        onClick={abrirYaml}
                         className="cursor-pointer rounded-md border border-border px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-primary/50 hover:text-primary"
                       >
                         {layout.restoreEditor}

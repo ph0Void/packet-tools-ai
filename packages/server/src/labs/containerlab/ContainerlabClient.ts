@@ -217,6 +217,7 @@ function valorConUnidad(
 }
 
 const INTERFAZ_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
+const NOMBRE_CONTENEDOR_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
 /** Valida nombres de interfaz/alias antes de pasarlos a docker/containerlab (sin shell). */
 function validarInterfaz(valor: unknown, campo: string): string {
@@ -592,6 +593,51 @@ export class ContainerlabClient {
       envConfig.CONTAINERLAB_DOCKER_BIN,
       ["exec", container, "sh", "-lc", limpio],
       envConfig.CONTAINERLAB_TIMEOUT_MS,
+    );
+    if (salida.code !== 0) {
+      throw new ContainerlabError(
+        "RUNNER",
+        "El comando dentro del contenedor terminó con error.",
+        (salida.stderr || salida.stdout).slice(-4_000) || null,
+      );
+    }
+    return `${salida.stdout}${salida.stderr ? `\n${salida.stderr}` : ""}`.trim();
+  }
+
+  /**
+   * Ejecuta `docker exec [-i] <container> <argv...>` SIN shell. Los planes de CLI ya se
+   * validan en `nodeCommands`, así que aquí no se aplica `COMANDOS_BLOQUEADOS` (que asume
+   * una línea de shell). Devuelve stdout+stderr y falla con `RUNNER` si el código no es 0.
+   */
+  async execArgv(
+    container: string,
+    args: string[],
+    options?: { stdin?: string; timeoutMs?: number },
+  ): Promise<string> {
+    const nombre = String(container ?? "").trim();
+    if (!NOMBRE_CONTENEDOR_RE.test(nombre)) {
+      throw new ContainerlabError(
+        "INVALID",
+        "Nombre de contenedor no válido para 'docker exec'.",
+        nombre || null,
+      );
+    }
+    const argv = (Array.isArray(args) ? args : []).map((arg) => String(arg ?? ""));
+    if (argv.length === 0) {
+      throw new ContainerlabError("INVALID", "El comando está vacío.");
+    }
+    if (argv.some((arg) => arg.includes("\u0000"))) {
+      throw new ContainerlabError("INVALID", "El comando contiene un byte nulo.");
+    }
+
+    const usarStdin = options?.stdin !== undefined;
+    const salida = await this.runner.run(
+      envConfig.CONTAINERLAB_DOCKER_BIN,
+      ["exec", ...(usarStdin ? ["-i"] : []), nombre, ...argv],
+      {
+        timeoutMs: options?.timeoutMs ?? envConfig.CONTAINERLAB_TIMEOUT_MS,
+        stdin: options?.stdin,
+      },
     );
     if (salida.code !== 0) {
       throw new ContainerlabError(

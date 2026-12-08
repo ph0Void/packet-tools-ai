@@ -73,7 +73,7 @@ function splitCommandLines(value: string): string[] {
   return value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 }
 
-function extractCommands(
+export function extractCommands(
   policy: ToolPolicyEntry,
   args: Record<string, unknown>,
 ): string[] {
@@ -142,6 +142,17 @@ export function buildSummary(
     return `${policy.label}: ejecutar ${commands.length} comando(s) de configuración en ${target} → ${preview}${suffix}`;
   }
   if (policy.kind === "internal") return `${policy.label}${describeArgs(args)}`;
+  if (policy.commandsField && commands.length > 0) {
+    // El usuario debe ver el objetivo y un preview antes de aprobar: los comandos crudos
+    // llegan en `commands`, pero el resumen necesita el lab/nodo y no 40 líneas de texto.
+    const laboratorio = textoDeArg(args, "name");
+    const nodo = textoDeArg(args, "node");
+    const objetivo =
+      [laboratorio, nodo].filter(Boolean).join("/") || (deviceName ?? "el dispositivo seleccionado");
+    const preview = commands.slice(0, 3).join(" ; ");
+    const suffix = commands.length > 3 ? ` … (+${commands.length - 3})` : "";
+    return `${policy.label}: ${commands.length} comando(s) en «${objetivo}» → ${preview}${suffix}`;
+  }
 
   const nombreArg = textoDeArg(args, "deviceName") || textoDeArg(args, "name");
   if (toolName === "addDevice") {
