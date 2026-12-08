@@ -48,6 +48,7 @@ enum TypeDevice {
   GNS3
   EVE_NG
   PNETLAB
+  CONTAINERLAB
   CISCO
   HUAWEI
   JUNIPER

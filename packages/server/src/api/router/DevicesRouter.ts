@@ -3,6 +3,11 @@ import { z } from "zod";
 import { Role } from "@/prisma/generated/enums";
 import { EveNgClient } from "@/labs/virtual/EveNgClient";
 import { PnetLabClient } from "@/labs/virtual/PnetLabClient";
+import { containerlabService } from "@/labs/containerlab/ContainerlabService";
+import {
+  interpretarHostContainerlab,
+  invalidateContainerlabProfile,
+} from "@/labs/containerlab/profile";
 import { Gns3Client } from "@/client/Gns3Client";
 import { SerialPortClient } from "@/client/SerialPortClient";
 import { SshClient } from "@/client/SshClient";
@@ -28,6 +33,7 @@ const SUPPORTED_TYPES = new Set([
   "GNS3",
   "EVE_NG",
   "PNETLAB",
+  "CONTAINERLAB",
   "PACKET_TRACER",
   "CISCO",
   "HUAWEI",
@@ -52,7 +58,7 @@ const testInput = z.object({
   providerId: z.string().optional(),
   typeDevice: z.string().optional(),
   protocol: z.string().optional(),
-  host: z.string().optional(),
+  host: z.string().nullish(),
   port: z.number().optional(),
   username: z.string().optional(),
   password: z.string().optional(),
@@ -114,13 +120,14 @@ function normalizeBaudrate(value: number | null | undefined): number | null {
 
 router.use(authMiddleware);
 
-// EVE-NG/PNetLab solo existen como conexiones SIMULATION: se normaliza en el único
-// punto de escritura HTTP para que un POST/PUT directo no deje una conexión inválida.
+// EVE-NG/PNetLab/Containerlab solo existen como conexiones SIMULATION: se normaliza en el
+// único punto de escritura HTTP para que un POST/PUT directo no deje una conexión inválida.
 router.use(async (req, res, next) => {
   try {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const typeDevice = String(body.typeDevice ?? "").trim().toUpperCase();
-    let esLab = typeDevice === "EVE_NG" || typeDevice === "PNETLAB";
+    let esContainerlab = typeDevice === "CONTAINERLAB";
+    let esLab = typeDevice === "EVE_NG" || typeDevice === "PNETLAB" || esContainerlab;
 
     const idRuta = String(
       req.params.id ?? req.path.split("/").filter(Boolean).pop() ?? "",
@@ -130,15 +137,29 @@ router.use(async (req, res, next) => {
         where: { id: idRuta },
         select: { typeDevice: true },
       });
-      esLab = actual?.typeDevice === "EVE_NG" || actual?.typeDevice === "PNETLAB";
+      esLab =
+        actual?.typeDevice === "EVE_NG" ||
+        actual?.typeDevice === "PNETLAB" ||
+        actual?.typeDevice === "CONTAINERLAB";
+      esContainerlab = actual?.typeDevice === "CONTAINERLAB";
     }
 
     if (esLab && (req.method === "POST" || req.method === "PUT")) {
       if (typeDevice) body.typeDevice = typeDevice;
       body.protocol = "SIMULATION";
+      // Containerlab no exige host: vacío/ausente significa "autodetectar la distro". Se
+      // guarda NULL para no heredar el default del esquema (http://localhost:7531).
+      if (
+        esContainerlab &&
+        (req.method === "POST" || Object.prototype.hasOwnProperty.call(body, "host")) &&
+        !String(body.host ?? "").trim()
+      ) {
+        body.host = null;
+      }
       req.body = body;
       if (
         req.method === "POST" &&
+        !esContainerlab &&
         !String(body.providerId ?? "").trim() &&
         !String(body.host ?? "").trim()
       ) {
@@ -336,6 +357,61 @@ router.post(
               status: null,
               version: null,
               latencyMs,
+            },
+          });
+        }
+      }
+
+      if (typeDevice === "CONTAINERLAB") {
+        const override = interpretarHostContainerlab(host);
+        const startedAt = Date.now();
+        try {
+          const caps = await containerlabService.capabilitiesFor(true, override ?? undefined);
+          const latencyMs = Date.now() - startedAt;
+          const online = caps.docker.available && caps.containerlab.available;
+          if (providerId) {
+            await prismaClient.deviceProviders
+              .update({
+                where: { id: providerId },
+                data: { status: online ? "ONLINE" : "UNREACHABLE" },
+              })
+              .catch(() => undefined);
+          }
+          return res.json({
+            success: online,
+            message: online
+              ? `Containerlab disponible (${caps.mode}${caps.wsl.selected ? ` · ${caps.wsl.selected}` : ""}${caps.containerlab.version ? `, versión ${caps.containerlab.version}` : ""}).`
+              : `Containerlab no está listo: ${caps.requirements.join(" ") || "revisa Docker y el binario containerlab"}`,
+            data: {
+              typeDevice,
+              protocol: "SIMULATION",
+              status: online ? "ONLINE" : "UNREACHABLE",
+              version: caps.containerlab.version,
+              latencyMs,
+              mode: caps.mode,
+              wsl: { selected: caps.wsl.selected, distros: caps.wsl.distros },
+              requirements: caps.requirements,
+            },
+          });
+        } catch (error) {
+          const latencyMs = Date.now() - startedAt;
+          if (providerId) {
+            await prismaClient.deviceProviders
+              .update({ where: { id: providerId }, data: { status: "UNREACHABLE" } })
+              .catch(() => undefined);
+          }
+          return res.json({
+            success: false,
+            message: `No se pudo comprobar Containerlab: ${errorDetail(error)}`,
+            data: {
+              typeDevice,
+              protocol: "SIMULATION",
+              status: "UNREACHABLE",
+              version: null,
+              latencyMs,
+              mode: null,
+              wsl: { selected: null, distros: [] },
+              requirements: [],
             },
           });
         }
@@ -569,6 +645,13 @@ router.post(
   },
 );
 
-router.use(resourceRouter("deviceProviders", { roles: [Role.ADMIN, Role.STAFF] }));
+// Crear/editar/borrar una conexión puede cambiar la distro de Containerlab: se invalida el
+// perfil para que la siguiente operación resuelva el runner con la fila nueva.
+router.use(
+  resourceRouter("deviceProviders", {
+    roles: [Role.ADMIN, Role.STAFF],
+    afterWrite: async () => invalidateContainerlabProfile(),
+  }),
+);
 
 export default router;

@@ -4,6 +4,7 @@ import {
   ConnectionProtocol,
 } from "@/prisma/generated/client";
 import { prismaClient } from "@/prisma/lib/PrismaClient";
+import { invalidateContainerlabProfile } from "@/labs/containerlab/profile";
 import { Logger } from "@/utils/Logger";
 
 class DeviceProviderService {
@@ -62,10 +63,13 @@ class DeviceProviderService {
   async create(data: Prisma.DeviceProvidersUncheckedCreateInput) {
     try {
       const payload =
-        data.typeDevice === "EVE_NG" || data.typeDevice === "PNETLAB"
+        data.typeDevice === "EVE_NG" ||
+        data.typeDevice === "PNETLAB" ||
+        data.typeDevice === "CONTAINERLAB"
           ? { ...data, protocol: "SIMULATION" as const }
           : data;
       const device = await prismaClient.deviceProviders.create({ data: payload });
+      invalidateContainerlabProfile();
 
       Logger.info({
         message: `[DEVICE_PROVIDER_SERVICE] Dispositivo registrado`,
@@ -103,13 +107,14 @@ class DeviceProviderService {
       });
       const tipo = data.typeDevice ?? actual?.typeDevice;
       const payload =
-        tipo === "EVE_NG" || tipo === "PNETLAB"
+        tipo === "EVE_NG" || tipo === "PNETLAB" || tipo === "CONTAINERLAB"
           ? { ...data, protocol: "SIMULATION" as const }
           : data;
       const device = await prismaClient.deviceProviders.update({
         where: { id },
         data: payload,
       });
+      invalidateContainerlabProfile();
 
       Logger.info({
         message: `[DEVICE_PROVIDER_SERVICE] Dispositivo actualizado`,
@@ -144,6 +149,7 @@ class DeviceProviderService {
       const device = await prismaClient.deviceProviders.delete({
         where: { id },
       });
+      invalidateContainerlabProfile();
       return {
         success: true,
         message: "Dispositivo eliminado exitosamente",

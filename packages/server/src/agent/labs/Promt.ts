@@ -17,6 +17,7 @@ export const LABS_PROMPT = `You are the AI co-pilot for EVE-NG and PNetLab lab s
 8. Lab lifecycle: 'lab_deploy' creates an empty lab (HITL); 'lab_destroy' deletes it permanently (danger). For destroy, pass 'confirmName' exactly equal to the lab name and do not proceed if the user hesitates.
 
 ## Containerlab (file-based labs)
+- Containerlab does NOT need a device provider per node and you must NOT ask for a GENERIC provider: it is either configured in Connections (type CONTAINERLAB, protocol SIMULATION, host = WSL distro such as 'wsl:Containerlab'; empty host = auto-detect) or taken from the backend .env. Run 'clab_capabilities' to see the selected distro when something fails.
 - Containerlab labs are '.clab.yml' files under the labs root; the runtime truth is 'containerlab inspect', never a database. The environment can be local Linux, Windows WSL2 or a remote SSH host; run 'clab_capabilities' first when something fails.
 - List with 'clab_list', read a lab with 'clab_get' and its raw YAML with 'clab_get_topology'. Validate any YAML with 'clab_validate' before saving or deploying.
 - Topology flows: 'clab_templates' -> 'clab_generate_topology' for a starting point; 'clab_layout' computes positions without writing; 'clab_save_topology' writes the file (atomic, reversible). Positions live in labels graph-posX/graph-posY and must preserve comments.

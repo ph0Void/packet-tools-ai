@@ -11,6 +11,18 @@ import type { CommandResult, ContainerlabConfig, ContainerlabMode } from "./type
 
 const MAX_BUFFER_BYTES = 10 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 120_000;
+const WSL_PROBE_TIMEOUT_MS = 8_000;
+const WSL_DISTRO_CACHE_MS = 60_000;
+
+const WSL_SYSTEM_DISTROS = new Set([
+  "docker-desktop",
+  "docker-desktop-data",
+  "rancher-desktop",
+  "rancher-desktop-data",
+]);
+
+const CONTAINERLAB_WSL_PROBE =
+  "command -v containerlab >/dev/null 2>&1 && command -v docker >/dev/null 2>&1";
 
 
 export interface RunOptions {
@@ -680,6 +692,99 @@ export function listWslDistros(): Promise<string[]> {
 }
 
 
+export function esDistroSistema(distro: string): boolean {
+  return WSL_SYSTEM_DISTROS.has(distro.trim().toLowerCase());
+}
+
+
+export function elegirDistroWsl(
+  distros: string[],
+  preferida?: string,
+): string | null {
+  const wanted = (preferida ?? "").trim();
+  if (wanted && !esDistroSistema(wanted)) return wanted;
+
+  for (const entry of distros) {
+    const distro = entry.trim();
+    if (distro && !esDistroSistema(distro)) return distro;
+  }
+  return null;
+}
+
+
+function probeDistro(distro: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let child: ChildProcessWithoutNullStreams;
+
+    const finish = (ok: boolean): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(ok);
+    };
+
+    try {
+      child = spawn(
+        "wsl.exe",
+        ["-d", distro, "--exec", "sh", "-lc", CONTAINERLAB_WSL_PROBE],
+        { shell: false, windowsHide: true },
+      );
+    } catch {
+      resolve(false);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+      }
+      finish(false);
+    }, WSL_PROBE_TIMEOUT_MS);
+
+    child.on("error", () => finish(false));
+    child.on("close", (code) => finish(code === 0));
+    child.stdin.end();
+  });
+}
+
+
+let wslDistroCache: { expiresAt: number; distro: string | null } | null = null;
+let wslDistroDetection: Promise<string | null> | null = null;
+
+
+export async function detectarDistroConContainerlab(): Promise<string | null> {
+  if (wslDistroCache && wslDistroCache.expiresAt > Date.now()) {
+    return wslDistroCache.distro;
+  }
+  if (wslDistroDetection) return wslDistroDetection;
+
+  wslDistroDetection = (async () => {
+    let distro: string | null = null;
+    if (process.platform === "win32") {
+      const distros = await listWslDistros();
+      const candidates = distros
+        .map((entry) => entry.trim())
+        .filter((entry) => entry && !esDistroSistema(entry));
+      for (const candidate of candidates) {
+        if (await probeDistro(candidate)) {
+          distro = candidate;
+          break;
+        }
+      }
+      if (!distro) distro = elegirDistroWsl(distros);
+    }
+    wslDistroCache = { expiresAt: Date.now() + WSL_DISTRO_CACHE_MS, distro };
+    return distro;
+  })().finally(() => {
+    wslDistroDetection = null;
+  });
+
+  return wslDistroDetection;
+}
+
+
 export async function resolveRunner(
   config: ContainerlabConfig,
 ): Promise<ContainerlabRunner> {
@@ -703,11 +808,12 @@ export async function resolveRunner(
   }
 
   if (mode === "wsl") {
-    const distro = config.wslDistro.trim() || (await listWslDistros())[0] || "";
+    const distro =
+      config.wslDistro.trim() || (await detectarDistroConContainerlab()) || "";
     if (!distro) {
       throw unavailableError(
-        "No hay ninguna distribución WSL instalada o accesible.",
-        "Instala WSL2 (wsl --install) y una distribución Linux, o define MCP_CONTAINERLAB_WSL_DISTRO con la que deba usarse.",
+        "No hay ninguna distribución WSL utilizable para Containerlab.",
+        "Instala WSL2 y una distribución Linux con 'containerlab' y Docker; las distribuciones del sistema como docker-desktop se ignoran. También puedes definir MCP_CONTAINERLAB_WSL_DISTRO.",
       );
     }
     return new WslRunner(distro);

@@ -209,6 +209,10 @@ const containerlab = {
     copy: "Copy command",
     unavailable: "Containerlab is not available in this environment. Install the requirements before deploying.",
     reason: "Missing: {items}",
+    wslSelected: "Selected WSL distro: {distro}",
+    connectionHint: "Containerlab and Docker run in that distro. Register it as a Containerlab connection to use the canvas.",
+    configureConnection: "Configure Containerlab connection",
+    editConnection: "Edit Containerlab connection",
     close: "Close",
   },
   dialogs: {

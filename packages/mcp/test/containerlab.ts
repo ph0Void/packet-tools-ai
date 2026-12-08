@@ -21,6 +21,12 @@ import {
   validateLabName,
   validateNetem,
 } from "../src/domains/containerlab/topology";
+import {
+  LocalRunner,
+  WslRunner,
+  elegirDistroWsl,
+  resolveRunner,
+} from "../src/domains/containerlab/runner";
 
 
 let failures = 0;
@@ -127,6 +133,60 @@ async function main(): Promise<void> {
   } else {
     check("validateLabName acepta CON fuera de Windows", validateLabName("CON") === "CON");
   }
+
+  console.log("\n=== 1b. Selección de distro WSL ===");
+  check(
+    "elegirDistroWsl excluye docker-desktop",
+    elegirDistroWsl(["docker-desktop", "Ubuntu"]) === "Ubuntu",
+    elegirDistroWsl(["docker-desktop", "Ubuntu"]),
+  );
+  check(
+    "elegirDistroWsl descarta todas las distros del sistema",
+    elegirDistroWsl([
+      "docker-desktop",
+      "docker-desktop-data",
+      "rancher-desktop",
+      "rancher-desktop-data",
+    ]) === null,
+  );
+  check(
+    "elegirDistroWsl respeta la distro preferida",
+    elegirDistroWsl(["docker-desktop", "Ubuntu", "Containerlab"], "Containerlab") ===
+      "Containerlab",
+  );
+  check(
+    "elegirDistroWsl ignora una preferida del sistema",
+    elegirDistroWsl(["docker-desktop", "Ubuntu"], "docker-desktop") === "Ubuntu",
+  );
+  check("elegirDistroWsl tolera una lista vacía", elegirDistroWsl([]) === null);
+
+  const wslConfig = {
+    enabled: true,
+    bin: "containerlab",
+    dockerBin: "docker",
+    mode: "wsl" as const,
+    wslDistro: "Containerlab",
+    labsDir: "labs",
+    connection: null,
+    timeoutMs: 5000,
+    deployTimeoutMs: 5000,
+  };
+  const wslRunner = await resolveRunner(wslConfig);
+  check(
+    "resolveRunner usa la distro preferida sin listar WSL",
+    wslRunner instanceof WslRunner && wslRunner.distro === "Containerlab",
+    wslRunner instanceof WslRunner ? wslRunner.distro : wslRunner,
+  );
+  const localRunner = await resolveRunner({
+    ...wslConfig,
+    mode: "local",
+    wslDistro: "",
+  });
+  check(
+    "resolveRunner mantiene el modo local",
+    localRunner instanceof LocalRunner && localRunner.mode === "local",
+    localRunner.mode,
+  );
 
   console.log("\n=== 2. parseTopology (nodo > grupo > kind > defaults) ===");
   const parsed = parseTopology(DEMO_TOPOLOGY);

@@ -209,6 +209,10 @@ const containerlab = {
     copy: "Copiar comando",
     unavailable: "Containerlab no está disponible en este entorno. Instala los requisitos antes de desplegar.",
     reason: "Falta: {items}",
+    wslSelected: "Distro WSL seleccionada: {distro}",
+    connectionHint: "Containerlab y Docker se ejecutan en esa distro. Regístrala como conexión Containerlab para usar el lienzo.",
+    configureConnection: "Configurar conexión Containerlab",
+    editConnection: "Editar conexión Containerlab",
     close: "Cerrar",
   },
   dialogs: {

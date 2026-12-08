@@ -12,7 +12,9 @@ import {
   validarComandoTerminal,
   validarNombreContenedor,
   type ContainerlabRunner,
+  type RunnerProfileHint,
 } from "./runner";
+import { getContainerlabProfile } from "./profile";
 import {
   applyPositionsToYaml,
   editTopologyYaml,
@@ -498,11 +500,17 @@ export class ContainerlabService {
   private runnerCache: ContainerlabRunner | null = null;
 
   constructor(
-    private readonly runnerFactory: () => Promise<ContainerlabRunner> = resolveRunner,
+    private readonly runnerFactory?: () => Promise<ContainerlabRunner>,
   ) {}
 
+  /**
+   * Runner efectivo: en producción resuelve el perfil de la conexión `CONTAINERLAB`
+   * guardada (modo/distro WSL) y cae al `.env` cuando no hay; en tests se inyecta una
+   * factoría y no se toca la base de datos.
+   */
   private async runner(): Promise<ContainerlabRunner> {
-    return this.runnerFactory();
+    if (this.runnerFactory) return this.runnerFactory();
+    return resolveRunner((await getContainerlabProfile()) ?? undefined);
   }
 
   private async cliente(): Promise<ContainerlabClient> {
@@ -797,6 +805,20 @@ export class ContainerlabService {
 
   async capabilities(force = false): Promise<ContainerlabCapabilities> {
     return (await this.cliente()).capabilities(force);
+  }
+
+  /**
+   * Capacidades con una distro/modo concreta sin guardarla (prueba desde Conexiones).
+   * Sin override usa el perfil guardado, igual que `capabilities()`.
+   */
+  async capabilitiesFor(
+    force = false,
+    profileOverride?: RunnerProfileHint,
+  ): Promise<ContainerlabCapabilities> {
+    if (!profileOverride) return this.capabilities(force);
+    const guardado = (await getContainerlabProfile()) ?? {};
+    const runner = await resolveRunner({ ...guardado, ...profileOverride });
+    return new ContainerlabClient(runner).capabilities(force);
   }
 
   kinds() {

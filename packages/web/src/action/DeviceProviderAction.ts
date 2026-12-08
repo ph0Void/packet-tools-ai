@@ -28,8 +28,9 @@ export async function saveDeviceProviderAction(
     const name = (formData.get("name") as string)?.trim();
     const typeDevice = (formData.get("typeDevice") as string)?.trim();
     const protocol = (formData.get("protocol") as string)?.trim();
-    const protocolFinal =
-      typeDevice === "EVE_NG" || typeDevice === "PNETLAB" ? "SIMULATION" : protocol;
+    const esLab = typeDevice === "EVE_NG" || typeDevice === "PNETLAB";
+    const esContainerlab = typeDevice === "CONTAINERLAB";
+    const protocolFinal = esLab || esContainerlab ? "SIMULATION" : protocol;
     const host = (formData.get("host") as string)?.trim();
     const portRaw = formData.get("port") as string;
     const serialPort = (formData.get("serialPort") as string)?.trim();
@@ -56,14 +57,14 @@ export async function saveDeviceProviderAction(
       ? Number(serialBaudrateRaw)
       : undefined;
 
-    if (typeDevice === "EVE_NG" || typeDevice === "PNETLAB") {
+    if (esLab) {
       if (!host) {
         return {
           success: false,
           message: messages.simulationHostRequired,
         };
       }
-    } else if (protocolFinal === "SERIAL") {
+    } else if (!esContainerlab && protocolFinal === "SERIAL") {
       if (!serialPort) {
         return {
           success: false,
@@ -81,7 +82,10 @@ export async function saveDeviceProviderAction(
           message: messages.baudrateRange,
         };
       }
-    } else if (protocolFinal === "SSH" || protocolFinal === "TELNET") {
+    } else if (
+      !esContainerlab &&
+      (protocolFinal === "SSH" || protocolFinal === "TELNET")
+    ) {
       if (!host) {
         return {
           success: false,
@@ -97,7 +101,7 @@ export async function saveDeviceProviderAction(
           message: messages.portRange,
         };
       }
-    } else if (protocolFinal === "SIMULATION") {
+    } else if (!esContainerlab && protocolFinal === "SIMULATION") {
       if (!host) {
         return {
           success: false,

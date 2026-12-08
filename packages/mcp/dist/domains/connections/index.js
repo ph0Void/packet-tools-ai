@@ -7,10 +7,10 @@ exports.connectionsModule = void 0;
 const node_http_1 = __importDefault(require("node:http"));
 const node_https_1 = __importDefault(require("node:https"));
 const node_net_1 = __importDefault(require("node:net"));
-const node_child_process_1 = require("node:child_process");
 const zod_1 = require("zod");
 const ToolRegistry_1 = require("../../core/ToolRegistry.js");
 const errors_1 = require("../../core/errors.js");
+const ContainerlabClient_1 = require("../containerlab/ContainerlabClient.js");
 const ConnectionStore_1 = require("../../connections/ConnectionStore.js");
 const PacketTracerSettings_1 = require("../../connections/PacketTracerSettings.js");
 const Gns3McpClient_1 = require("../gns3/Gns3McpClient.js");
@@ -83,7 +83,7 @@ const tools = [
         name: "connections_save",
         description: "Creates or updates a saved connection (idempotent by name). " +
             "Lab platforms use protocol=SIMULATION and typeDevice GNS3, EVE_NG, PNETLAB or CONTAINERLAB; SSH/Telnet need host and may store username/password/privateKey/enablePassword; serial needs serialPort and optional baudrate. " +
-            "EVE-NG/PNetLab store the web URL in host, the API login in username/password and insecureTls for self-signed certificates; Containerlab stores the host/user used to reach the CLI (host empty = local). " +
+            "EVE-NG/PNetLab store the web URL in host, the API login in username/password and insecureTls for self-signed certificates; Containerlab stores the host/user used to reach the CLI (host empty = the local/WSL2 environment of the MCP). " +
             "The first connection of each protocol becomes the default automatically. Packet Tracer uses connections_packet_tracer_configure.",
         inputSchema: {
             id: zod_1.z.string().optional().describe("Id of an existing connection to update; omit to create/update by name"),
@@ -154,7 +154,8 @@ const tools = [
     (0, ToolRegistry_1.defineTool)({
         name: "connections_test",
         description: "Tests a saved connection without changing any device configuration: opens and closes an SSH/Telnet session, checks that the serial port exists, asks GNS3 for its version, " +
-            "queries the EVE-NG/PNetLab /api/status endpoint (HTTP or HTTPS, honoring insecureTls; 401/403 counts as API present because it may need login) or verifies the Containerlab host/CLI. " +
+            "queries the EVE-NG/PNetLab /api/status endpoint (HTTP or HTTPS, honoring insecureTls; 401/403 counts as API present because it may need login) or checks the real Containerlab environment " +
+            "(SSH port when the profile has host, otherwise the Docker and Containerlab CLI of the local or WSL2 environment, ignoring system distros such as docker-desktop). " +
             "The result is stored in the connection status (ONLINE/UNREACHABLE).",
         inputSchema: {
             id: zod_1.z.string().describe("Id of the saved connection"),
@@ -208,20 +209,24 @@ const tools = [
                                 ...(probe.error ? { error: probe.error } : {}),
                             };
                         }
-                        const cli = (0, node_child_process_1.spawnSync)("containerlab", ["version"], {
-                            encoding: "utf8",
-                            timeout: 5000,
-                        });
-                        const available = cli.status === 0;
-                        await prismaStatus(row.id, available ? "ONLINE" : "UNREACHABLE");
+                        const status = await (0, ContainerlabClient_1.getContainerlabStatus)(row.id);
+                        await prismaStatus(row.id, status.available ? "ONLINE" : "UNREACHABLE");
                         return {
-                            success: available,
+                            success: status.available,
                             protocol: row.protocol,
                             platform: row.typeDevice,
-                            mode: "local",
-                            available,
-                            version: available ? (cli.stdout ?? "").trim() : undefined,
-                            ...(!available ? { error: (cli.stderr ?? "").trim() || "containerlab CLI not found" } : {}),
+                            mode: status.mode,
+                            wslDistro: status.wslDistro,
+                            containerlabVersion: status.containerlabVersion,
+                            dockerVersion: status.dockerVersion,
+                            labsDir: status.labsDir,
+                            requirements: status.requirements,
+                            ...(!status.available
+                                ? {
+                                    error: status.requirements.join(" ") ||
+                                        "Containerlab is not available in the local/WSL environment.",
+                                }
+                                : {}),
                         };
                     }
                     if (row.typeDevice === "PACKET_TRACER") {

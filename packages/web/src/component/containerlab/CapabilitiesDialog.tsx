@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Check, ClipboardCopy, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,10 @@ export default function CapabilitiesDialog({ open, onOpenChange }: CapabilitiesD
   if (!cap.containerlabAvailable) faltan.push("containerlab");
   if (!cap.dockerAvailable) faltan.push("docker");
   if (!cap.labsRootOk) faltan.push("labsRoot");
+  const distro = cap.wslSelected !== "—" ? cap.wslSelected : (cap.wslDistros[0] ?? "");
+  const mostrarConexion =
+    cap.requirements.some((r) => /docker|containerlab|clab/i.test(r.name)) ||
+    /docker-desktop/i.test(distro);
 
   const copiar = (comando: string) => {
     void navigator.clipboard
@@ -88,6 +93,24 @@ export default function CapabilitiesDialog({ open, onOpenChange }: CapabilitiesD
               </dd>
             </dl>
 
+            {mostrarConexion && (
+              <div className="rounded-md border border-border/70 bg-muted/20 px-3 py-2.5 text-xs">
+                <p className="font-medium text-foreground">
+                  {interp(t.containerlab.capabilities.wslSelected, {
+                    distro: distro || "—",
+                  })}
+                </p>
+                <p className="mt-1 text-muted-foreground">
+                  {t.containerlab.capabilities.connectionHint}
+                </p>
+                <Button asChild variant="outline" size="sm" className="mt-2">
+                  <Link href="/dashboard/connection">
+                    {t.containerlab.capabilities.configureConnection}
+                  </Link>
+                </Button>
+              </div>
+            )}
+
             {cap.errors.length > 0 && (
               <ul className="space-y-1 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-[11px] text-destructive">
                 {cap.errors.map((error, indice) => (
@@ -142,7 +165,14 @@ export default function CapabilitiesDialog({ open, onOpenChange }: CapabilitiesD
           </div>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-border pt-3">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+          <Button asChild variant="ghost" size="sm" className="mr-auto text-muted-foreground hover:text-foreground">
+            <Link href="/dashboard/connection">
+              {cap.disponible
+                ? t.containerlab.capabilities.editConnection
+                : t.containerlab.capabilities.configureConnection}
+            </Link>
+          </Button>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             {t.containerlab.capabilities.close}
           </Button>

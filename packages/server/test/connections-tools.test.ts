@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { requestContext } from "@/utils/RequestContext";
 import { prismaClient } from "@/prisma/lib/PrismaClient";
+import { containerlabService } from "@/labs/containerlab/ContainerlabService";
 import { getToolPolicy } from "@/agent/security/ToolPolicy";
 import {
   bloquearToolDeCron,
@@ -45,6 +46,7 @@ async function invocarComo<T>(
 
 afterEach(async () => {
   approvalBroker.clear();
+  vi.restoreAllMocks();
   await prismaClient.deviceProviders.deleteMany({
     where: { name: { startsWith: prefijo } },
   });
@@ -496,5 +498,41 @@ describe("validación y secretos de las tools de conexión", () => {
 
     const nombresStaff = CONNECTION_ADMIN_TOOLS_STAFF.map((t) => t.name);
     expect(nombresStaff).not.toContain("deleteDeviceProvider");
+  });
+
+  it("CONTAINERLAB se crea sin host y se prueba con la capability mockeada", async () => {
+    const creado = JSON.parse(
+      await invocarComo<string>("STAFF", "createDeviceProvider", {
+        name: `${prefijo}_clab`,
+        protocol: "SIMULATION",
+        typeDevice: "CONTAINERLAB",
+      }),
+    ) as { success: boolean; provider: { id: string; protocol: string } };
+    expect(creado.success).toBe(true);
+    expect(creado.provider.protocol).toBe("SIMULATION");
+
+    vi.spyOn(containerlabService, "capabilitiesFor").mockResolvedValue({
+      enabled: true,
+      mode: "wsl",
+      platform: "win32",
+      wsl: { distros: ["docker-desktop", "Containerlab"], selected: "Containerlab" },
+      docker: { available: true, version: "27.0.0", error: null },
+      containerlab: { available: true, version: "0.57.0", path: "containerlab", error: null },
+      labsRoot: { path: "/labs", exists: true, writable: true, error: null },
+      requirements: [],
+    });
+
+    const prueba = JSON.parse(
+      await invocarComo<string>("STAFF", "testDeviceProviderConnection", {
+        id: creado.provider.id,
+      }),
+    ) as { success: boolean; protocol: string; typeDevice: string; status: string; mode: string };
+    expect(prueba).toMatchObject({
+      success: true,
+      protocol: "SIMULATION",
+      typeDevice: "CONTAINERLAB",
+      status: "ONLINE",
+      mode: "wsl",
+    });
   });
 });

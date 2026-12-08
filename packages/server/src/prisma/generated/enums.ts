@@ -61,6 +61,7 @@ export const TypeDevice = {
   GNS3: 'GNS3',
   EVE_NG: 'EVE_NG',
   PNETLAB: 'PNETLAB',
+  CONTAINERLAB: 'CONTAINERLAB',
   CISCO: 'CISCO',
   HUAWEI: 'HUAWEI',
   JUNIPER: 'JUNIPER',

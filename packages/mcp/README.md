@@ -188,8 +188,14 @@ laboratorios remota. Sin perfiles guardados se usan las variables de entorno.
   Windows.
 - `wsl`: Windows con **WSL2**. Los archivos de topología viven en el lado de
   Windows y solo se convierte la ruta que recibe el CLI mediante `wslpath`; la
-  distribución se elige con `MCP_CONTAINERLAB_WSL_DISTRO` o la primera
-  disponible (`wsl -l -q`). Es el modo `auto` en Windows.
+  distribución se elige con `MCP_CONTAINERLAB_WSL_DISTRO` o, si está vacía, se
+  detecta la primera que tenga `containerlab` **y** Docker dentro del WSL
+  (`wsl -d <distro> --exec sh -lc "command -v containerlab && command -v docker"`,
+  caché de 60 s) y, si ninguna los tiene, la primera disponible (`wsl -l -q`).
+  Las distribuciones del sistema (`docker-desktop`, `docker-desktop-data`,
+  `rancher-desktop`, `rancher-desktop-data`) se ignoran siempre: la distro real
+  debe incluir el CLI de Containerlab y el daemon de Docker. Es el modo `auto`
+  en Windows.
 - `ssh`: cuando el perfil `CONTAINERLAB` tiene `host`. El CLI se ejecuta en el
   servidor remoto y el YAML se lee y escribe por **SFTP** en
   `connection.defaultTarget` (o `~/packet-tools/labs`, expandido con
@@ -755,7 +761,7 @@ valor por defecto razonable:
 | `MCP_CONTAINERLAB_BIN` | Binario del CLI de Containerlab                                       | `containerlab`            |
 | `MCP_CONTAINERLAB_DOCKER_BIN` | Binario de Docker                                              | `docker`                  |
 | `MCP_CONTAINERLAB_MODE` | `auto` (WSL2 en Windows, local en el resto), `local` o `wsl`         | `auto`                    |
-| `MCP_CONTAINERLAB_WSL_DISTRO` | Distribución WSL2 a usar (vacío = la primera disponible)       | vacío                     |
+| `MCP_CONTAINERLAB_WSL_DISTRO` | Distribución WSL2 a usar; debe incluir `containerlab` y Docker (vacío = la que los tenga; `docker-desktop` se ignora) | vacío                     |
 | `MCP_CONTAINERLAB_LABS_DIR` | Carpeta de topologías `*.clab.yml` (relativa a `MCP_DATA_DIR`)   | `labs`                    |
 | `MCP_CONTAINERLAB_TIMEOUT_MS` | Tiempo máximo de los comandos del CLI (1000-600000)            | `120000`                  |
 | `MCP_CONTAINERLAB_DEPLOY_TIMEOUT_MS` | Tiempo máximo de `deploy`/`destroy`/`save` (10000-3600000) | `900000`             |

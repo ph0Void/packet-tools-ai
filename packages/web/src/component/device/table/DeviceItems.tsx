@@ -114,14 +114,16 @@ export default function DeviceItems({
 
       <td className="py-3.5 px-6 text-sm whitespace-nowrap">
         <div className="flex justify-end gap-1.5">
-          {device.typeDevice !== "EVE_NG" && device.typeDevice !== "PNETLAB" && (
-            <Button asChild variant="outline" size="sm" className="h-7 gap-1 text-xs cursor-pointer">
-              <Link href="/dashboard/terminal" onClick={handleLaunchTerminal}>
-                <Terminal />
-                {t.devices.list.terminal}
-              </Link>
-            </Button>
-          )}
+          {device.typeDevice !== "EVE_NG" &&
+            device.typeDevice !== "PNETLAB" &&
+            device.typeDevice !== "CONTAINERLAB" && (
+              <Button asChild variant="outline" size="sm" className="h-7 gap-1 text-xs cursor-pointer">
+                <Link href="/dashboard/terminal" onClick={handleLaunchTerminal}>
+                  <Terminal />
+                  {t.devices.list.terminal}
+                </Link>
+              </Button>
+            )}
 
           {canManage && (
             <>

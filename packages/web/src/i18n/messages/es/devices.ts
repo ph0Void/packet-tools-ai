@@ -56,6 +56,8 @@ const devices = {
       serial: "Conexión física a través de un puerto serial (COM / tty).",
       simulation: "Endpoint HTTP de simulación o API Bridge.",
       lab: "Servidor EVE-NG/PNetLab: URL del API, usuario, contraseña y TLS.",
+      containerlab:
+        "Containerlab en WSL/Docker: indica la distro o el host SSH; la URL no es obligatoria.",
     },
     name: "Nombre identificador",
     namePlaceholder: "Ej: SW-Core-Piso1, Router-Borde",
@@ -70,6 +72,10 @@ const devices = {
     host: "Host / Dirección IP",
     hostOrUrl: "Host / Dirección IP o URL",
     labUrl: "URL del servidor (http:// o https://)",
+    containerlabDistro: "Distro WSL / host SSH",
+    containerlabDistroPlaceholder: "Containerlab",
+    containerlabDistroHint:
+      "Distro WSL donde están containerlab y Docker; vacío = autodetección. Para SSH remoto, usa el host y credenciales.",
     insecureTls: "Aceptar certificado TLS autofirmado",
     insecureTlsHint:
       "Actívalo solo si el servidor EVE-NG/PNetLab usa un certificado autofirmado de confianza.",

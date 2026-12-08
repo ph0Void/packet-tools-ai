@@ -7,6 +7,7 @@ export const TYPE_DEVICE_OPTIONS = [
   { value: "GNS3", label: "GNS3 Server" },
   { value: "EVE_NG", label: "EVE-NG Server" },
   { value: "PNETLAB", label: "PNetLab Server" },
+  { value: "CONTAINERLAB", label: "Containerlab (WSL/SSH)" },
   { value: "CISCO", label: "Cisco IOS" },
   { value: "HUAWEI", label: "Huawei VRP" },
   { value: "JUNIPER", label: "Juniper JunOS" },

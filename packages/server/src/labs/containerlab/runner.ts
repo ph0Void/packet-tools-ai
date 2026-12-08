@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { Client } from "ssh2";
 import type { ClientChannel, ConnectConfig, SFTPWrapper } from "ssh2";
 import { envConfig } from "@/config/EnvConfig";
+import { Logger } from "@/utils/Logger";
 import { ContainerlabError, mensajeDeError } from "./types";
 
 const execFileAsync = promisify(execFile);
@@ -984,6 +985,108 @@ export async function detectWslDistros(force = false): Promise<string[]> {
   }
 }
 
+/** Distros que crea Windows/Docker Desktop y que no sirven para ejecutar containerlab. */
+export const DISTROS_SISTEMA: ReadonlySet<string> = new Set([
+  "docker-desktop",
+  "docker-desktop-data",
+  "rancher-desktop",
+  "rancher-desktop-data",
+]);
+
+export function esDistroSistema(nombre: string): boolean {
+  return DISTROS_SISTEMA.has(String(nombre ?? "").trim().toLowerCase());
+}
+
+/**
+ * Elige la distro WSL donde vive containerlab sin caer nunca en `docker-desktop`:
+ * respeta la preferida si es real y si no devuelve la primera distro de usuario.
+ */
+export function elegirDistroWsl(distros: string[], preferida?: string | null): string {
+  const lista = (distros ?? []).map((distro) => String(distro ?? "").trim()).filter(Boolean);
+  const preferidaLimpia = String(preferida ?? "").trim();
+  const reales = lista.filter((distro) => !esDistroSistema(distro));
+  if (preferidaLimpia && !esDistroSistema(preferidaLimpia)) {
+    const enLista = reales.find(
+      (distro) => distro.toLowerCase() === preferidaLimpia.toLowerCase(),
+    );
+    if (enLista) return enLista;
+    if (reales.length === 0) return preferidaLimpia;
+  }
+  return reales[0] ?? "";
+}
+
+const cacheDistroClab: { valor: string | null; at: number; listo: boolean } = {
+  valor: null,
+  at: 0,
+  listo: false,
+};
+
+let deteccionDistroEnCurso: Promise<string> | null = null;
+
+async function distroTieneContainerlab(distro: string): Promise<boolean> {
+  try {
+    await execFileAsync(
+      "wsl.exe",
+      [
+        "-d",
+        distro,
+        "--exec",
+        "sh",
+        "-lc",
+        "command -v containerlab >/dev/null 2>&1 && command -v docker >/dev/null 2>&1",
+      ],
+      { windowsHide: true, timeout: 8_000 },
+    );
+    // `execFile` solo resuelve con código 0 (ambos binarios presentes); si falta alguno, rechaza.
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Primera distro WSL que tiene `containerlab` y `docker` instalados. Cachea 60 s para no
+ * lanzar un proceso por cada operación. Si ninguna cumple, cae a `elegirDistroWsl`.
+ */
+export async function detectarDistroConContainerlab(force = false): Promise<string> {
+  if (process.platform !== "win32") return "";
+  if (!force && cacheDistroClab.listo && Date.now() - cacheDistroClab.at < 60_000) {
+    return cacheDistroClab.valor ?? "";
+  }
+  if (deteccionDistroEnCurso) return deteccionDistroEnCurso;
+
+  deteccionDistroEnCurso = (async () => {
+    const distros = await detectWslDistros(force);
+    const preferida = String(envConfig.CONTAINERLAB_WSL_DISTRO ?? "").trim();
+    let elegida = "";
+    for (const distro of distros) {
+      if (esDistroSistema(distro)) continue;
+      if (await distroTieneContainerlab(distro)) {
+        elegida = distro;
+        break;
+      }
+    }
+    if (!elegida) elegida = elegirDistroWsl(distros, preferida);
+    cacheDistroClab.valor = elegida || null;
+    cacheDistroClab.at = Date.now();
+    cacheDistroClab.listo = true;
+    return elegida;
+  })();
+
+  try {
+    return await deteccionDistroEnCurso;
+  } finally {
+    deteccionDistroEnCurso = null;
+  }
+}
+
+export interface RunnerProfileHint {
+  id?: string | null;
+  host?: string | null;
+  mode?: string | null;
+  wslDistro?: string | null;
+}
+
 export const runnerInfo: {
   mode: RunnerKind;
   platform: string;
@@ -999,12 +1102,33 @@ export const runnerInfo: {
 let runnerCacheado: ContainerlabRunner | null = null;
 let firmaCacheada = "";
 
-/** Resuelve el runner según `CONTAINERLAB_MODE`; en `auto` usa WSL en Windows. */
-export async function resolveRunner(): Promise<ContainerlabRunner> {
-  const modo = envConfig.CONTAINERLAB_MODE;
+/**
+ * Resuelve el runner según `CONTAINERLAB_MODE`/entorno y, si llega, el perfil de la conexión
+ * `CONTAINERLAB` guardada (modo y distro WSL). En `auto` usa WSL en Windows.
+ */
+export async function resolveRunner(
+  profile?: RunnerProfileHint,
+): Promise<ContainerlabRunner> {
+  const hint = String(profile?.mode ?? "").trim().toLowerCase();
+  const distroPerfil = String(profile?.wslDistro ?? "").trim();
+
+  // El SSH remoto por conexión todavía vive en `.env`: el perfil no lo pisa, solo avisa.
+  if (hint === "ssh" && !String(envConfig.CONTAINERLAB_SSH_HOST ?? "").trim()) {
+    Logger.warning({
+      message:
+        "[CONTAINERLAB] La conexión guardada es SSH remoto, pero esta versión solo resuelve SSH por .env; se usa el modo del entorno.",
+      data: { profile },
+    });
+  }
+  const modo =
+    hint === "wsl" || hint === "local" ? hint : envConfig.CONTAINERLAB_MODE;
+
   const firma = [
     modo,
     process.platform,
+    String(profile?.id ?? ""),
+    String(profile?.host ?? ""),
+    distroPerfil,
     envConfig.CONTAINERLAB_WSL_DISTRO,
     envConfig.CONTAINERLAB_SSH_HOST,
     envConfig.CONTAINERLAB_SSH_USER,
@@ -1022,7 +1146,19 @@ export async function resolveRunner(): Promise<ContainerlabRunner> {
     runnerInfo.wslDistros = [];
   } else if (modo === "wsl" || (modo === "auto" && process.platform === "win32")) {
     const distros = await detectWslDistros();
-    const seleccionada = String(envConfig.CONTAINERLAB_WSL_DISTRO ?? "").trim() || distros[0] || "";
+    const preferida = distroPerfil || String(envConfig.CONTAINERLAB_WSL_DISTRO ?? "").trim();
+    let seleccionada = "";
+    if (preferida && !esDistroSistema(preferida)) {
+      seleccionada = preferida;
+    } else {
+      if (preferida) {
+        Logger.warning({
+          message: `[CONTAINERLAB] La distro WSL '${preferida}' es de sistema (sin containerlab/docker); se autodetecta la distro real.`,
+        });
+      }
+      seleccionada = await detectarDistroConContainerlab();
+      if (!seleccionada) seleccionada = elegirDistroWsl(distros, preferida);
+    }
     runner = new WslRunner(seleccionada);
     runnerInfo.mode = "wsl";
     runnerInfo.wslDistros = distros;

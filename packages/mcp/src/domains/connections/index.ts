@@ -1,11 +1,11 @@
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
-import { spawnSync } from "node:child_process";
 import { z } from "zod";
 import type { DomainModule, AnyToolDefinition } from "@/core/ToolRegistry";
 import { defineTool } from "@/core/ToolRegistry";
 import { McpToolError, validationError } from "@/core/errors";
+import { getContainerlabStatus } from "@/domains/containerlab/ContainerlabClient";
 import {
   CONNECTION_DEVICE_TYPES,
   CONNECTION_PROTOCOLS,
@@ -103,7 +103,7 @@ const tools: AnyToolDefinition[] = [
     description:
       "Creates or updates a saved connection (idempotent by name). " +
       "Lab platforms use protocol=SIMULATION and typeDevice GNS3, EVE_NG, PNETLAB or CONTAINERLAB; SSH/Telnet need host and may store username/password/privateKey/enablePassword; serial needs serialPort and optional baudrate. " +
-      "EVE-NG/PNetLab store the web URL in host, the API login in username/password and insecureTls for self-signed certificates; Containerlab stores the host/user used to reach the CLI (host empty = local). " +
+      "EVE-NG/PNetLab store the web URL in host, the API login in username/password and insecureTls for self-signed certificates; Containerlab stores the host/user used to reach the CLI (host empty = the local/WSL2 environment of the MCP). " +
       "The first connection of each protocol becomes the default automatically. Packet Tracer uses connections_packet_tracer_configure.",
     inputSchema: {
       id: z.string().optional().describe("Id of an existing connection to update; omit to create/update by name"),
@@ -178,7 +178,8 @@ const tools: AnyToolDefinition[] = [
     name: "connections_test",
     description:
       "Tests a saved connection without changing any device configuration: opens and closes an SSH/Telnet session, checks that the serial port exists, asks GNS3 for its version, " +
-      "queries the EVE-NG/PNetLab /api/status endpoint (HTTP or HTTPS, honoring insecureTls; 401/403 counts as API present because it may need login) or verifies the Containerlab host/CLI. " +
+      "queries the EVE-NG/PNetLab /api/status endpoint (HTTP or HTTPS, honoring insecureTls; 401/403 counts as API present because it may need login) or checks the real Containerlab environment " +
+      "(SSH port when the profile has host, otherwise the Docker and Containerlab CLI of the local or WSL2 environment, ignoring system distros such as docker-desktop). " +
       "The result is stored in the connection status (ONLINE/UNREACHABLE).",
     inputSchema: {
       id: z.string().describe("Id of the saved connection"),
@@ -236,20 +237,25 @@ const tools: AnyToolDefinition[] = [
               };
             }
 
-            const cli = spawnSync("containerlab", ["version"], {
-              encoding: "utf8",
-              timeout: 5000,
-            });
-            const available = cli.status === 0;
-            await prismaStatus(row.id, available ? "ONLINE" : "UNREACHABLE");
+            const status = await getContainerlabStatus(row.id);
+            await prismaStatus(row.id, status.available ? "ONLINE" : "UNREACHABLE");
             return {
-              success: available,
+              success: status.available,
               protocol: row.protocol,
               platform: row.typeDevice,
-              mode: "local",
-              available,
-              version: available ? (cli.stdout ?? "").trim() : undefined,
-              ...(!available ? { error: (cli.stderr ?? "").trim() || "containerlab CLI not found" } : {}),
+              mode: status.mode,
+              wslDistro: status.wslDistro,
+              containerlabVersion: status.containerlabVersion,
+              dockerVersion: status.dockerVersion,
+              labsDir: status.labsDir,
+              requirements: status.requirements,
+              ...(!status.available
+                ? {
+                    error:
+                      status.requirements.join(" ") ||
+                      "Containerlab is not available in the local/WSL environment.",
+                  }
+                : {}),
             };
           }
 

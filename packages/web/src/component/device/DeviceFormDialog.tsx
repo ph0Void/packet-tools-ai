@@ -107,11 +107,19 @@ export default function DeviceFormDialog({
   const [password, setPassword] = useState<string>("");
   const [insecureTls, setInsecureTls] = useState<boolean>(device?.insecureTls ?? false);
 
-  const esLab = typeDevice === "EVE_NG" || typeDevice === "PNETLAB";
+  const esContainerlab = typeDevice === "CONTAINERLAB";
+  const esLab =
+    typeDevice === "EVE_NG" ||
+    typeDevice === "PNETLAB" ||
+    esContainerlab;
 
   const handleTypeChange = (value: string) => {
     setTypeDevice(value);
-    if (value === "EVE_NG" || value === "PNETLAB") {
+    if (
+      value === "EVE_NG" ||
+      value === "PNETLAB" ||
+      value === "CONTAINERLAB"
+    ) {
       setProtocol("SIMULATION");
       setPort("");
     }
@@ -149,6 +157,16 @@ export default function DeviceFormDialog({
       typeDevice,
       protocol,
     };
+
+    if (esContainerlab) {
+      return {
+        ...base,
+        protocol: "SIMULATION",
+        ...(host.trim() ? { host: host.trim() } : {}),
+        ...(username ? { username } : {}),
+        ...(password ? { password } : {}),
+      };
+    }
 
     if (esLab) {
       if (!host.trim()) {
@@ -230,17 +248,19 @@ export default function DeviceFormDialog({
             {isEdit ? t.devices.form.editTitle : t.devices.form.createTitle}
           </DialogTitle>
           <DialogDescription>
-            {esLab
-              ? t.devices.form.protocolDescriptions.lab
-              : protocol === "SSH"
-                ? t.devices.form.protocolDescriptions.ssh
-                : protocol === "TELNET"
-                  ? t.devices.form.protocolDescriptions.telnet
-                  : protocol === "SERIAL"
-                    ? t.devices.form.protocolDescriptions.serial
-                    : protocol === "SIMULATION"
-                      ? t.devices.form.protocolDescriptions.simulation
-                      : t.devices.form.description}
+            {esContainerlab
+              ? t.devices.form.protocolDescriptions.containerlab
+              : esLab
+                ? t.devices.form.protocolDescriptions.lab
+                : protocol === "SSH"
+                  ? t.devices.form.protocolDescriptions.ssh
+                  : protocol === "TELNET"
+                    ? t.devices.form.protocolDescriptions.telnet
+                    : protocol === "SERIAL"
+                      ? t.devices.form.protocolDescriptions.serial
+                      : protocol === "SIMULATION"
+                        ? t.devices.form.protocolDescriptions.simulation
+                        : t.devices.form.description}
           </DialogDescription>
         </DialogHeader>
 
@@ -421,19 +441,35 @@ export default function DeviceFormDialog({
               <>
                 <div className="space-y-2 sm:col-span-2">
                   <Label htmlFor="device-host">
-                    {esLab ? t.devices.form.labUrl : t.devices.form.hostOrUrl}
+                    {esContainerlab
+                      ? t.devices.form.containerlabDistro
+                      : esLab
+                        ? t.devices.form.labUrl
+                        : t.devices.form.hostOrUrl}
                   </Label>
                   <Input
                     id="device-host"
                     name="host"
-                    placeholder={esLab ? "https://192.168.1.50" : "http://localhost:7531"}
+                    placeholder={
+                      esContainerlab
+                        ? t.devices.form.containerlabDistroPlaceholder
+                        : esLab
+                          ? "https://192.168.1.50"
+                          : "http://localhost:7531"
+                    }
                     value={host}
                     onChange={(event) => setHost(event.target.value)}
-                    required
+                    aria-describedby={esContainerlab ? "device-host-hint" : undefined}
+                    required={!esContainerlab}
                   />
+                  {esContainerlab && (
+                    <p id="device-host-hint" className="text-xs text-muted-foreground">
+                      {t.devices.form.containerlabDistroHint}
+                    </p>
+                  )}
                 </div>
 
-                {esLab && (
+                {esLab && !esContainerlab && (
                   <div className="space-y-2 sm:col-span-2 rounded-lg border border-border/50 bg-muted/20 p-3">
                     <input type="hidden" name="insecureTls" value={insecureTls ? "true" : "false"} />
                     <div className="flex items-center justify-between gap-3">

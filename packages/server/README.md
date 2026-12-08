@@ -105,9 +105,9 @@ Tampoco usa tablas propias: cada laboratorio es un **archivo plano** `<nombre>.c
 - **Ejecución**: `CONTAINERLAB_MODE` (`auto`, `local`, `wsl`, `ssh`) elige el runner; en modo remoto se usan `CONTAINERLAB_SSH_*`. El CLI se invoca sin shell y con argumentos en array.
 - **UI y API**: el panel `/dashboard/containerlab` consume `/api/containerlab` (lectura autenticada; mutaciones `ADMIN`/`STAFF`).
 - **Consolas y logs**: panel xterm propio del dashboard (Socket.IO) que ejecuta `docker exec` dentro del contenedor del nodo. `GET /labs/:name/logs` devuelve un array; `GET /labs/:name/nodes/:node/logs` devuelve `{ node, container, logs }`.
-- **Inventario**: `CONTAINERLAB_SYNC_INVENTORY` crea/reutiliza `DeviceProviders` **temporales** `GENERIC`/`SSH` (host = IPv4 de gestión, puerto 22, credenciales por defecto por `kind`) para la terminal y el agente. El backend no crea filas `SIMULATION`/`CONTAINERLAB`.
+- **Inventario**: `CONTAINERLAB_SYNC_INVENTORY` crea/reutiliza `DeviceProviders` **temporales** `GENERIC`/`SSH` (host = IPv4 de gestión, puerto 22, credenciales por defecto por `kind`) para la terminal y el agente. La conexión del motor es `CONTAINERLAB` + `SIMULATION`, creada en `/dashboard/connection` (no un provider por nodo).
 - **Agente**: las tools `clab_*` viven en `lab_specialist`; destruir y ejecutar comandos requieren HITL y el cron no ejecuta operaciones de laboratorio.
-- **MCP**: el dominio `containerlab_*` de `packages/mcp` opera sobre el mismo modelo de archivos; su perfil de conexión sí usa `protocol=SIMULATION` y `typeDevice=CONTAINERLAB`.
+- **MCP**: el dominio `containerlab_*` de `packages/mcp` opera sobre el mismo modelo de archivos y resuelve la misma conexión `CONTAINERLAB` (`protocol=SIMULATION`).
 
 Variables: `CONTAINERLAB_ENABLED`, `CONTAINERLAB_BIN`, `CONTAINERLAB_DOCKER_BIN`, `CONTAINERLAB_MODE`, `CONTAINERLAB_WSL_DISTRO`, `CONTAINERLAB_SSH_HOST`, `CONTAINERLAB_SSH_PORT`, `CONTAINERLAB_SSH_USER`, `CONTAINERLAB_SSH_PASSWORD`, `CONTAINERLAB_SSH_PRIVATE_KEY`, `CONTAINERLAB_SSH_LABS_ROOT`, `CONTAINERLAB_TIMEOUT_MS`, `CONTAINERLAB_DEPLOY_TIMEOUT_MS`, `CONTAINERLAB_MAX_LABS`, `CONTAINERLAB_MAX_NODES`, `CONTAINERLAB_SYNC_INVENTORY` y `LABS_ROOT`. Detalle en [docs/containerlab.md](../../docs/containerlab.md).
 

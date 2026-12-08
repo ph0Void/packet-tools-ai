@@ -5,6 +5,9 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.SshRunner = exports.WslRunner = exports.LocalRunner = exports.ContainerlabRunner = void 0;
 exports.listWslDistros = listWslDistros;
+exports.esDistroSistema = esDistroSistema;
+exports.elegirDistroWsl = elegirDistroWsl;
+exports.detectarDistroConContainerlab = detectarDistroConContainerlab;
 exports.resolveRunner = resolveRunner;
 const node_child_process_1 = require("node:child_process");
 const promises_1 = __importDefault(require("node:fs/promises"));
@@ -14,6 +17,15 @@ const ssh2_1 = require("ssh2");
 const errors_1 = require("../../core/errors.js");
 const MAX_BUFFER_BYTES = 10 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 120_000;
+const WSL_PROBE_TIMEOUT_MS = 8_000;
+const WSL_DISTRO_CACHE_MS = 60_000;
+const WSL_SYSTEM_DISTROS = new Set([
+    "docker-desktop",
+    "docker-desktop-data",
+    "rancher-desktop",
+    "rancher-desktop-data",
+]);
+const CONTAINERLAB_WSL_PROBE = "command -v containerlab >/dev/null 2>&1 && command -v docker >/dev/null 2>&1";
 function buildCommand(program, args) {
     return [program, ...args].join(" ");
 }
@@ -527,6 +539,82 @@ function listWslDistros() {
         child.stdin.end();
     });
 }
+function esDistroSistema(distro) {
+    return WSL_SYSTEM_DISTROS.has(distro.trim().toLowerCase());
+}
+function elegirDistroWsl(distros, preferida) {
+    const wanted = (preferida ?? "").trim();
+    if (wanted && !esDistroSistema(wanted))
+        return wanted;
+    for (const entry of distros) {
+        const distro = entry.trim();
+        if (distro && !esDistroSistema(distro))
+            return distro;
+    }
+    return null;
+}
+function probeDistro(distro) {
+    return new Promise((resolve) => {
+        let settled = false;
+        let child;
+        const finish = (ok) => {
+            if (settled)
+                return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(ok);
+        };
+        try {
+            child = (0, node_child_process_1.spawn)("wsl.exe", ["-d", distro, "--exec", "sh", "-lc", CONTAINERLAB_WSL_PROBE], { shell: false, windowsHide: true });
+        }
+        catch {
+            resolve(false);
+            return;
+        }
+        const timer = setTimeout(() => {
+            try {
+                child.kill("SIGKILL");
+            }
+            catch {
+            }
+            finish(false);
+        }, WSL_PROBE_TIMEOUT_MS);
+        child.on("error", () => finish(false));
+        child.on("close", (code) => finish(code === 0));
+        child.stdin.end();
+    });
+}
+let wslDistroCache = null;
+let wslDistroDetection = null;
+async function detectarDistroConContainerlab() {
+    if (wslDistroCache && wslDistroCache.expiresAt > Date.now()) {
+        return wslDistroCache.distro;
+    }
+    if (wslDistroDetection)
+        return wslDistroDetection;
+    wslDistroDetection = (async () => {
+        let distro = null;
+        if (process.platform === "win32") {
+            const distros = await listWslDistros();
+            const candidates = distros
+                .map((entry) => entry.trim())
+                .filter((entry) => entry && !esDistroSistema(entry));
+            for (const candidate of candidates) {
+                if (await probeDistro(candidate)) {
+                    distro = candidate;
+                    break;
+                }
+            }
+            if (!distro)
+                distro = elegirDistroWsl(distros);
+        }
+        wslDistroCache = { expiresAt: Date.now() + WSL_DISTRO_CACHE_MS, distro };
+        return distro;
+    })().finally(() => {
+        wslDistroDetection = null;
+    });
+    return wslDistroDetection;
+}
 async function resolveRunner(config) {
     if (config.connection?.host) {
         return new SshRunner(config);
@@ -541,9 +629,9 @@ async function resolveRunner(config) {
         throw (0, errors_1.configurationError)("El modo SSH requiere un perfil CONTAINERLAB con 'host'.", "Guarda el perfil con host/usuario/credenciales o cambia MCP_CONTAINERLAB_MODE a auto, local o wsl.");
     }
     if (mode === "wsl") {
-        const distro = config.wslDistro.trim() || (await listWslDistros())[0] || "";
+        const distro = config.wslDistro.trim() || (await detectarDistroConContainerlab()) || "";
         if (!distro) {
-            throw (0, errors_1.unavailableError)("No hay ninguna distribución WSL instalada o accesible.", "Instala WSL2 (wsl --install) y una distribución Linux, o define MCP_CONTAINERLAB_WSL_DISTRO con la que deba usarse.");
+            throw (0, errors_1.unavailableError)("No hay ninguna distribución WSL utilizable para Containerlab.", "Instala WSL2 y una distribución Linux con 'containerlab' y Docker; las distribuciones del sistema como docker-desktop se ignoran. También puedes definir MCP_CONTAINERLAB_WSL_DISTRO.");
         }
         return new WslRunner(distro);
     }
