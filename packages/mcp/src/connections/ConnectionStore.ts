@@ -39,6 +39,10 @@ export type ConnectionProtocol = (typeof CONNECTION_PROTOCOLS)[number];
 export type ConnectionDeviceType = (typeof CONNECTION_DEVICE_TYPES)[number];
 
 
+export const CONTAINERLAB_MODES = ["auto", "local", "wsl", "ssh"] as const;
+export type ContainerlabModeValue = (typeof CONTAINERLAB_MODES)[number];
+
+
 const LAB_DEVICE_TYPES = new Set<ConnectionDeviceType>([
   TypeDeviceMcp.PACKET_TRACER,
   TypeDeviceMcp.GNS3,
@@ -57,6 +61,11 @@ export interface ConnectionInput {
   port?: number | null;
   insecureTls?: boolean;
   defaultTarget?: string | null;
+  containerlabMode?: string | null;
+  wslDistro?: string | null;
+  containerlabBin?: string | null;
+  dockerBin?: string | null;
+  labsRoot?: string | null;
   serialPort?: string | null;
   serialBaudrate?: number | null;
   username?: string | null;
@@ -76,6 +85,11 @@ export interface ConnectionRecord {
   port: number | null;
   insecureTls: boolean;
   defaultTarget: string | null;
+  containerlabMode: string | null;
+  wslDistro: string | null;
+  containerlabBin: string | null;
+  dockerBin: string | null;
+  labsRoot: string | null;
   serialPort: string | null;
   serialBaudrate: number | null;
   username: string | null;
@@ -99,6 +113,11 @@ export interface PublicConnection {
   port: number | null;
   insecureTls: boolean;
   defaultTarget: string | null;
+  containerlabMode: ContainerlabModeValue | null;
+  wslDistro: string | null;
+  containerlabBin: string | null;
+  dockerBin: string | null;
+  labsRoot: string | null;
   serialPort: string | null;
   serialBaudrate: number | null;
   username: string | null;
@@ -126,6 +145,11 @@ export function toPublicConnection(row: ConnectionRecord): PublicConnection {
     port: row.port,
     insecureTls: row.insecureTls,
     defaultTarget: row.defaultTarget,
+    containerlabMode: readContainerlabMode(row.containerlabMode),
+    wslDistro: row.wslDistro,
+    containerlabBin: row.containerlabBin,
+    dockerBin: row.dockerBin,
+    labsRoot: row.labsRoot,
     serialPort: row.serialPort,
     serialBaudrate: row.serialBaudrate,
     username: row.username,
@@ -161,11 +185,38 @@ function normalizeProtocol(value: string): ConnectionProtocol | null {
 }
 
 
+function readContainerlabMode(
+  value: string | null | undefined,
+): ContainerlabModeValue | null {
+  const normalized = (value ?? "").trim().toLowerCase();
+  return CONTAINERLAB_MODES.includes(normalized as ContainerlabModeValue)
+    ? (normalized as ContainerlabModeValue)
+    : null;
+}
+
+
+function parseContainerlabMode(
+  value: string | null | undefined,
+): ContainerlabModeValue | null {
+  const text = cleanText(value);
+  if (!text) return null;
+  const normalized = text.toLowerCase();
+  if (!CONTAINERLAB_MODES.includes(normalized as ContainerlabModeValue)) {
+    throw validationError(
+      `The Containerlab mode '${text}' is not valid.`,
+      `Use one of: ${CONTAINERLAB_MODES.join(", ")}.`,
+    );
+  }
+  return normalized as ContainerlabModeValue;
+}
+
+
 function validateProfile(row: {
   protocol: ConnectionProtocol;
   typeDevice: ConnectionDeviceType;
   host: string | null;
   serialPort: string | null;
+  containerlabMode: ContainerlabModeValue | null;
 }): void {
   if (row.protocol === ConnectionProtocolMcp.SIMULATION) {
     if (!LAB_DEVICE_TYPES.has(row.typeDevice)) {
@@ -173,6 +224,15 @@ function validateProfile(row: {
         `The typeDevice '${row.typeDevice}' is not a supported lab platform.`,
         `Use one of: ${[...LAB_DEVICE_TYPES].join(", ")}. Packet Tracer uses connections_packet_tracer_configure.`,
       );
+    }
+    if (row.typeDevice === TypeDeviceMcp.CONTAINERLAB) {
+      if (row.containerlabMode === "ssh" && !row.host) {
+        throw validationError(
+          "A CONTAINERLAB profile with containerlabMode=ssh needs 'host' (the machine that runs the Containerlab CLI).",
+          "Pass host=IP/hostname with username and password or privateKey, or use containerlabMode=auto, local or wsl to run on the MCP machine.",
+        );
+      }
+      return;
     }
     if (
       (row.typeDevice === TypeDeviceMcp.EVE_NG ||
@@ -449,8 +509,29 @@ export async function saveConnection(input: ConnectionInput): Promise<PublicConn
   const defaultTarget = input.defaultTarget !== undefined
     ? cleanText(input.defaultTarget)
     : existing?.defaultTarget ?? null;
+  const containerlabMode = input.containerlabMode !== undefined
+    ? parseContainerlabMode(input.containerlabMode)
+    : readContainerlabMode(existing?.containerlabMode);
+  const wslDistro = input.wslDistro !== undefined
+    ? cleanText(input.wslDistro)
+    : existing?.wslDistro ?? null;
+  const containerlabBin = input.containerlabBin !== undefined
+    ? cleanText(input.containerlabBin)
+    : existing?.containerlabBin ?? null;
+  const dockerBin = input.dockerBin !== undefined
+    ? cleanText(input.dockerBin)
+    : existing?.dockerBin ?? null;
+  const labsRoot = input.labsRoot !== undefined
+    ? cleanText(input.labsRoot)
+    : existing?.labsRoot ?? null;
 
-  validateProfile({ protocol, typeDevice, host, serialPort });
+  validateProfile({
+    protocol,
+    typeDevice,
+    host,
+    serialPort,
+    containerlabMode,
+  });
 
   const shouldBeDefault =
     input.isDefault ?? existing?.isDefault ?? !(await hasDefault(protocol, typeDevice));
@@ -463,6 +544,11 @@ export async function saveConnection(input: ConnectionInput): Promise<PublicConn
     port,
     insecureTls,
     defaultTarget,
+    containerlabMode,
+    wslDistro,
+    containerlabBin,
+    dockerBin,
+    labsRoot,
     serialPort,
     serialBaudrate,
     username,

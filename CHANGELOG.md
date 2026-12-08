@@ -2,6 +2,15 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.3.8 — 2026-12-08
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.8.
+
+- **Containerlab canvas redesigned**: the overlays and the minimap are gone, replaced by node icons, CLOS spine/leaf bands and YAML autocompletion in the topology editor.
+- **Containerlab agent expanded**: CLOS topologies, per-vendor configuration, startup-config handling and new wait/ping/interfaces/images operations.
+- **Containerlab settings fully database-backed** from the Connections section: local/WSL/SSH mode, WSL distro, binaries, labs root, SSH credentials and default profile. WSL detection now ignores the `docker-desktop` distro.
+- **MCP**: Containerlab profiles live in their own database, and `connections_save`/`connections_test` no longer depend on `.env`.
+
 ## v1.3.7 — 2026-12-07
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.7.

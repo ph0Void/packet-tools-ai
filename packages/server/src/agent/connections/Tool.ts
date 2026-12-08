@@ -9,7 +9,8 @@ import { TelnetClient } from "@/client/TelnetClient";
 import { EveNgClient } from "@/labs/virtual/EveNgClient";
 import { PnetLabClient } from "@/labs/virtual/PnetLabClient";
 import { containerlabService } from "@/labs/containerlab/ContainerlabService";
-import { interpretarHostContainerlab } from "@/labs/containerlab/profile";
+import { parseContainerlabProfile } from "@/labs/containerlab/profile";
+import { detectWslDistros } from "@/labs/containerlab/runner";
 import { envConfig } from "@/config/EnvConfig";
 import {
   AdminError,
@@ -43,10 +44,18 @@ function validarConexion(params: {
   host?: string | null;
   port?: number | null;
   serialPort?: string | null;
+  containerlabMode?: string | null;
 }): string | null {
-  // Containerlab se resuelve por perfil: `host` es opcional (distro WSL o vacío = auto).
-  // Si parece una URL/IP se guarda igualmente para cuando el modo SSH esté soportado.
+  // Containerlab se resuelve por perfil: `host` es opcional salvo en modo SSH. El modo se
+  // valida aquí para no guardar un perfil que el runner no sabría interpretar.
   if (params.protocol === "SIMULATION" && params.typeDevice === "CONTAINERLAB") {
+    const modo = String(params.containerlabMode ?? "").trim().toLowerCase();
+    if (modo && !["auto", "local", "wsl", "ssh"].includes(modo)) {
+      return `Modo Containerlab no válido: '${modo}'. Usa auto, local, wsl o ssh.`;
+    }
+    if (modo === "ssh" && !params.host?.trim()) {
+      return "El modo SSH de Containerlab necesita 'host' (IP o nombre del servidor remoto).";
+    }
     return null;
   }
   if (
@@ -98,6 +107,12 @@ export const listDeviceProvidersTool = tool(
         status: true,
         isTemporary: true,
         insecureTls: true,
+        containerlabMode: true,
+        wslDistro: true,
+        containerlabBin: true,
+        dockerBin: true,
+        labsRoot: true,
+        isDefault: true,
         topologyId: true,
       },
       orderBy: { name: "asc" },
@@ -131,6 +146,7 @@ const createDeviceProviderTool = tool(
         host: args.host,
         port: args.port,
         serialPort: args.serialPort,
+        containerlabMode: args.containerlabMode,
       });
       if (problema) throw new AdminError(problema);
 
@@ -170,6 +186,12 @@ const createDeviceProviderTool = tool(
         username: args.username,
         password: args.password,
         insecureTls: args.insecureTls,
+        containerlabMode: args.containerlabMode,
+        wslDistro: args.wslDistro,
+        containerlabBin: args.containerlabBin,
+        dockerBin: args.dockerBin,
+        labsRoot: args.labsRoot,
+        isDefault: args.isDefault,
       } as never);
       if (!resultado.success) throw new AdminError(resultado.message);
       await auditar({
@@ -218,6 +240,34 @@ const createDeviceProviderTool = tool(
         .boolean()
         .optional()
         .describe("EVE-NG/PNetLab: aceptar certificado TLS autofirmado"),
+      containerlabMode: z
+        .enum(["auto", "local", "wsl", "ssh"])
+        .optional()
+        .describe("Containerlab: modo de ejecución (auto, local, wsl o ssh)"),
+      wslDistro: z
+        .string()
+        .max(200)
+        .optional()
+        .describe("Containerlab: distro WSL; vacío en modo wsl = autodetectar"),
+      containerlabBin: z
+        .string()
+        .max(300)
+        .optional()
+        .describe("Containerlab: ruta o nombre del binario containerlab"),
+      dockerBin: z
+        .string()
+        .max(300)
+        .optional()
+        .describe("Containerlab: ruta o nombre del binario docker"),
+      labsRoot: z
+        .string()
+        .max(500)
+        .optional()
+        .describe("Containerlab: raíz de laboratorios (.clab.yml)"),
+      isDefault: z
+        .boolean()
+        .optional()
+        .describe("Containerlab: perfil predeterminado (solo uno por tipo)"),
     }),
   },
 );
@@ -235,18 +285,22 @@ const updateDeviceProviderTool = tool(
           host: true,
           port: true,
           serialPort: true,
+          containerlabMode: true,
+          wslDistro: true,
         },
       });
       if (!actual) throw new AdminError(`Conexión '${args.id}' no encontrada.`);
 
       const protocol = args.protocol ?? actual.protocol;
       const typeDevice = args.typeDevice ?? actual.typeDevice;
+      const containerlabMode = args.containerlabMode ?? actual.containerlabMode;
       const problema = validarConexion({
         protocol,
         typeDevice,
         host: args.host ?? actual.host,
         port: args.port ?? actual.port,
         serialPort: args.serialPort ?? actual.serialPort,
+        containerlabMode,
       });
       if (problema) throw new AdminError(problema);
 
@@ -261,6 +315,12 @@ const updateDeviceProviderTool = tool(
         username: args.username,
         password: args.password,
         insecureTls: args.insecureTls,
+        containerlabMode: args.containerlabMode,
+        wslDistro: args.wslDistro,
+        containerlabBin: args.containerlabBin,
+        dockerBin: args.dockerBin,
+        labsRoot: args.labsRoot,
+        isDefault: args.isDefault,
       } as never);
       if (!resultado.success) throw new AdminError(resultado.message);
       await auditar({
@@ -277,7 +337,7 @@ const updateDeviceProviderTool = tool(
   {
     name: "updateDeviceProvider",
     description:
-      "Actualiza una conexión existente (nombre, host, puerto, credenciales, puerto serie). Solo se modifican los campos indicados; el resto se conserva. Si el protocolo resultante es SSH/TELNET se valida que sigan existiendo host y puerto, y si es SERIAL que exista serialPort. Requiere rol ADMIN o STAFF y confirmación del usuario (HITL).",
+      "Actualiza una conexión existente (nombre, host, puerto, credenciales, puerto serie y perfil Containerlab: modo, distro WSL, binarios, raíz de laboratorios y perfil predeterminado). Solo se modifican los campos indicados; el resto se conserva. Si el protocolo resultante es SSH/TELNET se valida que sigan existiendo host y puerto, y si es SERIAL que exista serialPort. Requiere rol ADMIN o STAFF y confirmación del usuario (HITL).",
     schema: z.object({
       id: z.string().min(1).describe("Id de la conexión a actualizar"),
       name: z.string().min(1).max(200).optional(),
@@ -293,6 +353,12 @@ const updateDeviceProviderTool = tool(
         .boolean()
         .optional()
         .describe("EVE-NG/PNetLab: aceptar certificado TLS autofirmado"),
+      containerlabMode: z.enum(["auto", "local", "wsl", "ssh"]).optional(),
+      wslDistro: z.string().max(200).optional(),
+      containerlabBin: z.string().max(300).optional(),
+      dockerBin: z.string().max(300).optional(),
+      labsRoot: z.string().max(500).optional(),
+      isDefault: z.boolean().optional(),
     }),
   },
 );
@@ -339,6 +405,12 @@ export const testDeviceProviderConnectionTool = tool(
           username: true,
           password: true,
           insecureTls: true,
+          containerlabMode: true,
+          wslDistro: true,
+          containerlabBin: true,
+          dockerBin: true,
+          labsRoot: true,
+          isDefault: true,
         },
       });
       if (!provider) throw new AdminError(`Conexión '${id}' no encontrada.`);
@@ -393,9 +465,9 @@ export const testDeviceProviderConnectionTool = tool(
       }
 
       if (provider.typeDevice === "CONTAINERLAB") {
-        const override = interpretarHostContainerlab(provider.host) ?? undefined;
+        const perfil = parseContainerlabProfile(provider, await detectWslDistros());
         try {
-          const caps = await containerlabService.capabilitiesFor(true, override);
+          const caps = await containerlabService.capabilitiesFor(true, perfil ?? undefined);
           const online = caps.docker.available && caps.containerlab.available;
           await prismaClient.deviceProviders
             .update({

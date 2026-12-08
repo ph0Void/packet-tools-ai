@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { envConfig } from "@/config/EnvConfig";
 import { prismaClient } from "@/prisma/lib/PrismaClient";
 import { ContainerlabClient } from "@/labs/containerlab/ContainerlabClient";
-import { validarComandoTerminal } from "@/labs/containerlab/runner";
+import { resolveRunner, rutaLabsEfectiva, validarComandoTerminal } from "@/labs/containerlab/runner";
 import { ContainerlabService, parsearImpairments } from "@/labs/containerlab/ContainerlabService";
 import { parseContainerlabTopology } from "@/labs/containerlab/topology";
 import type {
@@ -19,6 +19,12 @@ import type {
 
 class FakeRunner implements ContainerlabRunner {
   readonly kind = "local" as const;
+
+  bin = envConfig.CONTAINERLAB_BIN;
+
+  dockerBin = envConfig.CONTAINERLAB_DOCKER_BIN;
+
+  labsRoot: string | null = null;
 
   readonly files = new Map<string, string>();
 
@@ -868,6 +874,69 @@ describe("ContainerlabService.nodeInterfaces", () => {
     expect(resultado.map((entrada) => entrada.node)).toEqual(
       nodos.map((numero) => `a${numero}`),
     );
+  });
+});
+
+describe("resolveRunner con el perfil de la conexión", () => {
+  it("modo local usa bin, dockerBin y labsRoot del perfil", async () => {
+    const runner = await resolveRunner({
+      id: "perfil-local",
+      mode: "local",
+      containerlabBin: "/opt/clab",
+      dockerBin: "/opt/docker",
+      labsRoot: "labs/custom",
+    });
+
+    expect(runner.kind).toBe("local");
+    expect(runner.bin).toBe("/opt/clab");
+    expect(runner.dockerBin).toBe("/opt/docker");
+    expect(runner.labsRoot).toBe("labs/custom");
+    expect(rutaLabsEfectiva(runner.kind, runner.labsRoot)).toBe(
+      path.resolve(process.cwd(), "labs/custom"),
+    );
+    expect(rutaLabsEfectiva(runner.kind)).toBe(rootLocal());
+  });
+
+  it("modo ssh usa el host del perfil y respeta la raíz remota tal cual", async () => {
+    const runner = await resolveRunner({
+      id: "perfil-ssh",
+      mode: "ssh",
+      sshHost: "10.0.0.9",
+      sshPort: 2222,
+      sshUser: "lab",
+      sshPassword: "x",
+      labsRoot: "~/labs-remotos",
+    });
+
+    expect(runner.kind).toBe("ssh");
+    expect(rutaLabsEfectiva(runner.kind, runner.labsRoot)).toBe("~/labs-remotos");
+  });
+
+  it("ssh sin host falla con un mensaje claro al conectar", async () => {
+    const runner = await resolveRunner({ id: "perfil-ssh-vacio", mode: "ssh" });
+    await expect(runner.expandPath("~/labs")).rejects.toThrow(/host/i);
+  });
+
+  it("el servicio usa el labsRoot del runner inyectado", async () => {
+    const runner = new FakeRunner();
+    runner.labsRoot = "labs/custom";
+    const servicio = new ContainerlabService(async () => runner);
+    (servicio as unknown as { auditar: () => Promise<void> }).auditar = async () => undefined;
+    runner.files.set(`${path.resolve(process.cwd(), "labs/custom")}/lab.clab.yml`, DOS_NODOS);
+
+    const lista = await servicio.listLabs(ACTOR);
+    expect(lista).toHaveLength(1);
+    expect(lista[0].name).toBe("lab");
+  });
+
+  it("ContainerlabClient usa los binarios del runner", async () => {
+    const runner = new FakeRunner();
+    runner.bin = "/opt/clab";
+    runner.dockerBin = "/opt/docker";
+    const client = new ContainerlabClient(runner);
+    await client.execArgv("clab-lab-a", ["echo", "ok"]);
+    const ultima = runner.runs[runner.runs.length - 1];
+    expect(ultima.bin).toBe("/opt/docker");
   });
 });
 

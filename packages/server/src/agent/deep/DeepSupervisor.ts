@@ -204,7 +204,7 @@ export async function createSupervisorAgent(
   const labsLine = specialists.some(
     (specialist) => specialist.definition.name === "lab_specialist",
   )
-    ? "- EVE-NG or PNetLab labs (list labs/nodes, power, consoles, startup configs, snapshots, boot configs): delegate to 'lab_specialist'.\n- Containerlab (design/create/edit .clab.yml schemes, generate CLOS fabrics, deploy, wait until nodes are ready, read/apply node configuration by vendor, verify with reads, set startup-config, ping, inspect interfaces, list/pull images, nodes, links): delegate to 'lab_specialist'. Containerlab needs no device provider: it is auto-detected and optionally configured in Connections as type CONTAINERLAB (host = WSL distro, empty = auto), so never ask for a GENERIC provider."
+    ? "- EVE-NG or PNetLab labs (list labs/nodes, power, consoles, startup configs, snapshots, boot configs): delegate to 'lab_specialist'.\n- Containerlab (design/create/edit .clab.yml schemes, generate CLOS fabrics, deploy, wait until nodes are ready, read/apply node configuration by vendor, verify with reads, set startup-config, ping, inspect interfaces, list/pull images, nodes, links): delegate to 'lab_specialist'. Containerlab needs no device provider: its profile lives in Connections (type CONTAINERLAB: mode auto/local/wsl/ssh, WSL distro, binaries, labs root, SSH credentials and optional default), and the backend .env is only a fallback; never ask for a GENERIC provider."
     : "";
   const instructions = [
     await buildSystemPrompt(BASE_SUPERVISOR_PROMPT),

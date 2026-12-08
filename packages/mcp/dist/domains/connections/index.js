@@ -6,7 +6,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.connectionsModule = void 0;
 const node_http_1 = __importDefault(require("node:http"));
 const node_https_1 = __importDefault(require("node:https"));
-const node_net_1 = __importDefault(require("node:net"));
 const zod_1 = require("zod");
 const ToolRegistry_1 = require("../../core/ToolRegistry.js");
 const errors_1 = require("../../core/errors.js");
@@ -39,6 +38,11 @@ const tools = [
                     name: connection.name,
                     protocol: connection.protocol,
                     typeDevice: connection.typeDevice,
+                    containerlabMode: connection.containerlabMode,
+                    wslDistro: connection.wslDistro,
+                    containerlabBin: connection.containerlabBin,
+                    dockerBin: connection.dockerBin,
+                    labsRoot: connection.labsRoot,
                 })),
                 total: connections.length,
                 packetTracer,
@@ -47,7 +51,7 @@ const tools = [
     }),
     (0, ToolRegistry_1.defineTool)({
         name: "connections_list",
-        description: "Lists the connections saved in the MCP (GNS3, SSH, Telnet, serial), with their host, port, serial parameters, status and whether they have a stored password/key. " +
+        description: "Lists the connections saved in the MCP (GNS3, EVE-NG, PNetLab, Containerlab, SSH, Telnet, serial), with their host, port, serial parameters, Containerlab runtime settings (mode, WSL distro, binaries, labs root), status and whether they have a stored password/key. " +
             "Secrets are never returned: only hasPassword/hasPrivateKey/hasEnablePassword.",
         inputSchema: {
             protocol: protocolSchema.optional().describe("Filter by protocol"),
@@ -83,14 +87,14 @@ const tools = [
         name: "connections_save",
         description: "Creates or updates a saved connection (idempotent by name). " +
             "Lab platforms use protocol=SIMULATION and typeDevice GNS3, EVE_NG, PNETLAB or CONTAINERLAB; SSH/Telnet need host and may store username/password/privateKey/enablePassword; serial needs serialPort and optional baudrate. " +
-            "EVE-NG/PNetLab store the web URL in host, the API login in username/password and insecureTls for self-signed certificates; Containerlab stores the host/user used to reach the CLI (host empty = the local/WSL2 environment of the MCP). " +
+            "EVE-NG/PNetLab store the web URL in host, the API login in username/password and insecureTls for self-signed certificates; Containerlab stores its whole runtime in the MCP database: host/user for SSH, or containerlabMode (auto/local/wsl) plus wslDistro, containerlabBin, dockerBin and labsRoot for the MCP machine. " +
             "The first connection of each protocol becomes the default automatically. Packet Tracer uses connections_packet_tracer_configure.",
         inputSchema: {
             id: zod_1.z.string().optional().describe("Id of an existing connection to update; omit to create/update by name"),
-            name: zod_1.z.string().min(1).max(200).describe("Short unique name, for example 'core-switch' or 'gns3-lab'"),
+            name: zod_1.z.string().min(1).max(200).describe("Short unique name, for example 'core-switch', 'gns3-lab' or 'containerlab-wsl'"),
             protocol: protocolSchema.optional().describe("SIMULATION (GNS3/EVE-NG/PNetLab/Containerlab), SSH, TELNET or SERIAL; required for a new profile"),
             typeDevice: deviceTypeSchema.optional().describe("Vendor/type; defaults to GNS3 for SIMULATION and GENERIC otherwise"),
-            host: zod_1.z.string().max(300).nullable().optional().describe("IP, hostname or URL (GNS3/EVE-NG/PNetLab accept http(s)://host:port)"),
+            host: zod_1.z.string().max(300).nullable().optional().describe("IP, hostname or URL (GNS3/EVE-NG/PNetLab accept http(s)://host:port). In CONTAINERLAB it selects SSH mode"),
             port: zod_1.z.number().int().min(1).max(65535).nullable().optional().describe("TCP/API port (SSH 22, Telnet 23, GNS3 3080 by default)"),
             insecureTls: zod_1.z
                 .boolean()
@@ -102,6 +106,35 @@ const tools = [
                 .nullable()
                 .optional()
                 .describe("Default lab/project/topology for this platform (for example the EVE-NG .unl path or the containerlab topology file)"),
+            containerlabMode: zod_1.z
+                .enum(["auto", "local", "wsl", "ssh"])
+                .nullable()
+                .optional()
+                .describe("CONTAINERLAB only: where the CLI runs. auto = WSL2 on Windows and local elsewhere; ssh needs host; wsl uses wslDistro. Omit to fall back to MCP_CONTAINERLAB_MODE"),
+            wslDistro: zod_1.z
+                .string()
+                .max(200)
+                .nullable()
+                .optional()
+                .describe("CONTAINERLAB only: WSL2 distribution with containerlab and Docker (empty = auto-detect). Overrides MCP_CONTAINERLAB_WSL_DISTRO"),
+            containerlabBin: zod_1.z
+                .string()
+                .max(300)
+                .nullable()
+                .optional()
+                .describe("CONTAINERLAB only: path or name of the containerlab binary (default containerlab). Overrides MCP_CONTAINERLAB_BIN"),
+            dockerBin: zod_1.z
+                .string()
+                .max(300)
+                .nullable()
+                .optional()
+                .describe("CONTAINERLAB only: path or name of the docker binary (default docker). Overrides MCP_CONTAINERLAB_DOCKER_BIN"),
+            labsRoot: zod_1.z
+                .string()
+                .max(300)
+                .nullable()
+                .optional()
+                .describe("CONTAINERLAB only: folder for *.clab.yml topologies; wins over defaultTarget. Overrides MCP_CONTAINERLAB_LABS_DIR"),
             serialPort: zod_1.z.string().max(100).nullable().optional().describe("Serial port, for example COM3 or /dev/ttyUSB0"),
             serialBaudrate: zod_1.z.number().int().min(300).max(1_000_000).nullable().optional().describe("Serial baud rate (default 9600)"),
             username: zod_1.z.string().max(200).nullable().optional().describe("Login user for SSH/Telnet"),
@@ -155,7 +188,7 @@ const tools = [
         name: "connections_test",
         description: "Tests a saved connection without changing any device configuration: opens and closes an SSH/Telnet session, checks that the serial port exists, asks GNS3 for its version, " +
             "queries the EVE-NG/PNetLab /api/status endpoint (HTTP or HTTPS, honoring insecureTls; 401/403 counts as API present because it may need login) or checks the real Containerlab environment " +
-            "(SSH port when the profile has host, otherwise the Docker and Containerlab CLI of the local or WSL2 environment, ignoring system distros such as docker-desktop). " +
+            "(the CLI and Docker of the profile: SSH when it has host, otherwise the local or WSL2 mode with the profile distro/binaries/labs folder, ignoring system distros such as docker-desktop). " +
             "The result is stored in the connection status (ONLINE/UNREACHABLE).",
         inputSchema: {
             id: zod_1.z.string().describe("Id of the saved connection"),
@@ -194,21 +227,6 @@ const tools = [
                         };
                     }
                     if (row.typeDevice === "CONTAINERLAB") {
-                        if (row.host) {
-                            const target = parseLabTarget(row.host, row.port ?? 22);
-                            const probe = await tcpProbe(target.host, target.port);
-                            await prismaStatus(row.id, probe.ok ? "ONLINE" : "UNREACHABLE");
-                            return {
-                                success: probe.ok,
-                                protocol: row.protocol,
-                                platform: row.typeDevice,
-                                mode: "remote",
-                                host: target.host,
-                                port: target.port,
-                                latencyMs: probe.latencyMs,
-                                ...(probe.error ? { error: probe.error } : {}),
-                            };
-                        }
                         const status = await (0, ContainerlabClient_1.getContainerlabStatus)(row.id);
                         await prismaStatus(row.id, status.available ? "ONLINE" : "UNREACHABLE");
                         return {
@@ -216,7 +234,11 @@ const tools = [
                             protocol: row.protocol,
                             platform: row.typeDevice,
                             mode: status.mode,
+                            host: row.host,
+                            port: row.host ? row.port ?? 22 : null,
                             wslDistro: status.wslDistro,
+                            containerlabBin: row.containerlabBin,
+                            dockerBin: row.dockerBin,
                             containerlabVersion: status.containerlabVersion,
                             dockerVersion: status.dockerVersion,
                             labsDir: status.labsDir,
@@ -429,47 +451,6 @@ function probeLabApi(target, insecureTls) {
             });
         });
         request.end();
-    });
-}
-function parseLabTarget(host, port) {
-    const raw = (host ?? "").trim();
-    const fallbackPort = port ?? 80;
-    if (!raw)
-        return { host: "127.0.0.1", port: fallbackPort };
-    try {
-        const url = new URL(raw.includes("://") ? raw : `http://${raw}`);
-        const parsedPort = url.port
-            ? Number(url.port)
-            : port ?? (url.protocol === "https:" ? 443 : 80);
-        return {
-            host: url.hostname.replace(/^\[|\]$/g, ""),
-            port: parsedPort,
-        };
-    }
-    catch {
-        throw (0, errors_1.validationError)(`The Containerlab host '${raw}' is not a valid URL.`, "Use a hostname or IP (optionally ssh://host:port) for the machine that runs Containerlab.");
-    }
-}
-function tcpProbe(host, port) {
-    const startedAt = Date.now();
-    return new Promise((resolve) => {
-        const socket = node_net_1.default.connect({ host, port });
-        let settled = false;
-        const finish = (ok, error) => {
-            if (settled)
-                return;
-            settled = true;
-            socket.destroy();
-            resolve({
-                ok,
-                latencyMs: Date.now() - startedAt,
-                ...(error ? { error } : {}),
-            });
-        };
-        socket.setTimeout(4000);
-        socket.once("connect", () => finish(true));
-        socket.once("timeout", () => finish(false, `Timeout connecting to ${host}:${port}`));
-        socket.once("error", (error) => finish(false, error.message));
     });
 }
 async function prismaStatus(id, status) {

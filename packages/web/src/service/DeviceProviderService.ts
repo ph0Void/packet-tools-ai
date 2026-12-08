@@ -1,4 +1,5 @@
 import { api, type ApiResponse } from "@/service/client/ApiClient";
+import type { ContainerlabMode } from "@/component/device/containerlabOptions";
 
 export interface DeviceProvider {
   id: string;
@@ -13,6 +14,12 @@ export interface DeviceProvider {
   password: string | null;
   status: string;
   insecureTls?: boolean;
+  containerlabMode?: ContainerlabMode | null;
+  wslDistro?: string | null;
+  containerlabBin?: string | null;
+  dockerBin?: string | null;
+  labsRoot?: string | null;
+  isDefault?: boolean;
 
   isTemporary?: boolean;
 }
@@ -49,13 +56,19 @@ export interface DeviceTestInput {
   providerId?: string;
   typeDevice?: string;
   protocol?: string;
-  host?: string;
+  host?: string | null;
   port?: number;
   username?: string;
   password?: string;
   serialPort?: string;
   serialBaudrate?: number;
   insecureTls?: boolean;
+  containerlabMode?: ContainerlabMode;
+  wslDistro?: string;
+  containerlabBin?: string;
+  dockerBin?: string;
+  labsRoot?: string;
+  isDefault?: boolean;
 }
 
 export interface DeviceTestResult {

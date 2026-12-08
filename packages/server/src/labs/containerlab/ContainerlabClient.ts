@@ -1,4 +1,3 @@
-import path from "node:path";
 import { envConfig } from "@/config/EnvConfig";
 import {
   ContainerlabError,
@@ -270,7 +269,7 @@ export class ContainerlabClient {
     };
 
     if (!envConfig.CONTAINERLAB_ENABLED) {
-      base.labsRoot.path = rutaLabsEfectiva(modo);
+      base.labsRoot.path = rutaLabsEfectiva(modo, this.runner.labsRoot);
       base.docker.error = "Containerlab está deshabilitado (CONTAINERLAB_ENABLED=false).";
       base.containerlab.error = "Containerlab está deshabilitado.";
       base.requirements.push(
@@ -284,7 +283,7 @@ export class ContainerlabClient {
     let docker: RunResult | null = null;
     let errorDocker: string | null = null;
     try {
-      docker = await this.ejecutar(envConfig.CONTAINERLAB_DOCKER_BIN, [
+      docker = await this.ejecutar(this.runner.dockerBin, [
         "version",
         "--format",
         "{{.Server.Version}}",
@@ -304,14 +303,14 @@ export class ContainerlabClient {
         (docker ? cache(docker.stderr) ?? cache(docker.stdout) ?? (docker.timedOut ? "tiempo de espera agotado" : "no disponible") : "no disponible");
       base.docker = { available: false, version: null, error: detalle };
       requisitos.push(
-        `Docker no responde (${detalle}). Arranca el daemon y comprueba CONTAINERLAB_DOCKER_BIN.`,
+        `Docker no responde (${detalle}). Arranca el daemon y comprueba el binario de Docker de la conexión.`,
       );
     }
 
     let clab: RunResult | null = null;
     let errorClab: string | null = null;
     try {
-      clab = await this.ejecutar(envConfig.CONTAINERLAB_BIN, ["version"]);
+      clab = await this.ejecutar(this.runner.bin, ["version"]);
     } catch (error) {
       errorClab = mensajeDeError(error);
     }
@@ -319,7 +318,7 @@ export class ContainerlabClient {
       base.containerlab = {
         available: true,
         version: extraerVersion(`${clab.stdout}\n${clab.stderr}`),
-        path: envConfig.CONTAINERLAB_BIN,
+        path: this.runner.bin,
         error: null,
       };
     } else {
@@ -329,15 +328,15 @@ export class ContainerlabClient {
       base.containerlab = {
         available: false,
         version: null,
-        path: envConfig.CONTAINERLAB_BIN,
+        path: this.runner.bin,
         error: detalle,
       };
       requisitos.push(
-        `El binario containerlab no está disponible (${detalle}). Instálalo o ajusta CONTAINERLAB_BIN.`,
+        `El binario containerlab no está disponible (${detalle}). Instálalo o ajusta el binario en la conexión.`,
       );
     }
 
-    const raizConfigurada = rutaLabsEfectiva(modo);
+    const raizConfigurada = rutaLabsEfectiva(modo, this.runner.labsRoot);
     let raiz = raizConfigurada;
     let exists = false;
     let writable = false;
@@ -369,11 +368,13 @@ export class ContainerlabClient {
 
     if (modo === "wsl" && base.wsl.distros.length === 0) {
       requisitos.push(
-        "No se detectó ninguna distribución WSL. Instala WSL2 o cambia CONTAINERLAB_MODE a local/ssh.",
+        "No se detectó ninguna distribución WSL. Instala WSL2 o elige los modos local/ssh en la conexión.",
       );
     }
-    if (modo === "ssh" && !cache(envConfig.CONTAINERLAB_SSH_HOST)) {
-      requisitos.push("El modo SSH necesita CONTAINERLAB_SSH_HOST.");
+    if (modo === "ssh" && !base.docker.available) {
+      requisitos.push(
+        "El modo SSH necesita host y credenciales válidos en la conexión Containerlab (o CONTAINERLAB_SSH_* en el entorno).",
+      );
     }
 
     base.requirements = requisitos;
@@ -383,7 +384,7 @@ export class ContainerlabClient {
 
   /** `inspect --all --format json` devuelto como mapa laboratorio -> filas. */
   async listInspectAll(): Promise<Record<string, unknown[]>> {
-    const salida = await this.ejecutar(envConfig.CONTAINERLAB_BIN, [
+    const salida = await this.ejecutar(this.runner.bin, [
       "inspect",
       "--all",
       "--format",
@@ -401,7 +402,7 @@ export class ContainerlabClient {
 
   async inspectLab(name: string, timeoutMs = envConfig.CONTAINERLAB_TIMEOUT_MS): Promise<LabRuntimeStatus> {
     const salida = await this.ejecutar(
-      envConfig.CONTAINERLAB_BIN,
+      this.runner.bin,
       ["inspect", "--name", name, "--format", "json"],
       timeoutMs,
     );
@@ -439,7 +440,7 @@ export class ContainerlabClient {
     containerName: string,
   ): Promise<RuntimeInterface[]> {
     try {
-      const salida = await this.ejecutar(envConfig.CONTAINERLAB_BIN, [
+      const salida = await this.ejecutar(this.runner.bin, [
         "inspect",
         "interfaces",
         "-t",
@@ -459,7 +460,7 @@ export class ContainerlabClient {
     }
 
     try {
-      const salida = await this.ejecutar(envConfig.CONTAINERLAB_DOCKER_BIN, [
+      const salida = await this.ejecutar(this.runner.dockerBin, [
         "exec",
         containerName,
         "ip",
@@ -481,7 +482,7 @@ export class ContainerlabClient {
     timeoutMs: number,
     options: StreamingOptions = {},
   ): Promise<string> {
-    const resultado = await this.runner.runStream(envConfig.CONTAINERLAB_BIN, args, {
+    const resultado = await this.runner.runStream(this.runner.bin, args, {
       timeoutMs,
       onStdout: (line) => options.onLine?.(line, "stdout"),
       onStderr: (line) => options.onLine?.(line, "stderr"),
@@ -536,7 +537,7 @@ export class ContainerlabClient {
   ): Promise<string> {
     if (action === "pause" || action === "unpause") {
       const contenedor = `clab-${this.nombreLabDeArchivo(labFile)}-${node}`;
-      const salida = await this.ejecutar(envConfig.CONTAINERLAB_DOCKER_BIN, [action, contenedor]);
+      const salida = await this.ejecutar(this.runner.dockerBin, [action, contenedor]);
       if (salida.code !== 0) {
         throw new ContainerlabError(
           "RUNNER",
@@ -561,7 +562,7 @@ export class ContainerlabClient {
 
   async nodeLogs(container: string, tail = 200): Promise<string> {
     const cantidad = Math.max(1, Math.min(5_000, Math.floor(tail) || 200));
-    const salida = await this.ejecutar(envConfig.CONTAINERLAB_DOCKER_BIN, [
+    const salida = await this.ejecutar(this.runner.dockerBin, [
       "logs",
       "--tail",
       String(cantidad),
@@ -590,7 +591,7 @@ export class ContainerlabClient {
       );
     }
     const salida = await this.ejecutar(
-      envConfig.CONTAINERLAB_DOCKER_BIN,
+      this.runner.dockerBin,
       ["exec", container, "sh", "-lc", limpio],
       envConfig.CONTAINERLAB_TIMEOUT_MS,
     );
@@ -632,7 +633,7 @@ export class ContainerlabClient {
 
     const usarStdin = options?.stdin !== undefined;
     const salida = await this.runner.run(
-      envConfig.CONTAINERLAB_DOCKER_BIN,
+      this.runner.dockerBin,
       ["exec", ...(usarStdin ? ["-i"] : []), nombre, ...argv],
       {
         timeoutMs: options?.timeoutMs ?? envConfig.CONTAINERLAB_TIMEOUT_MS,
@@ -662,7 +663,7 @@ export class ContainerlabClient {
     if (loss) args.push("--loss", loss);
     if (rate) args.push("--rate", rate);
     if (corruption) args.push("--corruption", corruption);
-    const salida = await this.ejecutar(envConfig.CONTAINERLAB_BIN, args);
+    const salida = await this.ejecutar(this.runner.bin, args);
     if (salida.code !== 0) {
       throw new ContainerlabError(
         "RUNNER",
@@ -674,7 +675,7 @@ export class ContainerlabClient {
   }
 
   async netemShow(container: string): Promise<string> {
-    const salida = await this.ejecutar(envConfig.CONTAINERLAB_BIN, [
+    const salida = await this.ejecutar(this.runner.bin, [
       "tools",
       "netem",
       "show",
@@ -693,7 +694,7 @@ export class ContainerlabClient {
 
   async netemReset(container: string, iface: string): Promise<string> {
     const interfaz = validarInterfaz(iface, "La interfaz");
-    const salida = await this.ejecutar(envConfig.CONTAINERLAB_BIN, [
+    const salida = await this.ejecutar(this.runner.bin, [
       "tools",
       "netem",
       "reset",
@@ -713,7 +714,7 @@ export class ContainerlabClient {
   }
 
   async images(): Promise<Array<Record<string, string>>> {
-    const salida = await this.ejecutar(envConfig.CONTAINERLAB_DOCKER_BIN, [
+    const salida = await this.ejecutar(this.runner.dockerBin, [
       "images",
       "--format",
       "{{json .}}",
@@ -735,7 +736,7 @@ export class ContainerlabClient {
 
   async linkSet(container: string, iface: string, up: boolean): Promise<string> {
     const interfaz = validarInterfaz(iface, "La interfaz");
-    const salida = await this.ejecutar(envConfig.CONTAINERLAB_DOCKER_BIN, [
+    const salida = await this.ejecutar(this.runner.dockerBin, [
       "exec",
       container,
       "ip",
@@ -766,6 +767,9 @@ export function nombreContenedor(lab: string, node: string): string {
 }
 
 /** Expone la raíz efectiva sin resolver `~` (útil para mensajes de UI). */
-export function raizLabsConfigurada(kind: ContainerlabRunner["kind"]): string {
-  return kind === "ssh" ? envConfig.CONTAINERLAB_SSH_LABS_ROOT : path.resolve(process.cwd(), envConfig.LABS_ROOT);
+export function raizLabsConfigurada(
+  kind: ContainerlabRunner["kind"],
+  labsRoot?: string | null,
+): string {
+  return rutaLabsEfectiva(kind, labsRoot);
 }

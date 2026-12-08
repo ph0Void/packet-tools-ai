@@ -7,6 +7,7 @@ import { registerDomains } from "../src/domains/registry";
 import {
   ContainerlabClient,
   assertAllowedCommand,
+  resolveContainerlabConfig,
 } from "../src/domains/containerlab/ContainerlabClient";
 import {
   applyPositions,
@@ -23,10 +24,15 @@ import {
 } from "../src/domains/containerlab/topology";
 import {
   LocalRunner,
+  SshRunner,
   WslRunner,
   elegirDistroWsl,
   resolveRunner,
 } from "../src/domains/containerlab/runner";
+import {
+  deleteConnection,
+  saveConnection,
+} from "../src/connections/ConnectionStore";
 
 
 let failures = 0;
@@ -588,6 +594,164 @@ topology:
   } finally {
     await client.close();
     await fs.rm(tempLabDir, { recursive: true, force: true });
+  }
+
+  console.log("\n=== 10. Perfiles Containerlab guardados en la BD ===");
+  const suffix = Date.now().toString(36);
+  const wslName = `clab-test-wsl-${suffix}`;
+  const sshName = `clab-test-ssh-${suffix}`;
+  const autoName = `clab-test-auto-${suffix}`;
+  const savedIds: string[] = [];
+
+  try {
+    const wslProfile = await saveConnection({
+      name: wslName,
+      protocol: "SIMULATION",
+      typeDevice: "CONTAINERLAB",
+      containerlabMode: "wsl",
+      wslDistro: "Containerlab-Test",
+      containerlabBin: "/usr/bin/clab",
+      dockerBin: "/usr/bin/docker",
+      labsRoot: "/tmp/clab-labs",
+      isDefault: false,
+    });
+    savedIds.push(wslProfile.id);
+
+    check(
+      "saveConnection guarda modo y distro WSL",
+      wslProfile.containerlabMode === "wsl" && wslProfile.wslDistro === "Containerlab-Test",
+      wslProfile,
+    );
+    check(
+      "saveConnection guarda binarios y labsRoot",
+      wslProfile.containerlabBin === "/usr/bin/clab" &&
+        wslProfile.dockerBin === "/usr/bin/docker" &&
+        wslProfile.labsRoot === "/tmp/clab-labs",
+      wslProfile,
+    );
+    check("un perfil WSL no exige host", wslProfile.host === null);
+    check(
+      "la conexión pública no expone los secretos",
+      !("password" in wslProfile) && !("privateKey" in wslProfile),
+    );
+
+    const wslConfig = await resolveContainerlabConfig(wslProfile.id);
+    check(
+      "resolveContainerlabConfig usa la distro del perfil",
+      wslConfig.wslDistro === "Containerlab-Test",
+      wslConfig.wslDistro,
+    );
+    check(
+      "resolveContainerlabConfig usa los binarios del perfil",
+      wslConfig.bin === "/usr/bin/clab" && wslConfig.dockerBin === "/usr/bin/docker",
+      [wslConfig.bin, wslConfig.dockerBin],
+    );
+    check("resolveContainerlabConfig usa labsRoot", wslConfig.labsDir === "/tmp/clab-labs", wslConfig.labsDir);
+    check("resolveContainerlabConfig mantiene el modo wsl", wslConfig.mode === "wsl", wslConfig.mode);
+    const wslProfileRunner = await resolveRunner(wslConfig);
+    check(
+      "resolveRunner devuelve el runner WSL con la distro del perfil",
+      wslProfileRunner instanceof WslRunner && wslProfileRunner.distro === "Containerlab-Test",
+      wslProfileRunner.kind,
+    );
+
+    const updatedProfile = await saveConnection({
+      id: wslProfile.id,
+      name: wslName,
+      wslDistro: "Ubuntu-24.04",
+    });
+    check(
+      "actualizar solo wslDistro conserva modo, binarios y labsRoot",
+      updatedProfile.wslDistro === "Ubuntu-24.04" &&
+        updatedProfile.containerlabMode === "wsl" &&
+        updatedProfile.containerlabBin === "/usr/bin/clab" &&
+        updatedProfile.labsRoot === "/tmp/clab-labs",
+      updatedProfile,
+    );
+
+    const sshProfile = await saveConnection({
+      name: sshName,
+      protocol: "SIMULATION",
+      typeDevice: "CONTAINERLAB",
+      host: "192.0.2.10",
+      port: 2222,
+      username: "clab",
+      password: "secreto-de-prueba",
+      containerlabMode: "ssh",
+      labsRoot: "/srv/clab",
+      isDefault: false,
+    });
+    savedIds.push(sshProfile.id);
+
+    const sshConfig = await resolveContainerlabConfig(sshProfile.id);
+    check("el host del perfil fuerza el modo SSH", sshConfig.mode === "ssh", sshConfig.mode);
+    check(
+      "resolveContainerlabConfig conserva el puerto SSH del perfil",
+      sshConfig.connection?.port === 2222 && sshConfig.connection?.host === "192.0.2.10",
+      sshConfig.connection,
+    );
+    check(
+      "labsRoot del perfil manda sobre defaultTarget",
+      sshConfig.labsDir === "/srv/clab",
+      sshConfig.labsDir,
+    );
+    const sshProfileRunner = await resolveRunner(sshConfig);
+    check(
+      "resolveRunner devuelve el runner SSH sin exigir MCP_CONTAINERLAB_SSH_*",
+      sshProfileRunner instanceof SshRunner,
+      sshProfileRunner.kind,
+    );
+
+    const autoProfile = await saveConnection({
+      name: autoName,
+      protocol: "SIMULATION",
+      typeDevice: "CONTAINERLAB",
+      containerlabMode: "auto",
+      labsRoot: "C:/clab-labs",
+      isDefault: false,
+    });
+    savedIds.push(autoProfile.id);
+
+    check(
+      "el modo auto se guarda sin host",
+      autoProfile.containerlabMode === "auto" && autoProfile.host === null,
+      autoProfile.containerlabMode,
+    );
+    const autoConfig = await resolveContainerlabConfig(autoProfile.id);
+    check(
+      "auto resuelve al modo de la plataforma",
+      autoConfig.mode === (process.platform === "win32" ? "wsl" : "local"),
+      autoConfig.mode,
+    );
+
+    check(
+      "mode ssh sin host se rechaza",
+      await rejectsAsync(() =>
+        saveConnection({
+          name: `clab-test-invalid-${suffix}`,
+          protocol: "SIMULATION",
+          typeDevice: "CONTAINERLAB",
+          containerlabMode: "ssh",
+          isDefault: false,
+        }),
+      ),
+    );
+    check(
+      "un modo Containerlab inválido se rechaza",
+      await rejectsAsync(() =>
+        saveConnection({
+          name: `clab-test-invalid-${suffix}`,
+          protocol: "SIMULATION",
+          typeDevice: "CONTAINERLAB",
+          containerlabMode: "cloud",
+          isDefault: false,
+        }),
+      ),
+    );
+  } finally {
+    for (const id of savedIds) {
+      await deleteConnection(id).catch(() => undefined);
+    }
   }
 
   console.log(

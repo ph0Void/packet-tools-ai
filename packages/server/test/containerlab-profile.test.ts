@@ -35,30 +35,54 @@ describe("elegirDistroWsl", () => {
 
 describe("parseContainerlabProfile", () => {
   const base = { id: "p1", name: "Containerlab" };
+  const distros = ["docker-desktop", "Ubuntu", "Containerlab"];
 
-  it("host vacío es modo auto (distro autodetectada)", () => {
+  it("sin host ni distro queda en modo auto", () => {
     const perfil = parseContainerlabProfile({ ...base, host: null });
-    expect(perfil).toMatchObject({ mode: "auto", wslDistro: null, host: null });
+    expect(perfil).toMatchObject({
+      mode: "auto",
+      wslDistro: null,
+      sshHost: null,
+      containerlabBin: null,
+      dockerBin: null,
+      labsRoot: null,
+      isDefault: false,
+    });
     expect(parseContainerlabProfile(null)).toBeNull();
   });
 
-  it("acepta wsl:<distro> y el nombre de una distro detectada", () => {
+  it("acepta un modo explícito válido y descarta uno inválido", () => {
+    expect(parseContainerlabProfile({ ...base, containerlabMode: "local" })?.mode).toBe("local");
+    expect(parseContainerlabProfile({ ...base, containerlabMode: "LOCAL" })?.mode).toBe("local");
+    expect(
+      parseContainerlabProfile({ ...base, host: "192.168.1.50", containerlabMode: "no-existe" })
+        ?.mode,
+    ).toBe("ssh");
+  });
+
+  it("wsl: distro por campo, por prefijo y por host detectado (compatibilidad)", () => {
+    expect(
+      parseContainerlabProfile({ ...base, containerlabMode: "wsl", wslDistro: "Ubuntu" }),
+    ).toMatchObject({ mode: "wsl", wslDistro: "Ubuntu" });
     expect(
       parseContainerlabProfile({ ...base, host: "wsl:Containerlab" })?.wslDistro,
     ).toBe("Containerlab");
-    const detectada = parseContainerlabProfile(
-      { ...base, host: "Containerlab" },
-      ["docker-desktop", "Containerlab"],
-    );
-    expect(detectada).toMatchObject({ mode: "wsl", wslDistro: "Containerlab" });
+    const legacy = parseContainerlabProfile({ ...base, host: "Containerlab" }, distros);
+    expect(legacy).toMatchObject({ mode: "wsl", wslDistro: "Containerlab" });
+    // Un `host` suelto que no está en la lista detectada sigue siendo la distro guardada.
+    expect(parseContainerlabProfile({ ...base, host: "MiDistro" })).toMatchObject({
+      mode: "wsl",
+      wslDistro: "MiDistro",
+    });
   });
 
-  it("un host remoto queda como SSH, que esta fase resuelve por .env", () => {
+  it("un host remoto queda como SSH con sus credenciales", () => {
     const perfil = parseContainerlabProfile({
       ...base,
       host: "192.168.1.50",
       port: 2222,
       username: "lab",
+      password: "secreta",
     });
     expect(perfil).toMatchObject({
       mode: "ssh",
@@ -66,11 +90,38 @@ describe("parseContainerlabProfile", () => {
       sshHost: "192.168.1.50",
       sshPort: 2222,
       sshUser: "lab",
+      sshPassword: "secreta",
     });
+
+    expect(parseContainerlabProfile({ ...base, host: "ssh://lab.example.com" })).toMatchObject({
+      mode: "ssh",
+      sshHost: "lab.example.com",
+    });
+    expect(parseContainerlabProfile({ ...base, host: "https://192.168.1.50" })?.mode).toBe("ssh");
+
     expect(interpretarHostContainerlab("https://192.168.1.50")).toBeNull();
     expect(interpretarHostContainerlab("wsl:Containerlab")).toEqual({
       mode: "wsl",
       wslDistro: "Containerlab",
+    });
+  });
+
+  it("conserva binarios, raíz de laboratorios y perfil predeterminado", () => {
+    const perfil = parseContainerlabProfile({
+      ...base,
+      containerlabMode: "local",
+      containerlabBin: "/usr/local/bin/containerlab",
+      dockerBin: "/usr/bin/docker",
+      labsRoot: "/srv/labs",
+      isDefault: true,
+    });
+    expect(perfil).toMatchObject({
+      mode: "local",
+      containerlabBin: "/usr/local/bin/containerlab",
+      dockerBin: "/usr/bin/docker",
+      labsRoot: "/srv/labs",
+      isDefault: true,
+      sshHost: null,
     });
   });
 });

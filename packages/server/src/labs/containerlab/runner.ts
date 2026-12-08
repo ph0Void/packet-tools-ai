@@ -60,6 +60,12 @@ export interface FileStat {
 
 export interface ContainerlabRunner {
   readonly kind: RunnerKind;
+  /** Binario de containerlab efectivo (perfil > `.env`). */
+  readonly bin: string;
+  /** Binario de docker efectivo (perfil > `.env`). */
+  readonly dockerBin: string;
+  /** Raíz de laboratorios del perfil, o `null` para usar el `.env`. */
+  readonly labsRoot: string | null;
   run(bin: string, args: string[], options?: RunOptions): Promise<RunResult>;
   runStream(bin: string, args: string[], options: RunStreamOptions): Promise<RunResult>;
   spawnInteractive(
@@ -162,8 +168,43 @@ function consumirLineas(
   for (const linea of partes) callback(linea);
 }
 
+interface RunnerBins {
+  bin: string;
+  dockerBin: string;
+  labsRoot: string | null;
+}
+
+function textoAjuste(valor: unknown): string {
+  return String(valor ?? "").trim();
+}
+
+/** Binarios y raíz efectivos: el perfil de la conexión manda; el `.env` es el fallback. */
+function resolverAjustes(settings?: {
+  containerlabBin?: string | null;
+  dockerBin?: string | null;
+  labsRoot?: string | null;
+}): RunnerBins {
+  return {
+    bin: textoAjuste(settings?.containerlabBin) || envConfig.CONTAINERLAB_BIN,
+    dockerBin: textoAjuste(settings?.dockerBin) || envConfig.CONTAINERLAB_DOCKER_BIN,
+    labsRoot: textoAjuste(settings?.labsRoot) || null,
+  };
+}
+
 class LocalRunner implements ContainerlabRunner {
   readonly kind: RunnerKind = "local";
+
+  readonly bin: string;
+
+  readonly dockerBin: string;
+
+  readonly labsRoot: string | null;
+
+  constructor(ajustes: RunnerBins = resolverAjustes()) {
+    this.bin = ajustes.bin;
+    this.dockerBin = ajustes.dockerBin;
+    this.labsRoot = ajustes.labsRoot;
+  }
 
   async run(bin: string, args: string[], options: RunOptions = {}): Promise<RunResult> {
     return ejecutarLocal(bin, args, options);
@@ -333,9 +374,19 @@ async function convertirAWsl(ruta: string, distro: string): Promise<string> {
 class WslRunner implements ContainerlabRunner {
   readonly kind: RunnerKind = "wsl";
 
+  readonly bin: string;
+
+  readonly dockerBin: string;
+
+  readonly labsRoot: string | null;
+
   // Los archivos del laboratorio viven en Windows y se leen/escriben con fs local; solo la
   // ruta de topología que se pasa al binario se convierte con `wslpath` para el CLI.
-  constructor(private readonly distro: string) {}
+  constructor(private readonly distro: string, ajustes: RunnerBins = resolverAjustes()) {
+    this.bin = ajustes.bin;
+    this.dockerBin = ajustes.dockerBin;
+    this.labsRoot = ajustes.labsRoot;
+  }
 
   private baseArgs(): string[] {
     return this.distro ? ["-d", this.distro, "--exec"] : ["--exec"];
@@ -478,42 +529,76 @@ class WslRunner implements ContainerlabRunner {
   }
 }
 
-function clavePrivada(): string | undefined {
-  const crudo = String(envConfig.CONTAINERLAB_SSH_PRIVATE_KEY ?? "").trim();
-  if (!crudo) return undefined;
-  if (crudo.includes("-----BEGIN")) return crudo;
+function clavePrivadaDesde(crudo: string): string | undefined {
+  const valor = String(crudo ?? "").trim();
+  if (!valor) return undefined;
+  if (valor.includes("-----BEGIN")) return valor;
   try {
-    return readFileSync(crudo, "utf8");
+    return readFileSync(valor, "utf8");
   } catch {
     throw new ContainerlabError(
       "NOT_AVAILABLE",
-      "CONTAINERLAB_SSH_PRIVATE_KEY apunta a un archivo que no se pudo leer y no es una clave PEM.",
+      "La clave privada SSH configurada no se pudo leer y no es una clave PEM.",
     );
   }
+}
+
+function clavePrivada(): string | undefined {
+  return clavePrivadaDesde(String(envConfig.CONTAINERLAB_SSH_PRIVATE_KEY ?? ""));
 }
 
 class SshRunner implements ContainerlabRunner {
   readonly kind: RunnerKind = "ssh";
 
+  readonly bin: string;
+
+  readonly dockerBin: string;
+
+  readonly labsRoot: string | null;
+
   private homeCache: string | null = null;
 
+  constructor(private readonly perfil: RunnerProfileHint = {}) {
+    const ajustes = resolverAjustes(perfil);
+    this.bin = ajustes.bin;
+    this.dockerBin = ajustes.dockerBin;
+    this.labsRoot = ajustes.labsRoot;
+  }
+
   private configuracion(): ConnectConfig {
-    const host = String(envConfig.CONTAINERLAB_SSH_HOST ?? "").trim();
+    // Las credenciales del perfil mandan; el `.env` solo cubre instalaciones antiguas.
+    const host =
+      String(this.perfil.sshHost ?? "").trim() ||
+      String(envConfig.CONTAINERLAB_SSH_HOST ?? "").trim();
     if (!host) {
       throw new ContainerlabError(
         "NOT_AVAILABLE",
-        "El modo SSH de Containerlab necesita CONTAINERLAB_SSH_HOST.",
+        "El modo SSH de Containerlab necesita un host: define host/puerto/usuario en la conexión Containerlab (Conexiones) o CONTAINERLAB_SSH_HOST en el entorno.",
       );
     }
+    const puertoPerfil = Number(this.perfil.sshPort);
     const config: ConnectConfig = {
       host,
-      port: Math.max(1, Number(envConfig.CONTAINERLAB_SSH_PORT) || 22),
-      username: String(envConfig.CONTAINERLAB_SSH_USER ?? "").trim() || undefined,
+      port: Math.max(
+        1,
+        (Number.isFinite(puertoPerfil) && puertoPerfil > 0 ? puertoPerfil : 0) ||
+          Number(envConfig.CONTAINERLAB_SSH_PORT) ||
+          22,
+      ),
+      username:
+        String(this.perfil.sshUser ?? "").trim() ||
+        String(envConfig.CONTAINERLAB_SSH_USER ?? "").trim() ||
+        undefined,
       readyTimeout: Math.min(30_000, Math.max(5_000, Number(envConfig.CONTAINERLAB_TIMEOUT_MS) || 15_000)),
     };
-    const password = String(envConfig.CONTAINERLAB_SSH_PASSWORD ?? "");
+    const password =
+      this.perfil.sshPassword != null
+        ? String(this.perfil.sshPassword)
+        : String(envConfig.CONTAINERLAB_SSH_PASSWORD ?? "");
     if (password) config.password = password;
-    const llave = clavePrivada();
+    const llave = String(this.perfil.sshPrivateKey ?? "").trim()
+      ? clavePrivadaDesde(String(this.perfil.sshPrivateKey))
+      : clavePrivada();
     if (llave) config.privateKey = llave;
     return config;
   }
@@ -1085,6 +1170,14 @@ export interface RunnerProfileHint {
   host?: string | null;
   mode?: string | null;
   wslDistro?: string | null;
+  containerlabBin?: string | null;
+  dockerBin?: string | null;
+  labsRoot?: string | null;
+  sshHost?: string | null;
+  sshPort?: number | null;
+  sshUser?: string | null;
+  sshPassword?: string | null;
+  sshPrivateKey?: string | null;
 }
 
 export const runnerInfo: {
@@ -1102,51 +1195,63 @@ export const runnerInfo: {
 let runnerCacheado: ContainerlabRunner | null = null;
 let firmaCacheada = "";
 
+function modoDe(profile?: RunnerProfileHint): RunnerKind {
+  const hint = String(profile?.mode ?? "").trim().toLowerCase();
+  if (hint === "local" || hint === "wsl" || hint === "ssh") return hint;
+  const sshPerfil = String(profile?.sshHost ?? "").trim();
+  if (profile) {
+    // `auto` en una conexión guardada: SSH si tiene host, WSL en Windows, local en el resto.
+    if (sshPerfil) return "ssh";
+    return process.platform === "win32" ? "wsl" : "local";
+  }
+  // Sin conexión guardada: comportamiento histórico del `.env`.
+  const modoEnv = String(envConfig.CONTAINERLAB_MODE ?? "").trim().toLowerCase();
+  if (modoEnv === "local" || modoEnv === "wsl" || modoEnv === "ssh") return modoEnv;
+  if (String(envConfig.CONTAINERLAB_SSH_HOST ?? "").trim()) return "ssh";
+  return process.platform === "win32" ? "wsl" : "local";
+}
+
 /**
- * Resuelve el runner según `CONTAINERLAB_MODE`/entorno y, si llega, el perfil de la conexión
- * `CONTAINERLAB` guardada (modo y distro WSL). En `auto` usa WSL en Windows.
+ * Resuelve el runner con el perfil de la conexión `CONTAINERLAB` (modo, distro WSL,
+ * binarios, raíz de laboratorios y credenciales SSH). Sin perfil usa el `.env`.
  */
 export async function resolveRunner(
   profile?: RunnerProfileHint,
 ): Promise<ContainerlabRunner> {
-  const hint = String(profile?.mode ?? "").trim().toLowerCase();
+  const modo = modoDe(profile);
+  const ajustes = resolverAjustes(profile);
   const distroPerfil = String(profile?.wslDistro ?? "").trim();
-
-  // El SSH remoto por conexión todavía vive en `.env`: el perfil no lo pisa, solo avisa.
-  if (hint === "ssh" && !String(envConfig.CONTAINERLAB_SSH_HOST ?? "").trim()) {
-    Logger.warning({
-      message:
-        "[CONTAINERLAB] La conexión guardada es SSH remoto, pero esta versión solo resuelve SSH por .env; se usa el modo del entorno.",
-      data: { profile },
-    });
-  }
-  const modo =
-    hint === "wsl" || hint === "local" ? hint : envConfig.CONTAINERLAB_MODE;
 
   const firma = [
     modo,
     process.platform,
     String(profile?.id ?? ""),
     String(profile?.host ?? ""),
+    String(profile?.mode ?? ""),
     distroPerfil,
-    envConfig.CONTAINERLAB_WSL_DISTRO,
-    envConfig.CONTAINERLAB_SSH_HOST,
-    envConfig.CONTAINERLAB_SSH_USER,
-    envConfig.CONTAINERLAB_SSH_PORT,
+    ajustes.bin,
+    ajustes.dockerBin,
+    String(ajustes.labsRoot ?? ""),
+    String(profile?.sshHost ?? ""),
+    String(profile?.sshPort ?? ""),
+    String(profile?.sshUser ?? ""),
+    String(profile?.sshPassword ?? ""),
   ].join("|");
 
   if (runnerCacheado && firmaCacheada === firma) return runnerCacheado;
 
   let runner: ContainerlabRunner;
 
-  if (modo === "ssh" || (modo === "auto" && String(envConfig.CONTAINERLAB_SSH_HOST ?? "").trim())) {
-    runner = new SshRunner();
+  if (modo === "ssh") {
+    runner = new SshRunner(profile ?? {});
     runnerInfo.mode = "ssh";
     runnerInfo.wslDistro = null;
     runnerInfo.wslDistros = [];
-  } else if (modo === "wsl" || (modo === "auto" && process.platform === "win32")) {
+  } else if (modo === "wsl") {
     const distros = await detectWslDistros();
-    const preferida = distroPerfil || String(envConfig.CONTAINERLAB_WSL_DISTRO ?? "").trim();
+    const preferida =
+      distroPerfil ||
+      (profile ? "" : String(envConfig.CONTAINERLAB_WSL_DISTRO ?? "").trim());
     let seleccionada = "";
     if (preferida && !esDistroSistema(preferida)) {
       seleccionada = preferida;
@@ -1159,12 +1264,18 @@ export async function resolveRunner(
       seleccionada = await detectarDistroConContainerlab();
       if (!seleccionada) seleccionada = elegirDistroWsl(distros, preferida);
     }
-    runner = new WslRunner(seleccionada);
+    if (!seleccionada && String(profile?.mode ?? "").trim().toLowerCase() === "wsl") {
+      throw new ContainerlabError(
+        "NOT_AVAILABLE",
+        "El modo WSL de Containerlab no encontró ninguna distro. Indica la distro en la conexión (Conexiones) o instala WSL2.",
+      );
+    }
+    runner = new WslRunner(seleccionada, ajustes);
     runnerInfo.mode = "wsl";
     runnerInfo.wslDistros = distros;
     runnerInfo.wslDistro = seleccionada || null;
   } else {
-    runner = new LocalRunner();
+    runner = new LocalRunner(ajustes);
     runnerInfo.mode = "local";
     runnerInfo.wslDistro = null;
     runnerInfo.wslDistros = [];
@@ -1175,11 +1286,20 @@ export async function resolveRunner(
   return runner;
 }
 
-/** Raíz de laboratorios efectiva para el runner (local/WSL vs SSH remoto). */
-export function rutaLabsEfectiva(kind: RunnerKind): string {
+/**
+ * Raíz de laboratorios efectiva: la del perfil si existe (SSH tal cual, local/WSL resuelta
+ * contra el cwd cuando es relativa); si no, la del `.env`.
+ */
+export function rutaLabsEfectiva(kind: RunnerKind, labsRoot?: string | null): string {
+  const raiz = String(labsRoot ?? "").trim();
+  if (raiz) {
+    if (kind === "ssh") return raiz;
+    return path.resolve(process.cwd(), raiz);
+  }
   if (kind === "ssh") return String(envConfig.CONTAINERLAB_SSH_LABS_ROOT ?? "").trim() || "~/packet-tools/labs";
   return path.resolve(process.cwd(), envConfig.LABS_ROOT);
 }
+
 
 /** Une rutas respetando el separador del runner: POSIX en SSH, nativo en local/WSL. */
 export function unirRuta(kind: RunnerKind, ...partes: string[]): string {

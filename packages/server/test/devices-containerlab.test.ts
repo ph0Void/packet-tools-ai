@@ -92,11 +92,126 @@ describe("Conexiones /api/devices con typeDevice CONTAINERLAB", () => {
       mode: "wsl",
       wsl: { selected: "Containerlab" },
     });
-    expect(spy).toHaveBeenCalledWith(true, { mode: "wsl", wslDistro: "Containerlab" });
+    expect(spy).toHaveBeenCalledWith(
+      true,
+      expect.objectContaining({ mode: "wsl", wslDistro: "Containerlab" }),
+    );
 
     const reloaded = await publicApi()
       .get(`/api/devices/${id}`)
       .set("Authorization", bearer);
     expect(reloaded.body.data.status).toBe("ONLINE");
+  });
+
+  it("/test acepta un override completo del perfil (modo, distro, binarios, raíz)", async () => {
+    const bearer = await adminBearer();
+    const created = await publicApi()
+      .post("/api/devices")
+      .set("Authorization", bearer)
+      .send({ name: `CLAB_TEST_${Date.now()}`, typeDevice: "CONTAINERLAB" });
+    expect(created.status).toBe(201);
+    const id = created.body.data.id as string;
+    creados.push(id);
+
+    const spy = vi
+      .spyOn(containerlabService, "capabilitiesFor")
+      .mockResolvedValue(CAPACIDADES);
+
+    const tested = await publicApi()
+      .post("/api/devices/test")
+      .set("Authorization", bearer)
+      .send({
+        providerId: id,
+        typeDevice: "CONTAINERLAB",
+        containerlabMode: "local",
+        containerlabBin: "/opt/clab",
+        dockerBin: "/opt/docker",
+        labsRoot: "/srv/labs",
+      });
+
+    expect(tested.status, JSON.stringify(tested.body)).toBe(200);
+    expect(spy).toHaveBeenCalledWith(
+      true,
+      expect.objectContaining({
+        mode: "local",
+        containerlabBin: "/opt/clab",
+        dockerBin: "/opt/docker",
+        labsRoot: "/srv/labs",
+      }),
+    );
+  });
+
+  it("guarda el perfil Containerlab y mantiene un solo predeterminado", async () => {
+    const bearer = await adminBearer();
+    const primero = await publicApi()
+      .post("/api/devices")
+      .set("Authorization", bearer)
+      .send({
+        name: `CLAB_TEST_${Date.now()}_a`,
+        typeDevice: "CONTAINERLAB",
+        containerlabMode: "wsl",
+        wslDistro: "Containerlab",
+        containerlabBin: "/usr/bin/containerlab",
+        dockerBin: "/usr/bin/docker",
+        labsRoot: "~/labs",
+        isDefault: true,
+      });
+    expect(primero.status).toBe(201);
+    expect(primero.body.data).toMatchObject({
+      typeDevice: "CONTAINERLAB",
+      protocol: "SIMULATION",
+      containerlabMode: "wsl",
+      wslDistro: "Containerlab",
+      containerlabBin: "/usr/bin/containerlab",
+      dockerBin: "/usr/bin/docker",
+      labsRoot: "~/labs",
+      isDefault: true,
+    });
+    creados.push(primero.body.data.id);
+
+    const segundo = await publicApi()
+      .post("/api/devices")
+      .set("Authorization", bearer)
+      .send({
+        name: `CLAB_TEST_${Date.now()}_b`,
+        typeDevice: "CONTAINERLAB",
+        containerlabMode: "ssh",
+        host: "10.0.0.9",
+        isDefault: true,
+      });
+    expect(segundo.status).toBe(201);
+    creados.push(segundo.body.data.id);
+
+    const previo = await publicApi()
+      .get(`/api/devices/${primero.body.data.id}`)
+      .set("Authorization", bearer);
+    expect(previo.body.data.isDefault).toBe(false);
+  });
+
+  it("/test rechaza el modo SSH sin host", async () => {
+    const bearer = await adminBearer();
+    const tested = await publicApi()
+      .post("/api/devices/test")
+      .set("Authorization", bearer)
+      .send({ typeDevice: "CONTAINERLAB", containerlabMode: "ssh", host: "" });
+
+    expect(tested.status).toBe(400);
+    expect(tested.body.success).toBe(false);
+    expect(tested.body.message).toContain("host");
+  });
+
+  it("POST con un modo inválido devuelve 400", async () => {
+    const bearer = await adminBearer();
+    const creado = await publicApi()
+      .post("/api/devices")
+      .set("Authorization", bearer)
+      .send({
+        name: `CLAB_TEST_${Date.now()}_bad`,
+        typeDevice: "CONTAINERLAB",
+        containerlabMode: "kvm",
+      });
+
+    expect(creado.status).toBe(400);
+    expect(creado.body.success).toBe(false);
   });
 });

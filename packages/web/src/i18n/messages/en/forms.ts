@@ -74,6 +74,11 @@ const messages = {
     hostRequired: "The host or IP address is required.",
     portRange: "The port must be a number between 1 and 65535.",
     simulationHostRequired: "The simulation host or URL is required.",
+    containerlabModeInvalid: "The Containerlab mode is invalid.",
+    containerlabFieldInvalid:
+      "Check the distro, binaries and labs root: they contain invalid characters.",
+    containerlabSshRequired:
+      "In SSH mode, provide the host, port and credentials.",
     saved: "Device saved successfully.",
     saveError: "Error processing the device.",
     deleted: "Device deleted.",

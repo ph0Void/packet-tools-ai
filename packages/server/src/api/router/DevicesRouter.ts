@@ -1,13 +1,14 @@
-import { Router } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { Role } from "@/prisma/generated/enums";
 import { EveNgClient } from "@/labs/virtual/EveNgClient";
 import { PnetLabClient } from "@/labs/virtual/PnetLabClient";
 import { containerlabService } from "@/labs/containerlab/ContainerlabService";
 import {
-  interpretarHostContainerlab,
   invalidateContainerlabProfile,
+  parseContainerlabProfile,
 } from "@/labs/containerlab/profile";
+import { detectWslDistros, type RunnerProfileHint } from "@/labs/containerlab/runner";
 import { Gns3Client } from "@/client/Gns3Client";
 import { SerialPortClient } from "@/client/SerialPortClient";
 import { SshClient } from "@/client/SshClient";
@@ -16,6 +17,7 @@ import { envConfig } from "@/config/EnvConfig";
 import { authMiddleware } from "@/middleware/auth.middleware";
 import { requireRoles } from "@/middleware/role.middleware";
 import { prismaClient } from "@/prisma/lib/PrismaClient";
+import { deviceProviderService } from "@/service/DeviceProviderService";
 import { simulationBridge } from "@/sockets/SimulationBridge";
 import {
   buildTerminalFingerprint,
@@ -65,10 +67,16 @@ const testInput = z.object({
   serialPort: z.string().optional(),
   serialBaudrate: z.number().optional(),
   insecureTls: z.union([z.boolean(), z.string()]).optional(),
+  containerlabMode: z.string().nullish(),
+  wslDistro: z.string().nullish(),
+  containerlabBin: z.string().nullish(),
+  dockerBin: z.string().nullish(),
+  labsRoot: z.string().nullish(),
 });
 
 interface ProviderRow {
   id: string;
+  name: string;
   typeDevice: string;
   protocol: string;
   host: string | null;
@@ -78,6 +86,12 @@ interface ProviderRow {
   username: string | null;
   password: string | null;
   insecureTls: boolean;
+  containerlabMode: string | null;
+  wslDistro: string | null;
+  containerlabBin: string | null;
+  dockerBin: string | null;
+  labsRoot: string | null;
+  isDefault: boolean;
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -363,10 +377,47 @@ router.post(
       }
 
       if (typeDevice === "CONTAINERLAB") {
-        const override = interpretarHostContainerlab(host);
+        // El perfil completo se puede probar antes de guardarlo (modo, distro, binarios,
+        // raíz de laboratorios y credenciales SSH). Si hay providerId, se parte de su fila.
+        const modoSolicitado = String(
+          body.containerlabMode ?? provider?.containerlabMode ?? "",
+        )
+          .trim()
+          .toLowerCase();
+        const distros =
+          modoSolicitado === "local" || modoSolicitado === "ssh"
+            ? []
+            : await detectWslDistros();
+        const perfil = parseContainerlabProfile(
+          {
+            id: provider?.id ?? "override",
+            name: provider?.name ?? "Containerlab",
+            host: body.host?.trim() || provider?.host?.trim() || null,
+            port: body.port ?? provider?.port ?? null,
+            username: body.username?.trim() || provider?.username || null,
+            password: password ?? null,
+            containerlabMode:
+              body.containerlabMode?.trim() || provider?.containerlabMode || null,
+            wslDistro: body.wslDistro?.trim() || provider?.wslDistro || null,
+            containerlabBin: body.containerlabBin?.trim() || provider?.containerlabBin || null,
+            dockerBin: body.dockerBin?.trim() || provider?.dockerBin || null,
+            labsRoot: body.labsRoot?.trim() || provider?.labsRoot || null,
+            isDefault: provider?.isDefault ?? false,
+          },
+          distros,
+        );
+        if (perfil?.mode === "ssh" && !perfil.sshHost) {
+          return res.status(400).json({
+            success: false,
+            message:
+              "El modo SSH de Containerlab necesita 'host' (IP o nombre del servidor remoto).",
+            data: null,
+          });
+        }
+        const override = (perfil ?? undefined) as RunnerProfileHint | undefined;
         const startedAt = Date.now();
         try {
-          const caps = await containerlabService.capabilitiesFor(true, override ?? undefined);
+          const caps = await containerlabService.capabilitiesFor(true, override);
           const latencyMs = Date.now() - startedAt;
           const online = caps.docker.available && caps.containerlab.available;
           if (providerId) {
@@ -644,6 +695,55 @@ router.post(
     }
   },
 );
+
+// POST/PUT propios de `deviceProviders`: pasan por `DeviceProviderService` para normalizar
+// Containerlab (protocolo SIMULATION, perfil completo) y para que solo un perfil sea el
+// predeterminado. El resourceRouter sigue sirviendo GET y DELETE.
+const providerBody = () => z.record(z.string(), z.any());
+
+function sinSecretosProvider(value: unknown): unknown {
+  if (!value || typeof value !== "object") return value;
+  const copia = { ...(value as Record<string, unknown>) };
+  delete copia.password;
+  return copia;
+}
+
+router.post("/", requireRoles(Role.ADMIN, Role.STAFF), async (req, res, next) => {
+  try {
+    const body = providerBody().parse(req.body ?? {});
+    const creado = await deviceProviderService.create(body as never);
+    if (!creado.success) {
+      return res.status(400).json({ success: false, message: creado.message, data: null });
+    }
+    return res.status(201).json({
+      success: true,
+      message: creado.message,
+      data: sinSecretosProvider(creado.data),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+const actualizarProvider = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const body = providerBody().parse(req.body ?? {});
+    const actualizado = await deviceProviderService.update(String(req.params.id), body as never);
+    if (!actualizado.success) {
+      return res.status(400).json({ success: false, message: actualizado.message, data: null });
+    }
+    return res.json({
+      success: true,
+      message: actualizado.message,
+      data: sinSecretosProvider(actualizado.data),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+router.put("/:id", requireRoles(Role.ADMIN, Role.STAFF), actualizarProvider);
+router.patch("/:id", requireRoles(Role.ADMIN, Role.STAFF), actualizarProvider);
 
 // Crear/editar/borrar una conexión puede cambiar la distro de Containerlab: se invalida el
 // perfil para que la siguiente operación resuelva el runner con la fila nueva.

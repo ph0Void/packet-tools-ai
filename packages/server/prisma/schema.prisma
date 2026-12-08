@@ -304,6 +304,15 @@ model DeviceProviders {
   username String?
   password String?
 
+  // Perfil de Containerlab (varias conexiones: local, WSL o SSH remoto). El `.env` queda
+  // solo como fallback de instalaciones antiguas.
+  containerlabMode String? // "auto" | "local" | "wsl" | "ssh"
+  wslDistro        String?
+  containerlabBin  String?
+  dockerBin        String?
+  labsRoot         String?
+  isDefault        Boolean @default(false)
+
   status String @default("OFFLINE") // "ONLINE", "OFFLINE", "UNREACHABLE"
 
   isTemporary Boolean @default(false)

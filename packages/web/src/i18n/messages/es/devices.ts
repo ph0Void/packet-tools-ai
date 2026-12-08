@@ -44,6 +44,8 @@ const devices = {
       serialPortRequired:
         "Indica el puerto serial (COM / dispositivo) antes de probar.",
       hostRequired: "Indica el host o dirección IP antes de probar.",
+      containerlabSshRequired:
+        "Indica el host, el puerto y las credenciales del perfil SSH antes de probar.",
     },
   },
   form: {
@@ -57,7 +59,7 @@ const devices = {
       simulation: "Endpoint HTTP de simulación o API Bridge.",
       lab: "Servidor EVE-NG/PNetLab: URL del API, usuario, contraseña y TLS.",
       containerlab:
-        "Containerlab en WSL/Docker: indica la distro o el host SSH; la URL no es obligatoria.",
+        "Containerlab en local, WSL o SSH: elige el modo, la distro y la ruta de laboratorios; la URL no es obligatoria.",
     },
     name: "Nombre identificador",
     namePlaceholder: "Ej: SW-Core-Piso1, Router-Borde",
@@ -72,10 +74,29 @@ const devices = {
     host: "Host / Dirección IP",
     hostOrUrl: "Host / Dirección IP o URL",
     labUrl: "URL del servidor (http:// o https://)",
-    containerlabDistro: "Distro WSL / host SSH",
+    containerlabMode: "Modo",
+    containerlabModeAuto: "Auto",
+    containerlabModeLocal: "Local",
+    containerlabModeWsl: "WSL",
+    containerlabModeSsh: "SSH",
+    containerlabModeHint:
+      "Auto detecta WSL en Windows y usa Docker local en el resto.",
+    containerlabDistro: "Distro WSL",
     containerlabDistroPlaceholder: "Containerlab",
     containerlabDistroHint:
-      "Distro WSL donde están containerlab y Docker; vacío = autodetección. Para SSH remoto, usa el host y credenciales.",
+      "Distro WSL donde están containerlab y Docker; vacío = autodetección.",
+    containerlabLabsRoot: "Raíz de laboratorios",
+    containerlabLabsRootPlaceholder: "uploads/labs",
+    containerlabLabsRootHint:
+      "Directorio para los archivos .clab.yml; vacío = valor por defecto.",
+    containerlabBin: "Binario containerlab",
+    containerlabBinPlaceholder: "containerlab",
+    dockerBin: "Binario Docker",
+    dockerBinPlaceholder: "docker",
+    containerlabBinHint: "Ruta al ejecutable; vacío = usar el predeterminado.",
+    containerlabIsDefault: "Predeterminada",
+    containerlabIsDefaultHint:
+      "Usa este perfil como conexión activa de Containerlab.",
     insecureTls: "Aceptar certificado TLS autofirmado",
     insecureTlsHint:
       "Actívalo solo si el servidor EVE-NG/PNetLab usa un certificado autofirmado de confianza.",

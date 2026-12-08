@@ -1,7 +1,7 @@
 import type { Server } from "socket.io";
-import { envConfig } from "@/config/EnvConfig";
 import { Logger } from "@/utils/Logger";
 import { containerlabService } from "./ContainerlabService";
+import { getContainerlabProfile } from "./profile";
 import { resolveRunner } from "./runner";
 import { mensajeDeError } from "./types";
 
@@ -66,11 +66,12 @@ class ContainerlabWatcher {
 
     this.arrancando = true;
     try {
-      const runner = await resolveRunner();
+      const perfil = await getContainerlabProfile();
+      const runner = await resolveRunner(perfil ?? undefined);
       if (this.suscriptores.size === 0) return;
 
       const ejecucion = runner.runStream(
-        envConfig.CONTAINERLAB_BIN,
+        runner.bin,
         ["events", "--format", "json", "--initial-state", "--interface-stats"],
         {
           // 0 = sin límite: es un stream de larga duración.

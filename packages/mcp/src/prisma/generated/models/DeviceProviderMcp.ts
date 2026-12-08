@@ -45,6 +45,11 @@ export type DeviceProviderMcpMinAggregateOutputType = {
   port: number | null
   insecureTls: boolean | null
   defaultTarget: string | null
+  containerlabMode: string | null
+  wslDistro: string | null
+  containerlabBin: string | null
+  dockerBin: string | null
+  labsRoot: string | null
   serialPort: string | null
   serialBaudrate: number | null
   username: string | null
@@ -67,6 +72,11 @@ export type DeviceProviderMcpMaxAggregateOutputType = {
   port: number | null
   insecureTls: boolean | null
   defaultTarget: string | null
+  containerlabMode: string | null
+  wslDistro: string | null
+  containerlabBin: string | null
+  dockerBin: string | null
+  labsRoot: string | null
   serialPort: string | null
   serialBaudrate: number | null
   username: string | null
@@ -89,6 +99,11 @@ export type DeviceProviderMcpCountAggregateOutputType = {
   port: number
   insecureTls: number
   defaultTarget: number
+  containerlabMode: number
+  wslDistro: number
+  containerlabBin: number
+  dockerBin: number
+  labsRoot: number
   serialPort: number
   serialBaudrate: number
   username: number
@@ -123,6 +138,11 @@ export type DeviceProviderMcpMinAggregateInputType = {
   port?: true
   insecureTls?: true
   defaultTarget?: true
+  containerlabMode?: true
+  wslDistro?: true
+  containerlabBin?: true
+  dockerBin?: true
+  labsRoot?: true
   serialPort?: true
   serialBaudrate?: true
   username?: true
@@ -145,6 +165,11 @@ export type DeviceProviderMcpMaxAggregateInputType = {
   port?: true
   insecureTls?: true
   defaultTarget?: true
+  containerlabMode?: true
+  wslDistro?: true
+  containerlabBin?: true
+  dockerBin?: true
+  labsRoot?: true
   serialPort?: true
   serialBaudrate?: true
   username?: true
@@ -167,6 +192,11 @@ export type DeviceProviderMcpCountAggregateInputType = {
   port?: true
   insecureTls?: true
   defaultTarget?: true
+  containerlabMode?: true
+  wslDistro?: true
+  containerlabBin?: true
+  dockerBin?: true
+  labsRoot?: true
   serialPort?: true
   serialBaudrate?: true
   username?: true
@@ -276,6 +306,11 @@ export type DeviceProviderMcpGroupByOutputType = {
   port: number | null
   insecureTls: boolean
   defaultTarget: string | null
+  containerlabMode: string | null
+  wslDistro: string | null
+  containerlabBin: string | null
+  dockerBin: string | null
+  labsRoot: string | null
   serialPort: string | null
   serialBaudrate: number | null
   username: string | null
@@ -321,6 +356,11 @@ export type DeviceProviderMcpWhereInput = {
   port?: Prisma.IntNullableFilter<"DeviceProviderMcp"> | number | null
   insecureTls?: Prisma.BoolFilter<"DeviceProviderMcp"> | boolean
   defaultTarget?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
+  containerlabMode?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
+  wslDistro?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
+  containerlabBin?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
+  dockerBin?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
+  labsRoot?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
   serialPort?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
   serialBaudrate?: Prisma.IntNullableFilter<"DeviceProviderMcp"> | number | null
   username?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
@@ -344,6 +384,11 @@ export type DeviceProviderMcpOrderByWithRelationInput = {
   port?: Prisma.SortOrderInput | Prisma.SortOrder
   insecureTls?: Prisma.SortOrder
   defaultTarget?: Prisma.SortOrderInput | Prisma.SortOrder
+  containerlabMode?: Prisma.SortOrderInput | Prisma.SortOrder
+  wslDistro?: Prisma.SortOrderInput | Prisma.SortOrder
+  containerlabBin?: Prisma.SortOrderInput | Prisma.SortOrder
+  dockerBin?: Prisma.SortOrderInput | Prisma.SortOrder
+  labsRoot?: Prisma.SortOrderInput | Prisma.SortOrder
   serialPort?: Prisma.SortOrderInput | Prisma.SortOrder
   serialBaudrate?: Prisma.SortOrderInput | Prisma.SortOrder
   username?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -370,6 +415,11 @@ export type DeviceProviderMcpWhereUniqueInput = Prisma.AtLeast<{
   port?: Prisma.IntNullableFilter<"DeviceProviderMcp"> | number | null
   insecureTls?: Prisma.BoolFilter<"DeviceProviderMcp"> | boolean
   defaultTarget?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
+  containerlabMode?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
+  wslDistro?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
+  containerlabBin?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
+  dockerBin?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
+  labsRoot?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
   serialPort?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
   serialBaudrate?: Prisma.IntNullableFilter<"DeviceProviderMcp"> | number | null
   username?: Prisma.StringNullableFilter<"DeviceProviderMcp"> | string | null
@@ -393,6 +443,11 @@ export type DeviceProviderMcpOrderByWithAggregationInput = {
   port?: Prisma.SortOrderInput | Prisma.SortOrder
   insecureTls?: Prisma.SortOrder
   defaultTarget?: Prisma.SortOrderInput | Prisma.SortOrder
+  containerlabMode?: Prisma.SortOrderInput | Prisma.SortOrder
+  wslDistro?: Prisma.SortOrderInput | Prisma.SortOrder
+  containerlabBin?: Prisma.SortOrderInput | Prisma.SortOrder
+  dockerBin?: Prisma.SortOrderInput | Prisma.SortOrder
+  labsRoot?: Prisma.SortOrderInput | Prisma.SortOrder
   serialPort?: Prisma.SortOrderInput | Prisma.SortOrder
   serialBaudrate?: Prisma.SortOrderInput | Prisma.SortOrder
   username?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -423,6 +478,11 @@ export type DeviceProviderMcpScalarWhereWithAggregatesInput = {
   port?: Prisma.IntNullableWithAggregatesFilter<"DeviceProviderMcp"> | number | null
   insecureTls?: Prisma.BoolWithAggregatesFilter<"DeviceProviderMcp"> | boolean
   defaultTarget?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviderMcp"> | string | null
+  containerlabMode?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviderMcp"> | string | null
+  wslDistro?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviderMcp"> | string | null
+  containerlabBin?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviderMcp"> | string | null
+  dockerBin?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviderMcp"> | string | null
+  labsRoot?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviderMcp"> | string | null
   serialPort?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviderMcp"> | string | null
   serialBaudrate?: Prisma.IntNullableWithAggregatesFilter<"DeviceProviderMcp"> | number | null
   username?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviderMcp"> | string | null
@@ -445,6 +505,11 @@ export type DeviceProviderMcpCreateInput = {
   port?: number | null
   insecureTls?: boolean
   defaultTarget?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
   serialPort?: string | null
   serialBaudrate?: number | null
   username?: string | null
@@ -468,6 +533,11 @@ export type DeviceProviderMcpUncheckedCreateInput = {
   port?: number | null
   insecureTls?: boolean
   defaultTarget?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
   serialPort?: string | null
   serialBaudrate?: number | null
   username?: string | null
@@ -491,6 +561,11 @@ export type DeviceProviderMcpUpdateInput = {
   port?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
   defaultTarget?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   serialPort?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -514,6 +589,11 @@ export type DeviceProviderMcpUncheckedUpdateInput = {
   port?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
   defaultTarget?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   serialPort?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -537,6 +617,11 @@ export type DeviceProviderMcpCreateManyInput = {
   port?: number | null
   insecureTls?: boolean
   defaultTarget?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
   serialPort?: string | null
   serialBaudrate?: number | null
   username?: string | null
@@ -559,6 +644,11 @@ export type DeviceProviderMcpUpdateManyMutationInput = {
   port?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
   defaultTarget?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   serialPort?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -581,6 +671,11 @@ export type DeviceProviderMcpUncheckedUpdateManyInput = {
   port?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
   defaultTarget?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   serialPort?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -603,6 +698,11 @@ export type DeviceProviderMcpCountOrderByAggregateInput = {
   port?: Prisma.SortOrder
   insecureTls?: Prisma.SortOrder
   defaultTarget?: Prisma.SortOrder
+  containerlabMode?: Prisma.SortOrder
+  wslDistro?: Prisma.SortOrder
+  containerlabBin?: Prisma.SortOrder
+  dockerBin?: Prisma.SortOrder
+  labsRoot?: Prisma.SortOrder
   serialPort?: Prisma.SortOrder
   serialBaudrate?: Prisma.SortOrder
   username?: Prisma.SortOrder
@@ -630,6 +730,11 @@ export type DeviceProviderMcpMaxOrderByAggregateInput = {
   port?: Prisma.SortOrder
   insecureTls?: Prisma.SortOrder
   defaultTarget?: Prisma.SortOrder
+  containerlabMode?: Prisma.SortOrder
+  wslDistro?: Prisma.SortOrder
+  containerlabBin?: Prisma.SortOrder
+  dockerBin?: Prisma.SortOrder
+  labsRoot?: Prisma.SortOrder
   serialPort?: Prisma.SortOrder
   serialBaudrate?: Prisma.SortOrder
   username?: Prisma.SortOrder
@@ -652,6 +757,11 @@ export type DeviceProviderMcpMinOrderByAggregateInput = {
   port?: Prisma.SortOrder
   insecureTls?: Prisma.SortOrder
   defaultTarget?: Prisma.SortOrder
+  containerlabMode?: Prisma.SortOrder
+  wslDistro?: Prisma.SortOrder
+  containerlabBin?: Prisma.SortOrder
+  dockerBin?: Prisma.SortOrder
+  labsRoot?: Prisma.SortOrder
   serialPort?: Prisma.SortOrder
   serialBaudrate?: Prisma.SortOrder
   username?: Prisma.SortOrder
@@ -730,6 +840,11 @@ export type DeviceProviderMcpCreateWithoutVendorCacheInput = {
   port?: number | null
   insecureTls?: boolean
   defaultTarget?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
   serialPort?: string | null
   serialBaudrate?: number | null
   username?: string | null
@@ -752,6 +867,11 @@ export type DeviceProviderMcpUncheckedCreateWithoutVendorCacheInput = {
   port?: number | null
   insecureTls?: boolean
   defaultTarget?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
   serialPort?: string | null
   serialBaudrate?: number | null
   username?: string | null
@@ -790,6 +910,11 @@ export type DeviceProviderMcpUpdateWithoutVendorCacheInput = {
   port?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
   defaultTarget?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   serialPort?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -812,6 +937,11 @@ export type DeviceProviderMcpUncheckedUpdateWithoutVendorCacheInput = {
   port?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
   defaultTarget?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   serialPort?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -836,6 +966,11 @@ export type DeviceProviderMcpSelect<ExtArgs extends runtime.Types.Extensions.Int
   port?: boolean
   insecureTls?: boolean
   defaultTarget?: boolean
+  containerlabMode?: boolean
+  wslDistro?: boolean
+  containerlabBin?: boolean
+  dockerBin?: boolean
+  labsRoot?: boolean
   serialPort?: boolean
   serialBaudrate?: boolean
   username?: boolean
@@ -859,6 +994,11 @@ export type DeviceProviderMcpSelectCreateManyAndReturn<ExtArgs extends runtime.T
   port?: boolean
   insecureTls?: boolean
   defaultTarget?: boolean
+  containerlabMode?: boolean
+  wslDistro?: boolean
+  containerlabBin?: boolean
+  dockerBin?: boolean
+  labsRoot?: boolean
   serialPort?: boolean
   serialBaudrate?: boolean
   username?: boolean
@@ -881,6 +1021,11 @@ export type DeviceProviderMcpSelectUpdateManyAndReturn<ExtArgs extends runtime.T
   port?: boolean
   insecureTls?: boolean
   defaultTarget?: boolean
+  containerlabMode?: boolean
+  wslDistro?: boolean
+  containerlabBin?: boolean
+  dockerBin?: boolean
+  labsRoot?: boolean
   serialPort?: boolean
   serialBaudrate?: boolean
   username?: boolean
@@ -903,6 +1048,11 @@ export type DeviceProviderMcpSelectScalar = {
   port?: boolean
   insecureTls?: boolean
   defaultTarget?: boolean
+  containerlabMode?: boolean
+  wslDistro?: boolean
+  containerlabBin?: boolean
+  dockerBin?: boolean
+  labsRoot?: boolean
   serialPort?: boolean
   serialBaudrate?: boolean
   username?: boolean
@@ -916,7 +1066,7 @@ export type DeviceProviderMcpSelectScalar = {
   updatedAt?: boolean
 }
 
-export type DeviceProviderMcpOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "typeDevice" | "protocol" | "host" | "port" | "insecureTls" | "defaultTarget" | "serialPort" | "serialBaudrate" | "username" | "password" | "privateKey" | "enablePassword" | "status" | "isTemporary" | "isDefault" | "createdAt" | "updatedAt", ExtArgs["result"]["deviceProviderMcp"]>
+export type DeviceProviderMcpOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "typeDevice" | "protocol" | "host" | "port" | "insecureTls" | "defaultTarget" | "containerlabMode" | "wslDistro" | "containerlabBin" | "dockerBin" | "labsRoot" | "serialPort" | "serialBaudrate" | "username" | "password" | "privateKey" | "enablePassword" | "status" | "isTemporary" | "isDefault" | "createdAt" | "updatedAt", ExtArgs["result"]["deviceProviderMcp"]>
 export type DeviceProviderMcpInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   vendorCache?: boolean | Prisma.DeviceProviderMcp$vendorCacheArgs<ExtArgs>
 }
@@ -937,6 +1087,11 @@ export type $DeviceProviderMcpPayload<ExtArgs extends runtime.Types.Extensions.I
     port: number | null
     insecureTls: boolean
     defaultTarget: string | null
+    containerlabMode: string | null
+    wslDistro: string | null
+    containerlabBin: string | null
+    dockerBin: string | null
+    labsRoot: string | null
     serialPort: string | null
     serialBaudrate: number | null
     username: string | null
@@ -1380,6 +1535,11 @@ export interface DeviceProviderMcpFieldRefs {
   readonly port: Prisma.FieldRef<"DeviceProviderMcp", 'Int'>
   readonly insecureTls: Prisma.FieldRef<"DeviceProviderMcp", 'Boolean'>
   readonly defaultTarget: Prisma.FieldRef<"DeviceProviderMcp", 'String'>
+  readonly containerlabMode: Prisma.FieldRef<"DeviceProviderMcp", 'String'>
+  readonly wslDistro: Prisma.FieldRef<"DeviceProviderMcp", 'String'>
+  readonly containerlabBin: Prisma.FieldRef<"DeviceProviderMcp", 'String'>
+  readonly dockerBin: Prisma.FieldRef<"DeviceProviderMcp", 'String'>
+  readonly labsRoot: Prisma.FieldRef<"DeviceProviderMcp", 'String'>
   readonly serialPort: Prisma.FieldRef<"DeviceProviderMcp", 'String'>
   readonly serialBaudrate: Prisma.FieldRef<"DeviceProviderMcp", 'Int'>
   readonly username: Prisma.FieldRef<"DeviceProviderMcp", 'String'>

@@ -803,7 +803,7 @@ export async function resolveRunner(
   if (mode === "ssh") {
     throw configurationError(
       "El modo SSH requiere un perfil CONTAINERLAB con 'host'.",
-      "Guarda el perfil con host/usuario/credenciales o cambia MCP_CONTAINERLAB_MODE a auto, local o wsl.",
+      "Guarda el perfil con host/usuario/credenciales o cambia su containerlabMode a auto, local o wsl con connections_save.",
     );
   }
 
@@ -813,7 +813,7 @@ export async function resolveRunner(
     if (!distro) {
       throw unavailableError(
         "No hay ninguna distribución WSL utilizable para Containerlab.",
-        "Instala WSL2 y una distribución Linux con 'containerlab' y Docker; las distribuciones del sistema como docker-desktop se ignoran. También puedes definir MCP_CONTAINERLAB_WSL_DISTRO.",
+        "Instala WSL2 y una distribución Linux con 'containerlab' y Docker; las distribuciones del sistema como docker-desktop se ignoran. También puedes guardar la distro en el perfil Containerlab con connections_save (wslDistro).",
       );
     }
     return new WslRunner(distro);

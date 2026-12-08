@@ -524,7 +524,7 @@ export class ContainerlabService {
 
   private async raiz(): Promise<{ runner: ContainerlabRunner; root: string }> {
     const runner = await this.runner();
-    return { runner, root: rutaLabsEfectiva(runner.kind) };
+    return { runner, root: rutaLabsEfectiva(runner.kind, runner.labsRoot) };
   }
 
   /**
@@ -576,11 +576,11 @@ export class ContainerlabService {
   }
 
   private rutaHashes(runner: ContainerlabRunner): string {
-    return unirRuta(runner.kind, rutaLabsEfectiva(runner.kind), ARCHIVO_HASHES);
+    return unirRuta(runner.kind, rutaLabsEfectiva(runner.kind, runner.labsRoot), ARCHIVO_HASHES);
   }
 
   private async cargarHashes(runner: ContainerlabRunner): Promise<void> {
-    const root = rutaLabsEfectiva(runner.kind);
+    const root = rutaLabsEfectiva(runner.kind, runner.labsRoot);
     if (this.hashesCargados && this.hashesRoot === root) return;
     if (this.hashesRoot !== root) {
       this.deployedHashes.clear();
@@ -1113,7 +1113,7 @@ export class ContainerlabService {
       if (Buffer.byteLength(editado.yaml, "utf8") > MAX_YAML_BYTES) {
         throw new ContainerlabError("INVALID", "El YAML supera el máximo de 1 MB.");
       }
-      const root = rutaLabsEfectiva(runner.kind);
+      const root = rutaLabsEfectiva(runner.kind, runner.labsRoot);
       await this.cargarHashes(runner);
       await this.verificarContencion(runner, root, file);
       await this.escribirAtomico(runner, file, editado.yaml);
@@ -1810,7 +1810,7 @@ export class ContainerlabService {
     const referencia = validarImagen(image);
     const runner = await this.runner();
     const salida = await runner.run(
-      envConfig.CONTAINERLAB_DOCKER_BIN,
+      runner.dockerBin,
       ["pull", referencia],
       { timeoutMs: 300_000 },
     );
@@ -1859,7 +1859,7 @@ export class ContainerlabService {
         );
       }
 
-      const root = rutaLabsEfectiva(runner.kind);
+      const root = rutaLabsEfectiva(runner.kind, runner.labsRoot);
       // Cada laboratorio tiene SU carpeta: pisar configs de otro lab es imposible.
       const nombreLab = validateLabName(nombre);
       const prefijo = `configs/${nombreLab}/`;
@@ -2275,7 +2275,7 @@ export class ContainerlabService {
 
     const runner = await this.runner();
     const handle = runner.spawnInteractive(
-      envConfig.CONTAINERLAB_DOCKER_BIN,
+      runner.dockerBin,
       ["exec", "-it", container, command],
       {
         cols: input.cols,

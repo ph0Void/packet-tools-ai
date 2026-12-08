@@ -77,23 +77,29 @@ async function resolveContainerlabConfig(connectionId) {
     }
     const remote = Boolean(connection?.host?.trim());
     const envMode = EnvConfig_1.envConfig.MCP_CONTAINERLAB_MODE;
+    const profileMode = connection?.containerlabMode ?? null;
+    const platformMode = process.platform === "win32" ? "wsl" : "local";
     const mode = remote
         ? "ssh"
-        : envMode === "auto"
-            ? process.platform === "win32"
-                ? "wsl"
-                : "local"
-            : envMode;
+        : profileMode === "local" || profileMode === "wsl" || profileMode === "ssh"
+            ? profileMode
+            : profileMode === "auto"
+                ? platformMode
+                : envMode === "auto"
+                    ? platformMode
+                    : envMode;
     const explicitLabsDir = (process.env.MCP_CONTAINERLAB_LABS_DIR ?? "").trim();
-    const labsDir = remote
-        ? connection?.defaultTarget?.trim() || explicitLabsDir || "~/packet-tools/labs"
-        : EnvConfig_1.envConfig.MCP_CONTAINERLAB_LABS_DIR;
+    const profileLabsDir = connection?.labsRoot?.trim() || connection?.defaultTarget?.trim();
+    const labsDir = profileLabsDir ||
+        (remote && !explicitLabsDir
+            ? "~/packet-tools/labs"
+            : EnvConfig_1.envConfig.MCP_CONTAINERLAB_LABS_DIR);
     return {
         enabled: EnvConfig_1.envConfig.MCP_CONTAINERLAB_ENABLED,
-        bin: EnvConfig_1.envConfig.MCP_CONTAINERLAB_BIN,
-        dockerBin: EnvConfig_1.envConfig.MCP_CONTAINERLAB_DOCKER_BIN,
+        bin: connection?.containerlabBin?.trim() || EnvConfig_1.envConfig.MCP_CONTAINERLAB_BIN,
+        dockerBin: connection?.dockerBin?.trim() || EnvConfig_1.envConfig.MCP_CONTAINERLAB_DOCKER_BIN,
         mode,
-        wslDistro: EnvConfig_1.envConfig.MCP_CONTAINERLAB_WSL_DISTRO,
+        wslDistro: connection?.wslDistro?.trim() || EnvConfig_1.envConfig.MCP_CONTAINERLAB_WSL_DISTRO,
         labsDir,
         connection,
         timeoutMs: EnvConfig_1.envConfig.MCP_CONTAINERLAB_TIMEOUT_MS,

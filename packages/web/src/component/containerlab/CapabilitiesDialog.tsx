@@ -99,6 +99,7 @@ export default function CapabilitiesDialog({ open, onOpenChange }: CapabilitiesD
                   {interp(t.containerlab.capabilities.wslSelected, {
                     distro: distro || "—",
                   })}
+                  {cap.mode !== "—" ? ` · ${cap.mode}` : ""}
                 </p>
                 <p className="mt-1 text-muted-foreground">
                   {t.containerlab.capabilities.connectionHint}
