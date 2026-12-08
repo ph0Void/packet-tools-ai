@@ -336,8 +336,11 @@ export function parseContainerlabTopology(
   }
 
   if (nodos.length === 0) {
+    // Un `nodes: {}` es un borrador válido para editar después; solo el despliegue lo rechaza.
     if (nodosBrutos) {
-      issues.push(issue("error", "El laboratorio no tiene nodos."));
+      issues.push(
+        issue("warning", "El laboratorio no tiene nodos todavía; añade al menos uno antes de desplegar."),
+      );
     }
   } else if (nodos.length > maxNodos) {
     issues.push(
@@ -1589,7 +1592,7 @@ export function kindCatalog(): KindInfo[] {
       family: "Cisco",
       icon: "cisco",
       color: "#1d4ed8",
-      defaultImage: "cisco_iol:latest",
+      defaultImage: "vrnetlab/cisco_iol:17.12.01",
       consoleCommand: "bash",
       description: "IOS on Linux; imagen Cisco de laboratorio.",
     },
@@ -1612,6 +1615,16 @@ export function kindCatalog(): KindInfo[] {
       defaultImage: "vyos:latest",
       consoleCommand: "bash",
       description: "Router VyOS; CLI de configuración propia.",
+    },
+    {
+      id: "mikrotik_chr",
+      label: "MikroTik CHR",
+      family: "MikroTik",
+      icon: "router",
+      color: "#0ea5e9",
+      defaultImage: "mikrotik/chr:7.24.5",
+      consoleCommand: "sh",
+      description: "RouterOS CHR con la imagen oficial de MikroTik.",
     },
     {
       id: "generic_vm",

@@ -183,6 +183,26 @@ describe("parseContainerlabTopology", () => {
     expect(errores[0].line).toBeGreaterThan(0);
   });
 
+  it("acepta un borrador con 'topology.nodes' vacío y solo avisa, sin error", () => {
+    const topology = parseContainerlabTopology(`name: borrador
+topology:
+  nodes: {}
+  links: []
+`);
+    expect(topology.nodes).toHaveLength(0);
+    expect(topology.issues.filter((item) => item.severity === "error")).toEqual([]);
+    const avisos = topology.issues.filter((item) => item.severity === "warning");
+    expect(avisos.some((aviso) => aviso.message.includes("no tiene nodos"))).toBe(true);
+
+    // Sin el mapa 'topology.nodes' sigue siendo un error, no un borrador.
+    const sinMapa = parseContainerlabTopology("name: sin-mapa\ntopology:\n  links: []\n");
+    expect(
+      sinMapa.issues.some(
+        (item) => item.severity === "error" && item.message.includes("topology.nodes"),
+      ),
+    ).toBe(true);
+  });
+
   it("avisa cuando labels es texto y no inventa posiciones", () => {
     const topology = parseContainerlabTopology(`name: text
 topology:
@@ -417,6 +437,7 @@ describe("kindCatalog", () => {
       "cisco_iol",
       "cisco_xrd",
       "vyosnetworks_vyos",
+      "mikrotik_chr",
       "generic_vm",
     ]) {
       expect(ids.has(esperado)).toBe(true);
@@ -424,6 +445,9 @@ describe("kindCatalog", () => {
     const srl = kindCatalog().find((kind) => kind.id === "nokia_srlinux");
     expect(srl?.consoleCommand).toBe("sr_cli");
     expect(kindCatalog().find((kind) => kind.id === "arista_ceos")?.consoleCommand).toBe("Cli");
+    const chr = kindCatalog().find((kind) => kind.id === "mikrotik_chr");
+    expect(chr?.defaultImage).toBe("mikrotik/chr:7.24.5");
+    expect(chr?.consoleCommand).toBe("sh");
   });
 });
 
@@ -861,11 +885,20 @@ topology:
     ).toThrowError(/máximo permitido es 2/);
   });
 
-  it("rechaza YAML inválido o sin nodos en edición", () => {
+  it("rechaza YAML inválido y permite editar un borrador sin nodos", () => {
     expect(() => editTopologyYaml("name: [", {})).toThrowError(/errores de sintaxis/);
+    // Sin ediciones no puede quedar sin nodos (sigue siendo el guard de siempre).
     expect(() =>
       editTopologyYaml("name: sin-nodos\ntopology:\n  nodes: {}\n", {}),
-    ).toThrowError(/La topología actual no es válida/);
+    ).toThrowError(/no puede quedar sin nodos/);
+
+    const { topology, changes } = editTopologyYaml(
+      "name: sin-nodos\ntopology:\n  nodes: {}\n",
+      { addNodes: [{ name: "r1", kind: "frr" }] },
+    );
+    expect(topology.nodes.map((nodo) => nodo.name)).toEqual(["r1"]);
+    expect(changes.nodesAdded).toBe(1);
+    expect(topology.issues.filter((item) => item.severity === "error")).toEqual([]);
   });
 
   it("devuelve conteos reales al mezclar removeNodes y addLinks", () => {

@@ -162,7 +162,7 @@ Canvas React Flow con nodos custom por tipo de dispositivo, inspector de disposi
 ### Otras capacidades
 
 - **Configuración de IA (ADMIN)**: prompt global del sistema y gestión de proveedores de modelos.
-- **Containerlab**: laboratorios de contenedores definidos por un `.clab.yml` (plantillas, despliegue, estado y logs en vivo, consola `docker exec`, atenuación de enlaces y destrucción con confirmación del nombre).
+- **Containerlab**: laboratorios de contenedores definidos por un `.clab.yml` (plantillas, despliegue, estado y logs en vivo, consola `docker exec`, atenuación de enlaces y destrucción con confirmación explícita en un diálogo destructivo).
 - **Base de conocimiento RAG**: subida de documentos `.pdf`, `.txt` y `.md` de hasta 25 MB para indexarlos.
 - **Tareas programadas**: cron jobs de tipo STANDARD (script/CLI) e INTELLIGENT (prompt de IA), con validación y vista previa de la expresión cron.
 - **Alertas y registros**: feed de alertas recientes, tablas con detalle y registros del sistema con borrado para ADMIN.

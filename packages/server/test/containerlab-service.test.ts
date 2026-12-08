@@ -258,6 +258,13 @@ topology:
           ipv4: 10.0.0.2/30
 `;
 
+// Borrador sin nodos: se puede guardar para editarlo después, pero no desplegar.
+const SIN_NODOS = `name: lab
+topology:
+  nodes: {}
+  links: []
+`;
+
 describe("ContainerlabService resumen y estado runtime", () => {
   it("GET /labs y GET /labs/:name comparten el mismo LabSummary y derivan PARTIAL", async () => {
     const runner = new FakeRunner();
@@ -409,6 +416,34 @@ describe("ContainerlabService robustez de archivos y locks", () => {
     });
   });
 
+  it("deploy rechaza un borrador sin nodos y libera el lock", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, SIN_NODOS);
+
+    await expect(servicio.deploy(ACTOR, "lab", {})).rejects.toMatchObject({
+      code: "INVALID_TOPOLOGY",
+      message: expect.stringContaining("no tiene nodos"),
+    });
+    expect(runner.streamRuns).toHaveLength(0);
+    // El lock quedó libre: un segundo intento vuelve a validar (no responde CONFLICT).
+    await expect(servicio.deploy(ACTOR, "lab", {})).rejects.toMatchObject({
+      code: "INVALID_TOPOLOGY",
+    });
+  });
+
+  it("saveLab guarda un borrador sin nodos como topología vacía", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+
+    const resultado = await servicio.saveLab(ACTOR, { name: "lab", yaml: SIN_NODOS });
+
+    expect(resultado.topology.nodes).toHaveLength(0);
+    expect(resultado.lab.totalNodes).toBe(0);
+    expect(resultado.lab.error).toBeNull();
+    expect(runner.files.get(`${rootLocal()}/lab.clab.yml`)).toBe(SIN_NODOS);
+  });
+
   it("DELETE de un laboratorio desplegado devuelve CONFLICT y no borra el archivo", async () => {
     const runner = new FakeRunner();
     const servicio = servicioCon(runner);
@@ -497,6 +532,72 @@ describe("ContainerlabService robustez de archivos y locks", () => {
       create.mockRestore();
       findMany.mockRestore();
       deleteMany.mockRestore();
+    }
+  });
+
+  it("el inventario temporal usa admin/admin para cisco_iol y mikrotik_chr", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(
+      `${rootLocal()}/lab.clab.yml`,
+      `name: lab
+topology:
+  nodes:
+    r1:
+      kind: cisco_iol
+    r2:
+      kind: mikrotik_chr
+`,
+    );
+    runner.inspectAll.lab = [
+      {
+        container_name: "clab-lab-r1",
+        state: "running",
+        kind: "cisco_iol",
+        ipv4_address: "172.20.20.11/24",
+      },
+      {
+        container_name: "clab-lab-r2",
+        state: "running",
+        kind: "mikrotik_chr",
+        ipv4_address: "172.20.20.12/24",
+      },
+    ];
+
+    const findFirst = vi
+      .spyOn(prismaClient.deviceProviders, "findFirst")
+      .mockResolvedValue(null as never);
+    const create = vi
+      .spyOn(prismaClient.deviceProviders, "create")
+      .mockResolvedValueOnce({ id: "temp-1", name: "CLAB · lab · r1" } as never)
+      .mockResolvedValueOnce({ id: "temp-2", name: "CLAB · lab · r2" } as never);
+    const findMany = vi
+      .spyOn(prismaClient.deviceProviders, "findMany")
+      .mockResolvedValue([] as never);
+
+    try {
+      const sincronizados = await servicio.syncInventory(ACTOR, "lab");
+      expect(sincronizados.map((item) => item.name)).toEqual(["CLAB · lab · r1", "CLAB · lab · r2"]);
+      const datos = create.mock.calls.map(
+        ([args]) => args.data as { username: string; password: string | null; host: string },
+      );
+      expect(datos).toEqual([
+        expect.objectContaining({ username: "admin", password: "admin", host: "172.20.20.11" }),
+        expect.objectContaining({ username: "admin", password: "admin", host: "172.20.20.12" }),
+      ]);
+      // Solo se reutilizan filas temporales: nunca una conexión real del usuario.
+      expect(findFirst).toHaveBeenCalledWith({
+        where: { name: "CLAB · lab · r1", isTemporary: true, protocol: "SSH" },
+      });
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { name: { startsWith: "CLAB · lab · " }, isTemporary: true },
+        }),
+      );
+    } finally {
+      findFirst.mockRestore();
+      create.mockRestore();
+      findMany.mockRestore();
     }
   });
 

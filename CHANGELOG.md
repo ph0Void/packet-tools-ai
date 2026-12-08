@@ -9,6 +9,7 @@ All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.
 - **Containerlab canvas redesigned**: the overlays and the minimap are gone, replaced by node icons, CLOS spine/leaf bands and YAML autocompletion in the topology editor.
 - **Containerlab agent expanded**: CLOS topologies, per-vendor configuration, startup-config handling and new wait/ping/interfaces/images operations.
 - **Containerlab link endpoints fixed**: the canvas editor and the backend builders always emit `links[].endpoints` as `"node:iface"` strings (auto-assigning `ethN`/`e1-N`), map endpoints are reported as errors and `deploy` runs a topology preflight, so Containerlab 0.83 no longer fails with `cannot unmarshal !!map into string`.
+- **Containerlab labs and templates**: a blank lab (`nodes: {}`) can be saved as a draft and edited; `deploy` rejects it until it has at least one node. The New Lab dialog now offers Cisco IOL + PC and MikroTik + PC templates, and the destroy dialog confirms with Cancel/Destroy instead of typing the lab name.
 - **Containerlab settings fully database-backed** from the Connections section: local/WSL/SSH mode, WSL distro, binaries, labs root, SSH credentials and default profile. WSL detection now ignores the `docker-desktop` distro.
 - **MCP**: Containerlab profiles live in their own database, and `connections_save`/`connections_test` no longer depend on `.env`.
 

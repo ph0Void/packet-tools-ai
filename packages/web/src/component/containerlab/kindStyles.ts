@@ -43,6 +43,7 @@ const ESTILOS: Record<string, KindStyle> = {
   cisco: estilo({ label: "Cisco", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "bash" }),
   cisco_iol: estilo({ label: "Cisco IOL", labelKey: "ciscoIol", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "bash" }),
   cisco_xrd: estilo({ label: "Cisco XRd", labelKey: "ciscoXrd", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "bash" }),
+  mikrotik_chr: estilo({ label: "MikroTik", labelKey: "mikrotik", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "sh" }),
   nokia_srlinux: estilo({ label: "Nokia SR Linux", labelKey: "nokiaSrlinux", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "bash" }),
   srlinux: estilo({ label: "Nokia SR Linux", labelKey: "nokiaSrlinux", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "bash" }),
   nokia_srsim: estilo({ label: "Nokia SR SIM", labelKey: "nokiaSrsim", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "bash" }),

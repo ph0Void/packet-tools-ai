@@ -479,6 +479,9 @@ function credencialesPorKind(kind: string | null): CredencialesNodo {
   }
   if (id.includes("arista_ceos")) return { username: "admin", password: "admin" };
   if (id.includes("juniper_crpd")) return { username: "root", password: null };
+  // Las imágenes IOL y RouterOS CHR de las plantillas arrancan con admin/admin.
+  if (id.includes("cisco_iol")) return { username: "admin", password: "admin" };
+  if (id.includes("mikrotik")) return { username: "admin", password: "admin" };
   if (id.includes("cisco")) return { username: "clab", password: null };
   if (id.includes("linux") || id.includes("frr")) return { username: "root", password: null };
   return { username: "admin", password: null };
@@ -1250,6 +1253,13 @@ export class ContainerlabService {
           "INVALID_TOPOLOGY",
           `No se puede desplegar '${nombre}': ${errores[0].message}`,
           JSON.stringify(errores.slice(0, 10)),
+        );
+      }
+      // Guardar un borrador con `nodes: {}` es válido; desplegarlo, no.
+      if (datos.topology.nodes.length === 0) {
+        throw new ContainerlabError(
+          "INVALID_TOPOLOGY",
+          `No se puede desplegar '${nombre}': el laboratorio no tiene nodos. Añade al menos uno.`,
         );
       }
     } catch (error) {

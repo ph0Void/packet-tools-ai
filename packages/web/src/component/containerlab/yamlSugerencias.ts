@@ -93,6 +93,7 @@ const KINDS_BASE = [
   "vyos",
   "cisco",
   "cisco_iol",
+  "mikrotik_chr",
   "nokia_srlinux",
   "arista_ceos",
   "sonic",

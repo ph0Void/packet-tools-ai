@@ -10,6 +10,7 @@ import {
   type RuntimeNodeView,
 } from "../src/component/containerlab/topology";
 import { kindStyle } from "../src/component/containerlab/kindStyles";
+import { PLANTILLAS } from "../src/component/containerlab/templates";
 import { calcularBandas } from "../src/component/containerlab/bandasTopologia";
 import { resaltarYaml } from "../src/component/containerlab/resaltarYaml";
 import {
@@ -847,6 +848,99 @@ const layoutDespuesDeCerrar = JSON.stringify({
   consoleCollapsed: useContainerlabLayoutStore.getState().consoleCollapsed,
 });
 check("closeLab no altera el layout persistido", layoutAntesDeCerrar === layoutDespuesDeCerrar);
+
+section("plantillas del diálogo Laboratorios");
+
+const analisisPlantillas = new Map(
+  PLANTILLAS.map((plantilla) => [plantilla.id, parseTopology(plantilla.yaml)] as const),
+);
+check(
+  "las seis plantillas están disponibles",
+  PLANTILLAS.length === 6,
+  PLANTILLAS.map((plantilla) => plantilla.id).join(","),
+);
+for (const plantilla of PLANTILLAS) {
+  const analizada = analisisPlantillas.get(plantilla.id);
+  check(
+    `plantilla ${plantilla.id}: sin errores de parseo`,
+    analizada !== undefined && analizada.issues.every((issue) => issue.severity !== "error"),
+    JSON.stringify(analizada?.issues),
+  );
+  check(
+    `plantilla ${plantilla.id}: endpoints parseados con interfaz`,
+    analizada !== undefined &&
+      analizada.links.every((enlace) =>
+        enlace.endpoints.every(
+          (endpoint) => typeof endpoint.iface === "string" && endpoint.iface.length > 0,
+        ),
+      ),
+    JSON.stringify(analizada?.links.map((enlace) => enlace.endpoints)),
+  );
+  // Guardián extra para la forma en bloque; la garantía real es el error de parseTopology,
+  // que también cubre la forma en flujo `endpoints: [{ node: ... }]`.
+  check(
+    `plantilla ${plantilla.id}: endpoints sin mapas en el YAML crudo`,
+    !/endpoints:\s*\n\s*-\s+node:/.test(plantilla.yaml),
+  );
+}
+const plantillaBlank = analisisPlantillas.get("blank");
+const plantillaFrr = analisisPlantillas.get("frr-pair");
+const plantillaLinux = analisisPlantillas.get("linux-pair");
+const plantillaSpine = analisisPlantillas.get("spine-leaf");
+const plantillaCisco = analisisPlantillas.get("cisco-iol-pc");
+const plantillaMikrotik = analisisPlantillas.get("mikrotik-pc");
+check(
+  "blank: sin nodos ni enlaces",
+  plantillaBlank !== undefined && plantillaBlank.nodes.length === 0 && plantillaBlank.links.length === 0,
+);
+check(
+  "frr-pair: 2 nodos y 1 enlace",
+  plantillaFrr !== undefined && plantillaFrr.nodes.length === 2 && plantillaFrr.links.length === 1,
+);
+check(
+  "frr-pair: enlace r1:eth1 — r2:eth1",
+  plantillaFrr !== undefined &&
+    plantillaFrr.links[0]?.endpoints.map((e) => `${e.node}:${e.iface}`).join(",") === "r1:eth1,r2:eth1",
+);
+check(
+  "linux-pair: 2 nodos y 1 enlace",
+  plantillaLinux !== undefined && plantillaLinux.nodes.length === 2 && plantillaLinux.links.length === 1,
+);
+check(
+  "spine-leaf: 5 nodos y 6 enlaces",
+  plantillaSpine !== undefined && plantillaSpine.nodes.length === 5 && plantillaSpine.links.length === 6,
+);
+check(
+  "cisco-iol-pc: 2 nodos y r1 con kind cisco_iol",
+  plantillaCisco !== undefined &&
+    plantillaCisco.nodes.length === 2 &&
+    plantillaCisco.nodes.some((nodo) => nodo.id === "r1" && nodo.kind === "cisco_iol"),
+);
+check(
+  "mikrotik-pc: 2 nodos y r1 con kind mikrotik_chr",
+  plantillaMikrotik !== undefined &&
+    plantillaMikrotik.nodes.length === 2 &&
+    plantillaMikrotik.nodes.some((nodo) => nodo.id === "r1" && nodo.kind === "mikrotik_chr"),
+);
+check(
+  "cisco-iol-pc: enlace r1:Ethernet0/1 — pc1:eth1",
+  plantillaCisco !== undefined &&
+    plantillaCisco.links[0]?.endpoints.map((e) => `${e.node}:${e.iface}`).join(",") ===
+      "r1:Ethernet0/1,pc1:eth1",
+);
+check(
+  "mikrotik-pc: enlace r1:ether2 — pc1:eth1",
+  plantillaMikrotik !== undefined &&
+    plantillaMikrotik.links[0]?.endpoints.map((e) => `${e.node}:${e.iface}`).join(",") ===
+      "r1:ether2,pc1:eth1",
+);
+check(
+  "mikrotik-pc: nunca usa ether1 (puerto de management)",
+  plantillaMikrotik !== undefined &&
+    plantillaMikrotik.links.every((enlace) =>
+      enlace.endpoints.every((endpoint) => endpoint.iface !== "ether1"),
+    ),
+);
 
 console.log(
   `\n${failures === 0 ? "PASS" : "FAIL"} · ${total - failures}/${total} checks en verde`,

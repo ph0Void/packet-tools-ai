@@ -216,7 +216,7 @@ export default function LabsDialog({ open, onOpenChange, canManage, tabInicial =
                 <p className="mb-2 text-xs font-medium text-muted-foreground">
                   {t.containerlab.labsDialog.chooseTemplate}
                 </p>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {PLANTILLAS.map((opcion) => {
                     const analizado = parseTopology(opcion.yaml);
                     return (
