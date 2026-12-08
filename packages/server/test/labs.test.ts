@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { EveNgClient } from "@/labs/virtual/EveNgClient";
 import { PnetLabClient } from "@/labs/virtual/PnetLabClient";
 import { LabError } from "@/labs/virtual/errors";
@@ -82,6 +82,11 @@ describe("PNetLab client", () => {
     fake = await startFakeLabServer("pnet");
   });
 
+  afterEach(() => {
+    fake.setOfflineBootstrap(true);
+    fake.setLoginMode("normal");
+  });
+
   afterAll(async () => {
     await fake.close();
   });
@@ -105,6 +110,65 @@ describe("PNetLab client", () => {
     expect(detail.name).toBe("pnet-lab");
     expect(detail.nodes).toHaveLength(1);
     expect(detail.nodes[0].console?.port).toBe(30001);
+  });
+
+  it("envía el token XSRF del bootstrap en el login de sesión", async () => {
+    fake.setOfflineBootstrap(true);
+    const client = new PnetLabClient({
+      baseUrl: fake.url,
+      username: "admin",
+      password: "pnet",
+      tlsVerify: true,
+      timeoutMs: 5_000,
+    });
+    await client.login();
+    expect(client.currentMode).toBe("session");
+    expect(fake.getLastLoginHeaders()["x-xsrf-token"]).toBe("a=b");
+  });
+
+  it("inicia sesión aunque el bootstrap de login devuelva 404", async () => {
+    fake.setOfflineBootstrap(false);
+    const client = new PnetLabClient({
+      baseUrl: fake.url,
+      username: "admin",
+      password: "pnet",
+      tlsVerify: true,
+      timeoutMs: 5_000,
+    });
+    await client.login();
+    expect(client.currentMode).toBe("session");
+    expect(fake.getLastLoginHeaders()["x-xsrf-token"]).toBeUndefined();
+  });
+
+  it("añade la pista del CAPTCHA cuando PNetLab rechaza el login", async () => {
+    fake.setLoginMode("captcha");
+    const client = new PnetLabClient({
+      baseUrl: fake.url,
+      username: "admin",
+      password: "pnet",
+      tlsVerify: true,
+      timeoutMs: 5_000,
+    });
+    const error = await client.login().then(
+      () => null,
+      (causa: unknown) => causa,
+    );
+    expect(error).toBeInstanceOf(LabError);
+    expect((error as LabError).code).toBe("AUTH");
+    expect((error as LabError).message).toContain("Mode → Captcha");
+  });
+
+  it("rechaza el login sin cookie de sesión aunque responda 200", async () => {
+    fake.setLoginMode("sinCookie");
+    const client = new PnetLabClient({
+      baseUrl: fake.url,
+      username: "admin",
+      password: "pnet",
+      tlsVerify: true,
+      timeoutMs: 5_000,
+    });
+    await expect(client.login()).rejects.toMatchObject({ code: "AUTH" });
+    expect(client.currentMode).toBeNull();
   });
 
   it("enciende y apaga nodos por la API de sesión", async () => {

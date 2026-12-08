@@ -143,8 +143,22 @@ export class LabHttpClient {
     return [...this.cookies.entries()].map(([clave, valor]) => `${clave}=${valor}`).join("; ");
   }
 
+  tokenCsrf(): string | null {
+    const crudo = this.cookies.get("XSRF-TOKEN");
+    if (!crudo) return null;
+    try {
+      return decodeURIComponent(crudo);
+    } catch {
+      return crudo;
+    }
+  }
+
   limpiarCookies(): void {
     this.cookies.clear();
+  }
+
+  borrarCookie(nombre: string): void {
+    this.cookies.delete(nombre);
   }
 
   private guardarCookies(respuesta: http.IncomingHttpHeaders): void {

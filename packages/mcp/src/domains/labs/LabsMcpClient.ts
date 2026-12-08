@@ -163,16 +163,26 @@ class LabHttp {
     return new URL(this.baseUrl).hostname;
   }
 
-  hasCookies(): boolean {
-    return this.cookies.size > 0;
-  }
-
   clearCookies(): void {
     this.cookies.clear();
   }
 
+  removeCookie(name: string): void {
+    this.cookies.delete(name);
+  }
+
   private cookieHeader(): string {
     return [...this.cookies.entries()].map(([key, value]) => `${key}=${value}`).join("; ");
+  }
+
+  csrfToken(): string | null {
+    const raw = this.cookies.get("XSRF-TOKEN");
+    if (!raw) return null;
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
   }
 
   private saveCookies(headers: http.IncomingHttpHeaders): void {
@@ -199,6 +209,7 @@ class LabHttp {
       json?: unknown;
       headers?: Record<string, string>;
       followRedirects?: boolean;
+      timeoutMs?: number;
     } = {},
   ): Promise<RawResponse> {
     return this.requestInternal(method, path, options, 0);
@@ -207,11 +218,17 @@ class LabHttp {
   private async requestInternal(
     method: string,
     path: string,
-    options: { json?: unknown; headers?: Record<string, string>; followRedirects?: boolean },
+    options: {
+      json?: unknown;
+      headers?: Record<string, string>;
+      followRedirects?: boolean;
+      timeoutMs?: number;
+    },
     redirects: number,
   ): Promise<RawResponse> {
     const url = new URL(joinUrl(this.baseUrl, path));
     const secure = url.protocol === "https:";
+    const timeoutMs = Math.max(1_000, Number(options.timeoutMs) || this.timeoutMs);
     const headers: Record<string, string> = {
       Accept: "application/json",
       "User-Agent": "PacketToolsMCP-Labs/1.0",
@@ -265,8 +282,8 @@ class LabHttp {
           incoming.on("error", (error) => reject(unavailableError(error.message, "Check the lab server connection.")));
         },
       );
-      request.setTimeout(this.timeoutMs, () => {
-        request.destroy(new Error(`The lab server did not respond within ${this.timeoutMs} ms.`));
+      request.setTimeout(timeoutMs, () => {
+        request.destroy(new Error(`The lab server did not respond within ${timeoutMs} ms.`));
       });
       request.on("error", (error) => {
         if (error instanceof McpToolError) {
@@ -353,6 +370,24 @@ function responseData<T = unknown>(response: RawResponse): T {
   const body = response.json as Record<string, unknown> | null;
   if (body && typeof body === "object" && "data" in body) return body.data as T;
   return (body ?? response.text) as T;
+}
+
+const SESSION_COOKIE = /session|phpsessid/i;
+
+function cookieName(raw: string): string {
+  const first = String(raw ?? "").split(";")[0] ?? "";
+  const index = first.indexOf("=");
+  return index > 0 ? first.slice(0, index).trim() : "";
+}
+
+function hasSessionCookie(response: RawResponse): boolean {
+  const cookies = response.headers["set-cookie"] ?? [];
+  return cookies.some((entry) => SESSION_COOKIE.test(cookieName(entry)));
+}
+
+function redirectsToLogin(response: RawResponse): boolean {
+  const location = String(response.headers.location ?? "");
+  return location.length > 0 && /login/i.test(location);
 }
 
 function objectEntries(value: unknown): Array<[string, Record<string, unknown>]> {
@@ -606,17 +641,35 @@ export class LabsMcpClient {
   }
 
   async login(): Promise<void> {
+    let sessionError: unknown = null;
     if (this.connection.provider === "PNETLAB") {
       try {
         await this.pnetLoginSession();
         this.mode = "session";
         return;
-      } catch {
+      } catch (error) {
+        sessionError = error;
         this.mode = null;
         this.http.clearCookies();
       }
     }
-    await this.eveLogin();
+    try {
+      await this.eveLogin();
+    } catch (error) {
+      if (
+        sessionError instanceof McpToolError &&
+        (sessionError.suggestion || /captcha/i.test(sessionError.message))
+      ) {
+        throw new McpToolError(sessionError.code, sessionError.message, {
+          suggestion: sessionError.suggestion,
+          detail: {
+            ...sessionError.detail,
+            classic: error instanceof Error ? error.message : String(error),
+          },
+        });
+      }
+      throw error;
+    }
     this.mode = "classic";
   }
 
@@ -649,6 +702,17 @@ export class LabsMcpClient {
         "Update the connection with connections_save and the local PNetLab account.",
       );
     }
+    this.http.removeCookie("XSRF-TOKEN");
+    try {
+      await this.http.request("GET", "/store/public/auth/login/offline", {
+        headers: { Accept: "text/html,application/xhtml+xml" },
+        timeoutMs: 8_000,
+      });
+    } catch {
+    }
+    const csrf = this.http.csrfToken();
+    const headers: Record<string, string> = { "X-Requested-With": "XMLHttpRequest" };
+    if (csrf) headers["X-XSRF-TOKEN"] = csrf;
     const response = await this.http.request("POST", "/store/public/auth/login/login", {
       json: {
         username: this.connection.username,
@@ -656,12 +720,13 @@ export class LabsMcpClient {
         html: "1",
         captcha: "",
       },
-      headers: { "X-Requested-With": "XMLHttpRequest" },
+      headers,
       followRedirects: false,
     });
     const body = (response.json ?? {}) as Record<string, unknown>;
     const status = String(body.status ?? "").toLowerCase();
     const code = Number(body.code);
+    const sessionCookie = hasSessionCookie(response);
     const ok =
       body.result === true ||
       body.success === true ||
@@ -669,9 +734,26 @@ export class LabsMcpClient {
       status === "success" ||
       status === "ok" ||
       code === 200 ||
-      (response.status >= 300 && response.status < 400 && this.http.hasCookies()) ||
-      (response.status === 200 && this.http.hasCookies() && body.error !== true && status !== "fail");
-    if (!ok) throw new McpToolError("UNAVAILABLE", `PNetLab login failed: ${responseMessage(response)}`);
+      (response.status >= 300 && response.status < 400 && sessionCookie && !redirectsToLogin(response)) ||
+      (response.status === 200 && sessionCookie && body.error !== true && status !== "fail");
+    if (!ok || !sessionCookie) {
+      const captcha = /captcha/i.test(response.text);
+      const detalle = responseMessage(response).replace(/[\s.:]+$/u, "");
+      throw new McpToolError(
+        "UNAVAILABLE",
+        `No se pudo iniciar sesión en PNetLab: ${detalle}${
+          captcha
+            ? ". Este PNetLab tiene el CAPTCHA activo y el login por API no puede resolverlo."
+            : ""
+        }`,
+        captcha
+          ? {
+              suggestion:
+                "Desactiva el Captcha en la interfaz de PNetLab (Mode → Captcha) para que el login por API funcione.",
+            }
+          : {},
+      );
+    }
     this.currentLab = null;
   }
 

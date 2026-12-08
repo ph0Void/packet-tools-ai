@@ -2,6 +2,7 @@ import { envConfig } from "@/config/EnvConfig";
 import { ClassicLabApi, capacidadesClassicas } from "./ClassicLabApi";
 import {
   LabHttpClient,
+  type LabHttpResponse,
   codificarRutaLab,
   codigoDeRespuesta,
   datosDeRespuesta,
@@ -132,6 +133,30 @@ function puertoDeConsola(node: Record<string, unknown>): number | null {
   }
 }
 
+function pistaCaptcha(cuerpo: string): string {
+  return /captcha/i.test(String(cuerpo ?? ""))
+    ? ". PNetLab tiene el CAPTCHA activo: desactívalo en su interfaz (Mode → Captcha) para poder iniciar sesión por API."
+    : "";
+}
+
+const COOKIE_DE_SESION = /session|phpsessid/i;
+
+function nombreDeCookie(cruda: string): string {
+  const primera = String(cruda ?? "").split(";")[0] ?? "";
+  const indice = primera.indexOf("=");
+  return indice > 0 ? primera.slice(0, indice).trim() : "";
+}
+
+function tieneCookieDeSesion(respuesta: LabHttpResponse): boolean {
+  const cookies = respuesta.headers["set-cookie"] ?? [];
+  return cookies.some((cruda) => COOKIE_DE_SESION.test(nombreDeCookie(cruda)));
+}
+
+function redirigeAlLogin(respuesta: LabHttpResponse): boolean {
+  const destino = String(respuesta.headers.location ?? "");
+  return destino.length > 0 && /login/i.test(destino);
+}
+
 function esRespuestaDeSesionCaducada(respuesta: { status: number; text: string }): boolean {
   return (
     respuesta.status === 401 ||
@@ -222,6 +247,20 @@ export class PnetLabClient implements VirtualLabClient {
       throw new LabError("AUTH", "PNetLab necesita usuario y contraseña para iniciar sesión.");
     }
 
+    this.http.borrarCookie("XSRF-TOKEN");
+    try {
+      await this.http.request("GET", "/store/public/auth/login/offline", {
+        headers: { Accept: "text/html,application/xhtml+xml" },
+        timeoutMs: Math.min(this.http.timeoutMs, 8_000),
+      });
+    } catch {
+      // El bootstrap solo aporta la cookie CSRF; sin él se intenta el login igualmente.
+    }
+
+    const cabeceras: Record<string, string> = { "X-Requested-With": "XMLHttpRequest" };
+    const tokenCsrf = this.http.tokenCsrf();
+    if (tokenCsrf) cabeceras["X-XSRF-TOKEN"] = tokenCsrf;
+
     const respuesta = await this.http.request("POST", "/store/public/auth/login/login", {
       json: {
         username: this.username,
@@ -229,7 +268,7 @@ export class PnetLabClient implements VirtualLabClient {
         html: "1",
         captcha: "",
       },
-      headers: { "X-Requested-With": "XMLHttpRequest" },
+      headers: cabeceras,
       followRedirects: false,
     });
 
@@ -246,18 +285,20 @@ export class PnetLabClient implements VirtualLabClient {
     const redirigidoConCookie =
       respuesta.status >= 300 &&
       respuesta.status < 400 &&
-      this.http.tieneCookies;
+      tieneCookieDeSesion(respuesta) &&
+      !redirigeAlLogin(respuesta);
     const sesionPorCookie =
       respuesta.status === 200 &&
-      this.http.tieneCookies &&
+      tieneCookieDeSesion(respuesta) &&
       cuerpo.error !== true &&
       estado !== "fail" &&
       estado !== "error";
 
-    if (!resultado && !redirigidoConCookie && !sesionPorCookie) {
+    if (!tieneCookieDeSesion(respuesta) || (!resultado && !redirigidoConCookie && !sesionPorCookie)) {
+      const detalle = mensajeDeRespuesta(respuesta).replace(/[\s.:]+$/u, "");
       throw new LabError(
         "AUTH",
-        `Login de PNetLab rechazado: ${mensajeDeRespuesta(respuesta)}`,
+        `Login de PNetLab rechazado: ${detalle}${pistaCaptcha(respuesta.text)}`,
       );
     }
 

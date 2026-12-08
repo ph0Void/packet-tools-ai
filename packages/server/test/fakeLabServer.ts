@@ -1,14 +1,24 @@
 import http from "node:http";
 
+export type FakeLoginMode = "normal" | "captcha" | "sinCookie";
+
 export interface FakeLabServer {
   url: string;
   close: () => Promise<void>;
   setNodeStatus: (value: number) => void;
   getNodeStatus: () => number;
   setEve: (value: boolean) => void;
+  setOfflineBootstrap: (value: boolean) => void;
+  setLoginMode: (value: FakeLoginMode) => void;
+  getLastLoginHeaders: () => Record<string, string | string[] | undefined>;
 }
 
-function json(res: http.ServerResponse, status: number, body: unknown, cookie?: string) {
+function json(
+  res: http.ServerResponse,
+  status: number,
+  body: unknown,
+  cookie?: string | string[],
+) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json");
   if (cookie) res.setHeader("Set-Cookie", cookie);
@@ -27,6 +37,9 @@ export async function startFakeLabServer(mode: "eve" | "pnet"): Promise<FakeLabS
   let eveMode = mode === "eve";
   let nodeStatus = 0;
   let labDeleted = false;
+  let offlineBootstrap = true;
+  let loginMode: FakeLoginMode = "normal";
+  let lastLoginHeaders: Record<string, string | string[] | undefined> = {};
   const cookieName = "lab_session";
 
   const server = http.createServer(async (req, res) => {
@@ -41,9 +54,28 @@ export async function startFakeLabServer(mode: "eve" | "pnet"): Promise<FakeLabS
       return json(res, 200, { code: 200, status: "success", message: "User logged in" }, `${cookieName}=ok; Path=/`);
     }
 
+    if (req.method === "GET" && path === "/store/public/auth/login/offline") {
+      if (!offlineBootstrap) return json(res, 404, { result: false, message: "sin bootstrap" });
+      return json(res, 200, { result: true }, [
+        "XSRF-TOKEN=a%3Db; Path=/",
+        `${cookieName}=ok; Path=/`,
+      ]);
+    }
+
     if (req.method === "POST" && path === "/store/public/auth/login/login") {
       await readBody(req);
+      lastLoginHeaders = { ...req.headers };
       if (eveMode) return json(res, 404, { result: false, message: "no session" });
+      if (loginMode === "captcha") {
+        return json(res, 200, {
+          result: false,
+          message: "ERROR",
+          data: { data: "Invalid captcha" },
+        });
+      }
+      if (loginMode === "sinCookie") {
+        return json(res, 200, { code: 200, status: "success" }, "XSRF-TOKEN=otro%3Dtoken; Path=/");
+      }
       return json(res, 200, { result: true, status: "success" }, `${cookieName}=ok; Path=/`);
     }
 
@@ -243,5 +275,12 @@ export async function startFakeLabServer(mode: "eve" | "pnet"): Promise<FakeLabS
     setEve: (value) => {
       eveMode = value;
     },
+    setOfflineBootstrap: (value) => {
+      offlineBootstrap = value;
+    },
+    setLoginMode: (value) => {
+      loginMode = value;
+    },
+    getLastLoginHeaders: () => ({ ...lastLoginHeaders }),
   };
 }
