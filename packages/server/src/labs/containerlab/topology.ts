@@ -129,9 +129,17 @@ function leerPosicion(labels: Record<string, string>): ClabPosition | null {
   return { x, y };
 }
 
+interface OpcionesEndpoint {
+  /** El endpoint viene de la lista `links[].endpoints`, que Containerlab solo admite como cadena. */
+  enLista?: boolean;
+  /** Número del enlace (1-based) para el mensaje del issue. */
+  enlace?: number | null;
+}
+
 function parsearEndpoint(
   bruto: unknown,
   issues: TopologyIssue[],
+  opciones: OpcionesEndpoint = {},
 ): ClabEndpoint | null {
   if (typeof bruto === "string") {
     const indice = bruto.indexOf(":");
@@ -155,11 +163,26 @@ function parsearEndpoint(
   }
   if (!esObjeto(bruto)) return null;
   const node = texto(bruto.node) ?? texto(bruto.nodo);
+  const contexto = opciones.enlace != null ? `El enlace #${opciones.enlace} declara` : "El endpoint declara";
   if (!node) {
     issues.push(
-      issue("warning", "Endpoint de enlace sin 'node'; se omite el extremo."),
+      issue(
+        opciones.enLista ? "error" : "warning",
+        `${contexto} un endpoint sin 'node'; se omite el extremo.`,
+      ),
     );
     return null;
+  }
+  // Containerlab 0.83 falla al desplegar con `cannot unmarshal !!map into string`: la lista
+  // `links.endpoints` solo acepta cadenas "nodo:interfaz". El singular `endpoint` (macvlan,
+  // host-interface) sí admite mapa, así que solo se marca error dentro de la lista.
+  if (opciones.enLista) {
+    issues.push(
+      issue(
+        "error",
+        `${contexto} el endpoint de '${node}' como mapa. Containerlab 0.83 solo acepta cadenas "nodo:interfaz" en 'links.endpoints' (por ejemplo endpoints: ["r1:eth1", "r2:eth1"]); el formato con node/iface/ipv4 no es válido y el despliegue falla.`,
+      ),
+    );
   }
   const iface = texto(bruto.interface) ?? texto(bruto.iface) ?? texto(bruto.interfaz);
   return {
@@ -342,7 +365,10 @@ export function parseContainerlabTopology(
       const lista = Array.isArray(bruto.endpoints) ? bruto.endpoints : null;
       if (lista) {
         for (const candidato of lista) {
-          const endpoint = parsearEndpoint(candidato, issues);
+          const endpoint = parsearEndpoint(candidato, issues, {
+            enLista: true,
+            enlace: indice + 1,
+          });
           if (endpoint) endpoints.push(endpoint);
         }
       } else if (bruto.endpoint != null) {
@@ -841,8 +867,61 @@ function endpointDesdeSpec(valor: string, campo: "from" | "to"): SpecEndpoint {
   return { node: nodo, iface: iface || null };
 }
 
-function objetoEndpoint(endpoint: SpecEndpoint): Record<string, unknown> {
-  return endpoint.iface ? { node: endpoint.node, interface: endpoint.iface } : { node: endpoint.node };
+const INTERFAZ_AUTO_MAX = 128;
+
+function registrarInterfazUsada(
+  usadas: Map<string, Set<string>>,
+  nodo: string,
+  iface: string,
+): void {
+  const lista = usadas.get(nodo) ?? new Set<string>();
+  lista.add(iface);
+  usadas.set(nodo, lista);
+}
+
+/** Registra las interfaces declaradas explícitamente en los extremos `nodo:iface`. */
+function registrarInterfacesDeclaradas(
+  links: TopologyLinkSpec[] | undefined,
+  usadas: Map<string, Set<string>>,
+): void {
+  for (const link of links ?? []) {
+    for (const valor of [link?.from, link?.to]) {
+      const limpio = String(valor ?? "").trim();
+      const indice = limpio.indexOf(":");
+      if (indice <= 0) continue;
+      const nodo = limpio.slice(0, indice).trim();
+      const iface = limpio.slice(indice + 1).trim();
+      if (nodo && iface) registrarInterfazUsada(usadas, nodo, iface);
+    }
+  }
+}
+
+/**
+ * Asigna la primera interfaz libre del nodo (`ethN` o `e1-N` para Nokia SR Linux/SR-SIM)
+ * cuando el extremo no la declara. Containerlab necesita siempre `nodo:interfaz`.
+ */
+function asignarInterfaz(
+  endpoint: SpecEndpoint,
+  kinds: Map<string, string>,
+  usadas: Map<string, Set<string>>,
+): SpecEndpoint {
+  if (endpoint.iface) {
+    registrarInterfazUsada(usadas, endpoint.node, endpoint.iface);
+    return endpoint;
+  }
+  const estilo = estiloInterfazKind(kinds.get(endpoint.node) ?? "");
+  const lista = usadas.get(endpoint.node) ?? new Set<string>();
+  usadas.set(endpoint.node, lista);
+  for (let indice = 1; indice <= INTERFAZ_AUTO_MAX; indice += 1) {
+    const nombre = nombreInterfaz(estilo, indice);
+    if (lista.has(nombre)) continue;
+    lista.add(nombre);
+    return { node: endpoint.node, iface: nombre };
+  }
+  throw new ContainerlabError(
+    "INVALID_TOPOLOGY",
+    `El nodo '${endpoint.node}' agota las ${INTERFAZ_AUTO_MAX} interfaces disponibles; indica la interfaz explícitamente.`,
+  );
 }
 
 function claveEndpoint(endpoint: SpecEndpoint): string {
@@ -857,6 +936,12 @@ function enlaceParaYaml(
   link: TopologyLinkSpec,
   nodos: Set<string>,
   existentes: Set<string>,
+  contexto: {
+    /** Kind por nodo: decide el estilo de la interfaz autoasignada (ethN vs e1-N). */
+    kinds?: Map<string, string>;
+    /** Interfaces ya usadas por nodo; se completa con las autoasignadas. */
+    usadas?: Map<string, Set<string>>;
+  } = {},
 ): Record<string, unknown> {
   const desde = endpointDesdeSpec(link?.from, "from");
   const hasta = endpointDesdeSpec(link?.to, "to");
@@ -897,11 +982,18 @@ function enlaceParaYaml(
   }
   existentes.add(clave);
 
+  // El duplicado se decide con los extremos declarados; después la interfaz se completa para
+  // que Containerlab reciba siempre cadenas "nodo:interfaz" (nunca objetos).
+  const kinds = contexto.kinds ?? new Map<string, string>();
+  const usadas = contexto.usadas ?? new Map<string, Set<string>>();
+  const desdeFinal = asignarInterfaz(desde, kinds, usadas);
+  const hastaFinal = asignarInterfaz(hasta, kinds, usadas);
+
   const salida: Record<string, unknown> = {};
-  salida.endpoints =
-    desde.iface && hasta.iface
-      ? [`${desde.node}:${desde.iface}`, `${hasta.node}:${hasta.iface}`]
-      : [objetoEndpoint(desde), objetoEndpoint(hasta)];
+  salida.endpoints = [
+    `${desdeFinal.node}:${String(desdeFinal.iface)}`,
+    `${hastaFinal.node}:${String(hastaFinal.iface)}`,
+  ];
   if (type) salida.type = type;
   return salida;
 }
@@ -1023,6 +1115,7 @@ export function buildTopologyFromSpec(
   const grupos = normalizarGrupos(spec.groups, catalogo);
   const nodos: Record<string, unknown> = Object.create(null);
   const usados = new Set<string>();
+  const kinds = new Map<string, string>();
   for (const nodoSpec of nodosSpec) {
     const { nombre: nombreNodo, definicion } = nodoParaYaml(
       nodoSpec,
@@ -1038,12 +1131,17 @@ export function buildTopologyFromSpec(
     }
     usados.add(nombreNodo);
     nodos[nombreNodo] = definicion;
+    kinds.set(nombreNodo, String(definicion.kind ?? ""));
   }
 
   const enlaces: Record<string, unknown>[] = [];
   const clavesEnlace = new Set<string>();
+  const interfacesUsadas = new Map<string, Set<string>>();
+  registrarInterfacesDeclaradas(spec.links, interfacesUsadas);
   for (const link of spec.links ?? []) {
-    enlaces.push(enlaceParaYaml(link, usados, clavesEnlace));
+    enlaces.push(
+      enlaceParaYaml(link, usados, clavesEnlace, { kinds, usadas: interfacesUsadas }),
+    );
   }
 
   const cuerpo: Record<string, unknown> = {
@@ -1108,6 +1206,8 @@ export function editTopologyYaml(
     });
   }
   const nombres = new Set(inicial.nodes.map((nodo) => nodo.name));
+  const kinds = new Map<string, string>();
+  for (const nodo of inicial.nodes) kinds.set(nodo.name, nodo.kind ?? "");
 
   const secuenciaBruta = doc.getIn(["topology", "links"]);
   const items: unknown[] = isSeq(secuenciaBruta) ? secuenciaBruta.items : [];
@@ -1189,6 +1289,7 @@ export function editTopologyYaml(
     }
     doc.setIn(["topology", "nodes", nombre], definicion);
     nombres.add(nombre);
+    kinds.set(nombre, String(definicion.kind ?? ""));
     nodosAgregados.push(nombre);
   }
 
@@ -1202,8 +1303,20 @@ export function editTopologyYaml(
     const existente = doc.getIn(["topology", "links"]);
     if (!isSeq(existente)) doc.setIn(["topology", "links"], doc.createNode([]));
     const secuencia = doc.getIn(["topology", "links"]);
+    const interfacesUsadas = new Map<string, Set<string>>();
+    for (const item of items) {
+      for (const endpoint of endpointsDeEnlaceBruto(item)) {
+        if (endpoint.iface) {
+          registrarInterfazUsada(interfacesUsadas, endpoint.node, endpoint.iface);
+        }
+      }
+    }
+    registrarInterfacesDeclaradas(enlacesAgregados, interfacesUsadas);
     for (const link of enlacesAgregados) {
-      const enlace = enlaceParaYaml(link, nombres, clavesEnlace);
+      const enlace = enlaceParaYaml(link, nombres, clavesEnlace, {
+        kinds,
+        usadas: interfacesUsadas,
+      });
       if (isSeq(secuencia)) secuencia.add(enlace);
     }
   }

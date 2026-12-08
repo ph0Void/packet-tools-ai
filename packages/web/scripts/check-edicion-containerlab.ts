@@ -4,6 +4,7 @@ import {
   EdicionError,
   eliminarEnlace,
   eliminarNodo,
+  siguienteInterfaz,
   type CodigoErrorEdicion,
 } from "../src/component/containerlab/edicion";
 import { parseTopology } from "../src/component/containerlab/topology";
@@ -161,13 +162,80 @@ section("agregarEnlace · interfaz automática");
 {
   const resultado = agregarEnlace(SIN_ENLACES, { from: "r1", to: "h1" });
   check(
-    "endpoints objeto sin interfaz inventada",
+    "endpoints como cadenas con interfaz libre",
     JSON.stringify(resultado.enlace.endpoints) ===
-      JSON.stringify([{ node: "r1" }, { node: "h1" }]),
+      JSON.stringify(["r1:eth1", "h1:eth1"]),
     JSON.stringify(resultado.enlace.endpoints),
   );
-  check("no escribe ethN", !resultado.yaml.includes("eth1"));
+  check(
+    "YAML con endpoints en cadena",
+    resultado.yaml.includes("r1:eth1") &&
+      resultado.yaml.includes("h1:eth1") &&
+      !resultado.yaml.includes("node:"),
+    resultado.yaml,
+  );
   check("topología resultante", parseTopology(resultado.yaml).links.length === 1);
+
+  check("siguienteInterfaz respeta usos previos", siguienteInterfaz(BASE, "r1") === "eth2" && siguienteInterfaz(BASE, "h1") === "eth3");
+  const conLibre = agregarEnlace(BASE, { from: "r1", to: "h1" });
+  check(
+    "elige la primera interfaz libre por nodo",
+    JSON.stringify(conLibre.enlace.endpoints) === JSON.stringify(["r1:eth2", "h1:eth3"]),
+    JSON.stringify(conLibre.enlace.endpoints),
+  );
+  check(
+    "interfaces elegidas no estaban en uso",
+    parseTopology(conLibre.yaml).issues.every((issue) => issue.severity !== "error"),
+  );
+
+  const srlinux = [
+    "name: srl",
+    "topology:",
+    "  nodes:",
+    "    srl1:",
+    "      kind: nokia_srlinux",
+    "    h1:",
+    "      kind: linux",
+    "  links:",
+    '    - endpoints: ["srl1:e1-1", "h1:eth1"]',
+  ].join("\n");
+  check("siguienteInterfaz usa e1-N en srlinux", siguienteInterfaz(srlinux, "srl1") === "e1-2");
+  const conSrlinux = agregarEnlace(srlinux, { from: "srl1", to: "h1" });
+  check(
+    "endpoints srlinux en cadena",
+    JSON.stringify(conSrlinux.enlace.endpoints) === JSON.stringify(["srl1:e1-2", "h1:eth2"]),
+    JSON.stringify(conSrlinux.enlace.endpoints),
+  );
+
+  const conMapa = parseTopology(
+    [
+      "name: mapa",
+      "topology:",
+      "  nodes:",
+      "    r1:",
+      "      kind: frr",
+      "    h1:",
+      "      kind: linux",
+      "  links:",
+      "    - endpoints:",
+      "        - node: r1",
+      "          iface: eth1",
+      "        - node: h1",
+      "          iface: eth1",
+    ].join("\n"),
+  );
+  check(
+    "endpoint en mapa produce error de parseo",
+    conMapa.issues.some(
+      (issue) =>
+        issue.severity === "error" && /endpoints deben ser cadenas/i.test(issue.message),
+    ),
+    JSON.stringify(conMapa.issues),
+  );
+  check(
+    "endpoint en mapa no rompe el renderizado",
+    conMapa.links.length === 1 && conMapa.links[0]?.endpoints.length === 2,
+  );
 }
 
 section("eliminarNodo · índice absoluto del YAML");

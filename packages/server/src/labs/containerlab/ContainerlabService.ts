@@ -1242,6 +1242,16 @@ export class ContainerlabService {
     try {
       await this.cargarHashes(await this.runner());
       datos = await this.leerTopologia(nombre);
+      // Preflight: los errores de topología (p. ej. endpoints como mapa que Containerlab 0.83
+      // rechaza) deben detenerse aquí y no como un `cannot unmarshal !!map into string` del CLI.
+      const errores = datos.topology.issues.filter((issue) => issue.severity === "error");
+      if (errores.length > 0) {
+        throw new ContainerlabError(
+          "INVALID_TOPOLOGY",
+          `No se puede desplegar '${nombre}': ${errores[0].message}`,
+          JSON.stringify(errores.slice(0, 10)),
+        );
+      }
     } catch (error) {
       this.liberarBloqueo(nombre);
       throw error;

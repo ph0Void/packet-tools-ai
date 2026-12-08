@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/select";
 import { useT } from "@/hooks/useT";
 import { useContainerlabStore } from "@/store/containerlabStore";
-import { mensajeResultadoEdicion } from "./edicion";
+import { mensajeResultadoEdicion, siguienteInterfaz } from "./edicion";
 
 interface AddLinkDialogProps {
   open: boolean;
@@ -32,6 +32,7 @@ export default function AddLinkDialog({ open, onOpenChange }: AddLinkDialogProps
   const t = useT();
   const textos = t.containerlab.dialogs.addLink;
   const nodos = useContainerlabStore((s) => s.lastValidTopology.nodes);
+  const yaml = useContainerlabStore((s) => s.yaml);
   const addLink = useContainerlabStore((s) => s.addLink);
   const [origen, setOrigen] = useState(nodos[0]?.name ?? "");
   const [destino, setDestino] = useState(nodos[1]?.name ?? "");
@@ -101,7 +102,7 @@ export default function AddLinkDialog({ open, onOpenChange }: AddLinkDialogProps
             <Input
               id="clab-enlace-iface-origen"
               value={ifaceOrigen}
-              placeholder={textos.auto}
+              placeholder={`${textos.auto} (${siguienteInterfaz(yaml, origen)})`}
               aria-label={textos.fromIface}
               onChange={(evento) => {
                 setIfaceOrigen(evento.currentTarget.value);
@@ -133,7 +134,7 @@ export default function AddLinkDialog({ open, onOpenChange }: AddLinkDialogProps
             <Input
               id="clab-enlace-iface-destino"
               value={ifaceDestino}
-              placeholder={textos.auto}
+              placeholder={`${textos.auto} (${siguienteInterfaz(yaml, destino)})`}
               aria-label={textos.toIface}
               onChange={(evento) => {
                 setIfaceDestino(evento.currentTarget.value);

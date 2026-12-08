@@ -55,7 +55,11 @@ function posicionDesde(labels: Record<string, string>): { x: number; y: number }
   return x !== null && y !== null ? { x, y } : null;
 }
 
-function endpointDesde(valor: unknown): LinkEndpoint | null {
+function endpointDesde(
+  valor: unknown,
+  issues?: TopologyIssue[],
+  numeroEnlace?: number,
+): LinkEndpoint | null {
   if (typeof valor === "string") {
     const partes = valor.split(":");
     const node = partes[0]?.trim() ?? "";
@@ -63,6 +67,10 @@ function endpointDesde(valor: unknown): LinkEndpoint | null {
     return { node, iface: partes.slice(1).join(":").trim() || "eth1" };
   }
   if (esObjeto(valor)) {
+    issues?.push({
+      severity: "error",
+      message: `El enlace ${numeroEnlace ?? "?"}: los endpoints deben ser cadenas "nodo:interfaz"; containerlab 0.83 no acepta mapas.`,
+    });
     const node = texto(valor.node) ?? texto(valor.device) ?? texto(valor.host);
     if (!node) return null;
     return {
@@ -77,20 +85,26 @@ function endpointDesde(valor: unknown): LinkEndpoint | null {
 
 function extremosBrief(valor: string): LinkEndpoint[] {
   const partes = valor.split(/\s*(?:<->|--|—)\s*/).filter(Boolean);
-  return partes.map(endpointDesde).filter((e): e is LinkEndpoint => e !== null);
+  return partes.map((parte) => endpointDesde(parte)).filter((e): e is LinkEndpoint => e !== null);
 }
 
-function extremosDesde(valor: unknown): LinkEndpoint[] {
+function extremosDesde(
+  valor: unknown,
+  issues?: TopologyIssue[],
+  numeroEnlace?: number,
+): LinkEndpoint[] {
   if (typeof valor === "string") return extremosBrief(valor);
   if (esObjeto(valor)) {
-    const resultado = extremosDesde(valor.endpoints);
+    const resultado = extremosDesde(valor.endpoints, issues, numeroEnlace);
     if (resultado.length > 0) return resultado;
-    const a = endpointDesde(valor.a ?? valor.left);
-    const b = endpointDesde(valor.b ?? valor.right);
+    const a = endpointDesde(valor.a ?? valor.left, issues, numeroEnlace);
+    const b = endpointDesde(valor.b ?? valor.right, issues, numeroEnlace);
     return [a, b].filter((e): e is LinkEndpoint => e !== null);
   }
   if (Array.isArray(valor)) {
-    return valor.map(endpointDesde).filter((e): e is LinkEndpoint => e !== null);
+    return valor
+      .map((extremo) => endpointDesde(extremo, issues, numeroEnlace))
+      .filter((e): e is LinkEndpoint => e !== null);
   }
   return [];
 }
@@ -100,7 +114,7 @@ function enlacesDesde(valor: unknown, nombres: Set<string>, issues: TopologyIssu
   const enlaces: TopologyLink[] = [];
   valor.forEach((crudo, indice) => {
     const objeto = esObjeto(crudo) ? crudo : {};
-    const endpoints = extremosDesde(crudo);
+    const endpoints = extremosDesde(crudo, issues, indice + 1);
     if (typeof crudo === "string" && endpoints.length === 0) {
       issues.push({
         severity: "warning",

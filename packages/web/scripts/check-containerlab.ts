@@ -114,6 +114,18 @@ check(
     extendido.links[0]?.endpoints[1]?.ipv6 === "2001:db8::1/64",
   JSON.stringify(extendido.links[0]?.endpoints),
 );
+check(
+  "enlace extendido en mapa avisa de error para containerlab 0.83",
+  extendido.issues.some(
+    (issue) =>
+      issue.severity === "error" && /endpoints deben ser cadenas/i.test(issue.message),
+  ),
+  JSON.stringify(extendido.issues),
+);
+check(
+  "enlace breve sigue sin errores",
+  basico.issues.every((issue) => issue.severity !== "error"),
+);
 
 const guiones = parseTopology(`name: guiones
 topology:
@@ -129,6 +141,11 @@ check(
     guiones.links[0].endpoints.length === 2 &&
     guiones.links[0].endpoints[1].iface === "eth2",
   JSON.stringify(guiones.links),
+);
+check(
+  "forma breve con -- no produce errores",
+  guiones.issues.every((issue) => issue.severity !== "error"),
+  JSON.stringify(guiones.issues),
 );
 
 const desconocido = parseTopology(`name: aviso

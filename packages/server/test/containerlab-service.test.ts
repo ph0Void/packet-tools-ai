@@ -240,6 +240,24 @@ topology:
       kind: arista_ceos
 `;
 
+// Formato que Containerlab 0.83 rechaza ("cannot unmarshal !!map into string").
+const ENDPOINTS_MAPA = `name: lab
+topology:
+  nodes:
+    r1:
+      kind: frr
+    r2:
+      kind: frr
+  links:
+    - endpoints:
+        - node: r1
+          iface: eth1
+          ipv4: 10.0.0.1/30
+        - node: r2
+          iface: eth1
+          ipv4: 10.0.0.2/30
+`;
+
 describe("ContainerlabService resumen y estado runtime", () => {
   it("GET /labs y GET /labs/:name comparten el mismo LabSummary y derivan PARTIAL", async () => {
     const runner = new FakeRunner();
@@ -374,6 +392,21 @@ describe("ContainerlabService robustez de archivos y locks", () => {
     const terminada = await servicio.waitOperation("lab", 5_000);
     expect(primero.action).toBe("deploy");
     expect(terminada.status).toBe("succeeded");
+  });
+
+  it("deploy se detiene antes del CLI si la topología tiene errores y libera el lock", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, ENDPOINTS_MAPA);
+
+    await expect(servicio.deploy(ACTOR, "lab", {})).rejects.toMatchObject({
+      code: "INVALID_TOPOLOGY",
+    });
+    expect(runner.streamRuns).toHaveLength(0);
+    // El lock quedó libre: un segundo intento vuelve a validar (no responde CONFLICT).
+    await expect(servicio.deploy(ACTOR, "lab", {})).rejects.toMatchObject({
+      code: "INVALID_TOPOLOGY",
+    });
   });
 
   it("DELETE de un laboratorio desplegado devuelve CONFLICT y no borra el archivo", async () => {
