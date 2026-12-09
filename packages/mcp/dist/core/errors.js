@@ -4,6 +4,7 @@ exports.McpToolError = void 0;
 exports.validationError = validationError;
 exports.configurationError = configurationError;
 exports.unavailableError = unavailableError;
+exports.unsupportedError = unsupportedError;
 exports.normalizeError = normalizeError;
 exports.withNormalizedErrors = withNormalizedErrors;
 class McpToolError extends Error {
@@ -32,6 +33,9 @@ function configurationError(message, suggestion) {
 }
 function unavailableError(message, suggestion) {
     return new McpToolError("UNAVAILABLE", message, { suggestion });
+}
+function unsupportedError(message, suggestion) {
+    return new McpToolError("UNSUPPORTED", message, { suggestion });
 }
 function normalizeError(error) {
     if (error instanceof McpToolError)

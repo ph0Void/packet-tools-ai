@@ -173,7 +173,7 @@ child.on("close", () => {
   const listResult = byId.get(2);
   const tools = listResult?.result?.tools ?? [];
   check("tools/list returns tools", tools.length > 0, `${tools.length}`);
-  check("the 155 tools are exposed", tools.length === 155, `${tools.length}`);
+  check("the 177 tools are exposed", tools.length === 177, `${tools.length}`);
 
   const withoutSchema = tools.filter(
     (t) => !t.inputSchema || t.inputSchema.type !== "object",
@@ -283,7 +283,7 @@ child.on("close", () => {
   const liveList = byId.get(8);
   check(
     "the server stays alive after an invalid call (tools/list still responds)",
-    liveList?.result?.tools?.length === 155,
+    liveList?.result?.tools?.length === 177,
     `${liveList?.result?.tools?.length ?? "sin result"}`,
   );
 

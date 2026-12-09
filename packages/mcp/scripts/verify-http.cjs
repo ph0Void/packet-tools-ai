@@ -293,7 +293,7 @@ async function checkStreamableInstance(port) {
   });
   check("POST /mcp tools/list responde 200", list.status === 200, `status ${list.status}`);
   const tools = parseRpcResponse(list)?.result?.tools ?? [];
-  check("tools/list devuelve las 155 herramientas", tools.length === 155, `${tools.length}`);
+  check("tools/list devuelve las 177 herramientas", tools.length === 177, `${tools.length}`);
 
   const domains = new Map();
   const orphans = [];

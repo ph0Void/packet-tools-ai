@@ -1,29 +1,41 @@
+import WebSocket from "ws";
+import { Resvg } from "@resvg/resvg-js";
 import { envConfig } from "@/config/EnvConfig";
 import { ClassicLabApi, capacidadesClassicas } from "./ClassicLabApi";
 import {
   LabHttpClient,
   type LabHttpResponse,
+  type LabMultipartFile,
   codificarRutaLab,
   codigoDeRespuesta,
   datosDeRespuesta,
   mensajeDeRespuesta,
   respuestaEsCorrecta,
 } from "./LabHttpClient";
-import { LabError } from "./errors";
+import { LabError, mensajeDeError } from "./errors";
 import {
   estadoDeNodo,
   nombreDesdeArchivo,
+  type AddVirtualNodeInput,
   type ConsoleTarget,
   type CreateVirtualLabInput,
   type CreateVirtualSnapshotInput,
   type LabCapabilities,
   type ProviderHealth,
   type VirtualBootConfig,
+  type VirtualConsoleReadResult,
+  type VirtualConsoleSendResult,
+  type VirtualLabBackup,
   type VirtualLabClient,
   type VirtualLabDetail,
   type VirtualLabSummary,
+  type VirtualLabTopologyClient,
+  type VirtualLinkInput,
   type VirtualNode,
+  type VirtualNodeAdded,
   type VirtualNodeInterface,
+  type VirtualNodeTemplate,
+  type VirtualRunningLab,
   type VirtualSnapshot,
 } from "./types";
 
@@ -60,8 +72,15 @@ function numero(valor: unknown): number | null {
   return Number.isFinite(valorNumero) ? valorNumero : null;
 }
 
-function idDeNodo(nodeId: string): string | number {
-  return /^\d+$/.test(nodeId) ? Number(nodeId) : nodeId;
+function idDeNodo(nodeId: unknown): number {
+  const valor = String(nodeId ?? "").trim();
+  if (!/^\d+$/.test(valor)) {
+    throw new LabError(
+      "INVALID",
+      `El id de nodo '${valor || "(vacío)"}' no es válido: usa el id numérico devuelto por lab_nodes_list / lab_node_add.`,
+    );
+  }
+  return Number(valor);
 }
 
 function normalizarLabPath(path: string): string {
@@ -165,7 +184,7 @@ function esRespuestaDeSesionCaducada(respuesta: { status: number; text: string }
   );
 }
 
-export class PnetLabClient implements VirtualLabClient {
+export class PnetLabClient implements VirtualLabClient, VirtualLabTopologyClient {
   readonly kind = "PNET_LAB" as const;
   readonly http: LabHttpClient;
   readonly username: string | null;
@@ -312,7 +331,12 @@ export class PnetLabClient implements VirtualLabClient {
   private async peticionSesion(
     metodo: string,
     ruta: string,
-    options: { json?: unknown; retry?: boolean } = {},
+    options: {
+      json?: unknown;
+      headers?: Record<string, string>;
+      multipart?: { fields?: Record<string, string>; files?: LabMultipartFile[] };
+      retry?: boolean;
+    } = {},
   ): Promise<import("./LabHttpClient").LabHttpResponse> {
     await this.ensureSession();
     if (this.mode !== "session") {
@@ -322,7 +346,13 @@ export class PnetLabClient implements VirtualLabClient {
       );
     }
 
-    let respuesta = await this.http.request(metodo, ruta, { json: options.json });
+    const peticion = () =>
+      this.http.request(metodo, ruta, {
+        json: options.json,
+        multipart: options.multipart,
+        headers: options.headers,
+      });
+    let respuesta = await peticion();
     if (esRespuestaDeSesionCaducada(respuesta) && options.retry !== false) {
       const labPrevio = this.currentLab;
       this.http.limpiarCookies();
@@ -330,7 +360,7 @@ export class PnetLabClient implements VirtualLabClient {
       this.currentLab = null;
       await this.login();
       if (labPrevio) await this.abrirLabDirecto(labPrevio);
-      respuesta = await this.http.request(metodo, ruta, { json: options.json });
+      respuesta = await peticion();
     }
     return respuesta;
   }
@@ -464,6 +494,9 @@ export class PnetLabClient implements VirtualLabClient {
         bootConfigs: true,
         cloneFromSnapshot: false,
         consoles: ["TELNET"],
+        topologyEdit: true,
+        fileManager: true,
+        guacamoleConsole: true,
       };
     }
 
@@ -490,6 +523,9 @@ export class PnetLabClient implements VirtualLabClient {
       bootConfigs,
       cloneFromSnapshot: false,
       consoles: ["TELNET"],
+      topologyEdit: true,
+      fileManager: true,
+      guacamoleConsole: true,
     };
     this.capabilityCache.set(clave, { at: Date.now(), value });
     return value;
@@ -651,6 +687,7 @@ export class PnetLabClient implements VirtualLabClient {
   }
 
   async startNode(path: string, nodeId: string): Promise<void> {
+    const id = idDeNodo(nodeId);
     return this.serializar(async () => {
       await this.ensureSession();
       if (this.mode === "classic") {
@@ -659,13 +696,14 @@ export class PnetLabClient implements VirtualLabClient {
       }
       await this.asegurarLab(path);
       const respuesta = await this.peticionSesion("POST", "/api/labs/session/nodes/start", {
-        json: { id: idDeNodo(nodeId) },
+        json: { id },
       });
       this.asegurarRespuesta(respuesta, "Encendido del nodo de PNetLab");
     });
   }
 
   async stopNode(path: string, nodeId: string): Promise<void> {
+    const id = idDeNodo(nodeId);
     return this.serializar(async () => {
       await this.ensureSession();
       if (this.mode === "classic") {
@@ -674,18 +712,20 @@ export class PnetLabClient implements VirtualLabClient {
       }
       await this.asegurarLab(path);
       const respuesta = await this.peticionSesion("POST", "/api/labs/session/nodes/stop", {
-        json: { id: idDeNodo(nodeId) },
+        json: { id },
       });
       this.asegurarRespuesta(respuesta, "Apagado del nodo de PNetLab");
     });
   }
 
   async restartNode(path: string, nodeId: string): Promise<void> {
+    idDeNodo(nodeId);
     await this.stopNode(path, nodeId);
     await this.startNode(path, nodeId);
   }
 
   async wipeNode(path: string, nodeId: string): Promise<void> {
+    const id = idDeNodo(nodeId);
     return this.serializar(async () => {
       await this.ensureSession();
       if (this.mode === "classic") {
@@ -694,20 +734,21 @@ export class PnetLabClient implements VirtualLabClient {
       }
       await this.asegurarLab(path);
       const respuesta = await this.peticionSesion("POST", "/api/labs/session/nodes/wipe", {
-        json: { id: idDeNodo(nodeId) },
+        json: { id },
       });
       this.asegurarRespuesta(respuesta, "Wipe del nodo de PNetLab");
     });
   }
 
   async getNodeConfig(path: string, nodeId: string): Promise<string> {
+    const id = idDeNodo(nodeId);
     return this.serializar(async () => {
       await this.ensureSession();
       if (this.mode === "classic") return this.classic.getNodeConfig(path, nodeId);
       await this.asegurarLab(path);
       const respuesta = await this.peticionSesion(
         "GET",
-        `/api/labs/session/configs?id=${encodeURIComponent(nodeId)}`,
+        `/api/labs/session/configs?id=${encodeURIComponent(String(id))}`,
       );
       const datos = this.asegurarRespuesta(respuesta, "Configuración de arranque de PNetLab");
       if (typeof datos === "string") return datos;
@@ -722,6 +763,7 @@ export class PnetLabClient implements VirtualLabClient {
   }
 
   async pushNodeConfig(path: string, nodeId: string, config: string): Promise<void> {
+    const id = idDeNodo(nodeId);
     return this.serializar(async () => {
       await this.ensureSession();
       if (this.mode === "classic") {
@@ -730,13 +772,14 @@ export class PnetLabClient implements VirtualLabClient {
       }
       await this.asegurarLab(path);
       const respuesta = await this.peticionSesion("POST", "/api/labs/session/configs/edit", {
-        json: { id: idDeNodo(nodeId), data: config },
+        json: { id, data: config },
       });
       this.asegurarRespuesta(respuesta, "Guardado de configuración de arranque en PNetLab");
     });
   }
 
   async exportNodeConfig(path: string, nodeId: string): Promise<void> {
+    const id = idDeNodo(nodeId);
     return this.serializar(async () => {
       await this.ensureSession();
       if (this.mode === "classic") {
@@ -745,7 +788,7 @@ export class PnetLabClient implements VirtualLabClient {
       }
       await this.asegurarLab(path);
       const respuesta = await this.peticionSesion("POST", "/api/labs/session/nodes/export", {
-        json: { id: idDeNodo(nodeId) },
+        json: { id },
       });
       this.asegurarRespuesta(respuesta, "Exportación de configuración de PNetLab");
     });
@@ -835,6 +878,7 @@ export class PnetLabClient implements VirtualLabClient {
   }
 
   async console(path: string, nodeId: string): Promise<ConsoleTarget> {
+    idDeNodo(nodeId);
     return this.serializar(async () => {
       await this.ensureSession();
       if (this.mode === "classic") return this.classic.getConsole(path, nodeId);
@@ -876,6 +920,7 @@ export class PnetLabClient implements VirtualLabClient {
   }
 
   async listSnapshots(path: string, nodeId?: string | null): Promise<VirtualSnapshot[]> {
+    if (nodeId) idDeNodo(nodeId);
     return this.serializar(async () => {
       await this.ensureSession();
       if (this.mode === "classic") return [];
@@ -1007,6 +1052,7 @@ export class PnetLabClient implements VirtualLabClient {
   }
 
   async restoreSnapshot(path: string, snapshotId: string, nodeId?: string | null): Promise<void> {
+    if (nodeId) idDeNodo(nodeId);
     return this.serializar(async () => {
       await this.ensureSession();
       if (this.mode === "classic") {
@@ -1165,6 +1211,707 @@ export class PnetLabClient implements VirtualLabClient {
       );
     });
   }
+
+  // --- Edición de topología y gestor de archivos (PNetLab, modo sesión) ----
+
+  private exigirSesion(accion: string): void {
+    if (this.mode !== "session") {
+      throw new LabError(
+        "UNSUPPORTED",
+        `${accion} solo está disponible en PNetLab con la API de sesión. Este servidor usa la API clásica compatible con EVE-NG.`,
+      );
+    }
+  }
+
+  async listarPlantillas(): Promise<VirtualNodeTemplate[]> {
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Listar las plantillas de nodos");
+      const respuesta = await this.peticionSesion("GET", "/api/list/templates/");
+      const datos = this.asegurarRespuesta(respuesta, "Plantillas de PNetLab");
+      if (!datos || typeof datos !== "object" || Array.isArray(datos)) return [];
+      return Object.entries(datos as Record<string, unknown>)
+        .filter(([, valor]) => !String(valor ?? "").trim().toLowerCase().endsWith(".missing"))
+        .map(([template, valor]) => ({ template, name: texto(valor) ?? template }))
+        .sort((a, b) => a.template.localeCompare(b.template));
+    });
+  }
+
+  async opcionesPlantilla(template: string): Promise<Record<string, unknown>> {
+    const clave = String(template ?? "").trim();
+    if (!clave) {
+      throw new LabError("INVALID", "Indica la plantilla (la clave que devuelve el listado de plantillas).");
+    }
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Consultar las opciones de una plantilla");
+      const respuesta = await this.peticionSesion(
+        "GET",
+        `/api/list/templates/${encodeURIComponent(clave)}`,
+      );
+      const datos = this.asegurarRespuesta(respuesta, `Opciones de la plantilla '${clave}'`);
+      const opciones =
+        datos && typeof datos === "object" && !Array.isArray(datos)
+          ? (datos as Record<string, unknown>).options
+          : null;
+      const aplanadas: Record<string, unknown> = {};
+      for (const [nombre, valor] of Object.entries(
+        opciones && typeof opciones === "object" ? (opciones as Record<string, unknown>) : {},
+      )) {
+        aplanadas[nombre] =
+          valor && typeof valor === "object" && !Array.isArray(valor) && "value" in valor
+            ? (valor as Record<string, unknown>).value
+            : valor;
+      }
+      return aplanadas;
+    });
+  }
+
+  async anadirNodo(path: string, input: AddVirtualNodeInput): Promise<VirtualNodeAdded> {
+    const plantilla = String(input.template ?? "").trim();
+    if (!plantilla) throw new LabError("INVALID", "Indica la plantilla del nodo ('template').");
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Añadir nodos");
+      await this.asegurarLab(path);
+
+      const tipo = (texto(input.nodeType) ?? "iol").toLowerCase();
+      const cuerpo: Record<string, unknown> = {
+        type: tipo,
+        template: plantilla,
+        name: texto(input.name) ?? plantilla.toUpperCase(),
+        icon: texto(input.icon) ?? "Router.png",
+        ram: numero(input.ram) ?? 1024,
+        cpu: numero(input.cpu) ?? 1,
+        cpulimit: 1,
+        ethernet: numero(input.ethernet) ?? 1,
+        serial: numero(input.serial) ?? 0,
+        config: "1",
+        config_script: "embedded",
+        delay: numero(input.delay) ?? 0,
+        left: String(numero(input.left) ?? 100),
+        top: String(numero(input.top) ?? 200),
+      };
+      if (tipo === "iol") cuerpo.nvram = numero(input.nvram) ?? 1024;
+      const imagen = texto(input.image);
+      if (imagen) cuerpo.image = imagen;
+
+      const respuesta = await this.peticionSesion("POST", "/api/labs/session/nodes/add", {
+        json: cuerpo,
+        // `nodes/add` no es idempotente: repetirlo puede crear nodos duplicados.
+        retry: false,
+      });
+      const datos = this.asegurarRespuesta(respuesta, "Alta de nodo en PNetLab");
+      const contenedor =
+        datos && typeof datos === "object" && !Array.isArray(datos)
+          ? (datos as Record<string, unknown>)
+          : {};
+      const anidado = contenedor.update;
+      const fuente =
+        contenedor.nodes ??
+        (anidado && typeof anidado === "object" && !Array.isArray(anidado)
+          ? (anidado as Record<string, unknown>).nodes
+          : undefined);
+
+      const entradas = mapaDeObjetos(fuente).filter(([, nodo]) => {
+        const id = numero(nodo.id);
+        return id !== null && Number.isInteger(id) && id > 0;
+      });
+      if (entradas.length === 0) {
+        throw new LabError(
+          "OPERATION_FAILED",
+          "PNetLab aceptó 'nodes/add' pero no devolvió el nodo nuevo (respuesta sin 'nodes' con id). " +
+            "Revisa la topología con lab_nodes_list antes de reintentar para no duplicar el nodo.",
+        );
+      }
+
+      let elegido = entradas[0];
+      for (const entrada of entradas) {
+        if ((numero(entrada[1].id) ?? 0) > (numero(elegido[1].id) ?? 0)) elegido = entrada;
+      }
+      const nodo = elegido[1];
+      const interfaces: Record<string, string> = {};
+      for (const [indice, valor] of mapaDeObjetos(nodo.ethernets ?? nodo.interfaces)) {
+        interfaces[indice] = texto(valor.name) ?? `if${indice}`;
+      }
+      return {
+        id: String(numero(nodo.id) ?? elegido[0]),
+        name: texto(nodo.name) ?? `nodo-${elegido[0]}`,
+        template: texto(nodo.template),
+        type: texto(nodo.type) ?? "unknown",
+        consolePort: numero(nodo.port ?? nodo.console_port),
+        interfaces,
+      };
+    });
+  }
+
+  async eliminarNodo(path: string, nodeId: string): Promise<void> {
+    const id = idDeNodo(nodeId);
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Eliminar nodos");
+      await this.asegurarLab(path);
+      const respuesta = await this.peticionSesion("POST", "/api/labs/session/nodes/delete", {
+        json: { id },
+      });
+      this.asegurarRespuesta(respuesta, "Borrado del nodo en PNetLab");
+    });
+  }
+
+  async conectarNodos(path: string, input: VirtualLinkInput): Promise<void> {
+    const srcIf = indiceInterfazIol(input.sourceInterface);
+    const destIf = indiceInterfazIol(input.targetInterface);
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Conectar nodos");
+      await this.asegurarLab(path);
+      const respuesta = await this.peticionSesion("POST", "/api/labs/session/networks/p2p", {
+        json: {
+          name: "",
+          src_id: idDeNodo(input.sourceNodeId),
+          src_if: srcIf,
+          dest_id: idDeNodo(input.targetNodeId),
+          dest_if: destIf,
+        },
+      });
+      this.asegurarRespuesta(respuesta, "Creación del enlace en PNetLab");
+    });
+  }
+
+  async desconectarNodo(path: string, nodeId: string, iface: string | number): Promise<void> {
+    const id = idDeNodo(nodeId);
+    const indice = indiceInterfazIol(iface);
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Desconectar interfaces");
+      const topo = await this.topologia(path);
+      const entrada = mapaDeObjetos(topo.nodes).find(
+        ([clave, nodo]) => String(nodo.id ?? clave) === String(id),
+      );
+      if (!entrada) {
+        throw new LabError("NOT_FOUND", `No existe el nodo '${id}' en el laboratorio.`);
+      }
+      const ethernets = mapaDeObjetos(entrada[1].ethernets ?? entrada[1].interfaces);
+      const puerto = ethernets.find(([clave]) => clave === String(indice));
+      const red = numero(puerto?.[1]?.network_id);
+      if (!puerto || !red) {
+        throw new LabError(
+          "INVALID",
+          `La interfaz '${indice}' del nodo '${id}' no está conectada a ninguna red. Revisa la topología antes de desconectar.`,
+        );
+      }
+      const respuesta = await this.peticionSesion("POST", "/api/labs/session/networks/delete", {
+        json: { id: red },
+      });
+      this.asegurarRespuesta(respuesta, "Borrado del enlace en PNetLab");
+    });
+  }
+
+  private async labsEnEjecucion(): Promise<VirtualRunningLab[]> {
+    // El panel admin de Laravel exige CSRF: sin X-XSRF-TOKEN responde 419
+    // "Page Expired" con una página HTML (que nunca debe llegar al usuario).
+    const cabeceras: Record<string, string> = { "X-Requested-With": "XMLHttpRequest" };
+    const tokenCsrf = this.http.tokenCsrf();
+    if (tokenCsrf) cabeceras["X-XSRF-TOKEN"] = tokenCsrf;
+
+    const respuesta = await this.peticionSesion(
+      "POST",
+      "/store/public/admin/lab_sessions/filter",
+      {
+        json: {
+          data: { page_number: 1, page_quantity: 500, page_total: 0, flag_filter_change: 1 },
+        },
+        headers: cabeceras,
+      },
+    );
+
+    if (!respuestaEsCorrecta(respuesta)) {
+      if (respuesta.status === 419 || /page expired/i.test(respuesta.text)) {
+        throw new LabError(
+          "AUTH",
+          "PNetLab rechazó el listado de sesiones con 'Page Expired' (419): la petición exige un " +
+            "token CSRF válido. Vuelve a iniciar sesión con la cuenta de API (y ciérrala en la " +
+            "interfaz web si comparte usuario) antes de reintentar.",
+        );
+      }
+      throw new LabError(
+        "PROVIDER",
+        `PNetLab no devolvió las sesiones en ejecución (HTTP ${respuesta.status || "sin código"}).`,
+      );
+    }
+
+    const datos = datosDeRespuesta<unknown>(respuesta);
+    const contenedor =
+      datos && typeof datos === "object" && !Array.isArray(datos)
+        ? (datos as Record<string, unknown>)
+        : {};
+    const filas = listaDeObjetos(
+      contenedor.data_table ?? contenedor.rows ?? contenedor,
+    );
+    return filas.map((fila) => ({
+      sessionId: texto(fila.lab_session_id),
+      labPath: texto(fila.lab_session_path) ?? "",
+      labId: texto(fila.lab_session_lid),
+      pod: texto(fila.lab_session_pod),
+      runningNodes: numero(fila.lab_session_running),
+      metadata: fila,
+    }));
+  }
+
+  async listarLabsEnEjecucion(): Promise<VirtualRunningLab[]> {
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Listar laboratorios en ejecución");
+      return this.labsEnEjecucion();
+    });
+  }
+
+  async pararLab(path: string): Promise<{ labPath: string; stoppedSessions: string[] }> {
+    const normalizada = normalizarLabPath(path);
+    const sinBarra = sinBarraInicial(normalizada);
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Parar laboratorios");
+      const coincide = (ruta: string): boolean => {
+        if (!ruta) return false;
+        if (ruta === normalizada || ruta === sinBarra) return true;
+        try {
+          return normalizarLabPath(ruta) === normalizada;
+        } catch {
+          return false;
+        }
+      };
+      const sesiones = (await this.labsEnEjecucion()).filter((sesion) =>
+        coincide(sesion.labPath),
+      );
+      const detenidas: string[] = [];
+      for (const sesion of sesiones) {
+        if (!sesion.sessionId) continue;
+        try {
+          await this.peticionSesion("POST", "/api/labs/session/factory/stopNodes", {
+            json: { lab_session: sesion.sessionId },
+          });
+        } catch {
+          // La sesión pudo cerrarse por su cuenta; se intenta destruir igualmente.
+        }
+        try {
+          await this.peticionSesion("POST", "/api/labs/session/factory/destroy", {
+            json: { lab_session: sesion.sessionId },
+          });
+        } catch {
+          // Si ya no existe, no hay nada más que detener.
+        }
+        detenidas.push(sesion.sessionId);
+      }
+      this.currentLab = null;
+      return { labPath: normalizada, stoppedSessions: detenidas };
+    });
+  }
+
+  async crearCarpeta(path: string, name: string): Promise<void> {
+    const carpeta = String(path ?? "").trim() || "/";
+    if (!carpeta.startsWith("/") || carpeta.includes("..") || carpeta.includes("\\")) {
+      throw new LabError("INVALID", "La carpeta padre no es válida: debe empezar por '/' y no llevar '..'.");
+    }
+    const nombre = String(name ?? "").trim();
+    if (!nombre || nombre === "." || nombre === ".." || /[\\/]/.test(nombre)) {
+      throw new LabError("INVALID", "El nombre de la carpeta debe tener 1-80 caracteres y no puede llevar barras.");
+    }
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Crear carpetas");
+      const respuesta = await this.peticionSesion("POST", "/api/folders/add", {
+        json: { path: carpeta, name: nombre },
+      });
+      this.asegurarRespuesta(respuesta, "Creación de la carpeta en PNetLab");
+    });
+  }
+
+  async eliminarCarpeta(path: string): Promise<void> {
+    const carpeta = String(path ?? "").trim().replace(/\/+$/, "");
+    if (!carpeta.startsWith("/") || carpeta === "" || carpeta.includes("..") || carpeta.includes("\\")) {
+      throw new LabError("INVALID", "La carpeta no es válida: no se permite la raíz ni rutas con '..'.");
+    }
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Eliminar carpetas");
+      const respuesta = await this.peticionSesion("POST", "/api/folders/delete", {
+        json: { path: carpeta },
+      });
+      this.asegurarRespuesta(respuesta, "Borrado de la carpeta en PNetLab");
+      if (this.currentLab && (this.currentLab === `${carpeta}.unl` || this.currentLab.startsWith(`${carpeta}/`))) {
+        this.currentLab = null;
+      }
+    });
+  }
+
+  async clonarLab(path: string, name: string): Promise<void> {
+    const origen = normalizarLabPath(path);
+    const nombre = String(name ?? "").trim();
+    if (!nombre || nombre === "." || nombre === ".." || /[\\/]/.test(nombre)) {
+      throw new LabError("INVALID", "Indica un nombre nuevo válido (sin barras ni '..').");
+    }
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Clonar laboratorios");
+      const respuesta = await this.peticionSesion("POST", "/api/labs", {
+        json: { source: origen, name: nombre },
+      });
+      this.asegurarRespuesta(respuesta, "Clonado del laboratorio en PNetLab");
+      if (this.currentLab === origen) this.currentLab = null;
+    });
+  }
+
+  async moverLab(path: string, folder: string): Promise<void> {
+    const origen = normalizarLabPath(path);
+    const destino = (String(folder ?? "/").trim() || "/").replace(/\/+$/, "") || "/";
+    if (!destino.startsWith("/") || destino.includes("..") || destino.includes("\\")) {
+      throw new LabError("INVALID", "La carpeta destino no es válida.");
+    }
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Mover laboratorios");
+      const respuesta = await this.peticionSesion("POST", "/api/labs/move", {
+        json: { path: origen, new_path: destino },
+      });
+      this.asegurarRespuesta(respuesta, "Movimiento del laboratorio en PNetLab");
+      if (this.currentLab === origen) this.currentLab = null;
+    });
+  }
+
+  async renombrarLab(path: string, newName: string): Promise<void> {
+    const origen = normalizarLabPath(path);
+    const nombre = String(newName ?? "").trim();
+    if (!nombre || nombre === "." || nombre === ".." || /[\\/]/.test(nombre)) {
+      throw new LabError("INVALID", "Indica un nombre nuevo válido (sin barras ni '..').");
+    }
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Renombrar laboratorios");
+      const respuesta = await this.peticionSesion("POST", "/api/labs/edit", {
+        json: { path: origen, data: { name: nombre } },
+      });
+      this.asegurarRespuesta(respuesta, "Renombrado del laboratorio en PNetLab");
+      if (this.currentLab === origen) this.currentLab = null;
+    });
+  }
+
+  async descargarLab(path: string): Promise<VirtualLabBackup> {
+    const normalizada = normalizarLabPath(path);
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Descargar copias de laboratorio");
+      const corte = normalizada.lastIndexOf("/");
+      const carpeta = corte <= 0 ? "/" : normalizada.slice(0, corte);
+      const respuesta = await this.peticionSesion("POST", "/api/export", {
+        json: { "0": normalizada, path: carpeta },
+      });
+      const datos = this.asegurarRespuesta(respuesta, "Exportación del laboratorio");
+      const destino =
+        typeof datos === "string"
+          ? datos
+          : datos && typeof datos === "object"
+            ? texto((datos as Record<string, unknown>).data) ??
+              texto((datos as Record<string, unknown>).path)
+            : null;
+      if (!destino) {
+        throw new LabError("PROVIDER", "PNetLab no devolvió la ruta del .zip exportado.");
+      }
+      const rutaZip = destino.startsWith("/") ? destino : `/${destino}`;
+      const descarga = await this.http.request("GET", codificarRutaLab(rutaZip));
+      if (!respuestaEsCorrecta(descarga) || descarga.raw.length === 0) {
+        throw new LabError(
+          "PROVIDER",
+          `PNetLab no entregó el .zip exportado: ${mensajeDeRespuesta(descarga)}`,
+        );
+      }
+      const nombre = rutaZip.split("/").pop() || "laboratorio.zip";
+      return { filename: nombre, bytes: descarga.raw };
+    });
+  }
+
+  async subirLab(bytes: Buffer, folder: string, filename: string): Promise<void> {
+    const carpeta = (String(folder ?? "/").trim() || "/").replace(/\/+$/, "") || "/";
+    if (!carpeta.startsWith("/") || carpeta.includes("..") || carpeta.includes("\\")) {
+      throw new LabError("INVALID", "La carpeta destino no es válida.");
+    }
+    if (!bytes || bytes.length === 0) {
+      throw new LabError("INVALID", "El .zip del laboratorio está vacío.");
+    }
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Importar copias de laboratorio");
+      const respuesta = await this.peticionSesion("POST", "/api/import", {
+        multipart: {
+          fields: { path: carpeta },
+          files: [
+            {
+              field: "file",
+              filename: filename || "import.zip",
+              contentType: "application/zip",
+              data: bytes,
+            },
+          ],
+        },
+      });
+      this.asegurarRespuesta(respuesta, "Importación del laboratorio");
+    });
+  }
+
+  // --- Consola Guacamole (WebSocket) ---------------------------------------
+
+  private async enlaceConsola(nodeId: string): Promise<{ wsUrl: string }> {
+    const respuesta = await this.peticionSesion(
+      "GET",
+      `/api/labs/session/console_guac_link?node_id=${encodeURIComponent(nodeId)}`,
+    );
+    const datos = this.asegurarRespuesta(respuesta, "Enlace de consola de PNetLab");
+    let enlace = "";
+    if (typeof datos === "string") {
+      enlace = datos;
+    } else if (datos && typeof datos === "object") {
+      const registro = datos as Record<string, unknown>;
+      enlace = texto(registro.link) ?? texto(registro.url) ?? texto(registro.data) ?? "";
+    }
+    if (!enlace) enlace = respuesta.text.trim().replace(/^"|"$/g, "");
+    const partes = decodificarEnlaceConsola(enlace);
+    const esquema = this.http.origen.startsWith("https") ? "wss" : "ws";
+    const params = new URLSearchParams({
+      token: partes.token,
+      GUAC_DATA_SOURCE: partes.dataSource,
+      GUAC_ID: partes.guacId,
+      GUAC_TYPE: partes.type,
+      GUAC_WIDTH: "1024",
+      GUAC_HEIGHT: "768",
+      GUAC_DPI: "96",
+      GUAC_TIMEZONE: "UTC",
+      GUAC_AUDIO: "audio/L16",
+      GUAC_IMAGE: "image/png",
+    });
+    return {
+      wsUrl: `${esquema}://${this.http.hostConPuerto}/html5/websocket-tunnel?${params.toString()}`,
+    };
+  }
+
+  private async abrirTunelGuacamole(nodeId: string): Promise<WebSocket> {
+    const { wsUrl } = await this.enlaceConsola(nodeId);
+    const cabeceras: Record<string, string> = { "User-Agent": "PacketToolsLabs/1.0" };
+    const cookie = this.http.cookieHeader();
+    if (cookie) cabeceras.Cookie = cookie;
+
+    return new Promise<WebSocket>((resolve, reject) => {
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(wsUrl, ["guacamole"], {
+          headers: cabeceras,
+          rejectUnauthorized: this.http.tlsVerify,
+          handshakeTimeout: Math.min(this.http.timeoutMs, 20_000),
+          maxPayload: 16 * 1024 * 1024,
+          perMessageDeflate: false,
+        });
+      } catch (error) {
+        reject(
+          new LabError(
+            "PROVIDER",
+            `No se pudo abrir la consola Guacamole del nodo '${nodeId}': ${mensajeDeError(error)}`,
+          ),
+        );
+        return;
+      }
+      const temporizador = setTimeout(() => {
+        ws.terminate();
+        reject(
+          new LabError(
+            "TIMEOUT",
+            `La consola Guacamole del nodo '${nodeId}' no abrió el túnel a tiempo.`,
+          ),
+        );
+      }, Math.min(this.http.timeoutMs, 20_000));
+      ws.once("open", () => {
+        clearTimeout(temporizador);
+        resolve(ws);
+      });
+      ws.once("error", (error) => {
+        clearTimeout(temporizador);
+        reject(
+          new LabError(
+            "PROVIDER",
+            `No se pudo abrir la consola Guacamole del nodo '${nodeId}': ${mensajeDeError(error)}`,
+          ),
+        );
+      });
+    });
+  }
+
+  private bombearSync(ws: WebSocket): { detener: () => void } {
+    const alRecibir = (datos: WebSocket.RawData): void => {
+      for (const parte of datos.toString().split(";")) {
+        if (!parte.startsWith("4.sync,")) continue;
+        try {
+          ws.send(`${parte};`);
+        } catch {
+          // El túnel ya se cerró; el cliente lo detecta al escribir.
+        }
+      }
+    };
+    ws.on("message", alRecibir);
+    return {
+      detener: () => {
+        ws.off("message", alRecibir);
+      },
+    };
+  }
+
+  private async escribirLineas(
+    ws: WebSocket,
+    lineas: string[],
+    esperaEntreLineas = 700,
+  ): Promise<void> {
+    const pulsar = (codigo: number): void => {
+      if (ws.readyState !== WebSocket.OPEN) {
+        throw new LabError("PROVIDER", "La consola Guacamole se cerró antes de terminar.");
+      }
+      ws.send(instruccionGuacamole("key", codigo, 1));
+      ws.send(instruccionGuacamole("key", codigo, 0));
+    };
+    for (const linea of lineas) {
+      for (const caracter of linea) {
+        pulsar(caracter.codePointAt(0) ?? 0);
+        await esperarMilisegundos(20);
+      }
+      pulsar(KEYSYM_ENTER);
+      await esperarMilisegundos(esperaEntreLineas);
+    }
+  }
+
+  async enviarConsolaGuacamole(
+    path: string,
+    nodeId: string,
+    commands: string[],
+  ): Promise<VirtualConsoleSendResult> {
+    const lineas = (commands ?? [])
+      .map((comando) => String(comando ?? ""))
+      .filter((linea) => linea.trim().length > 0);
+    if (lineas.length === 0) {
+      throw new LabError("INVALID", "Indica al menos un comando para la consola.");
+    }
+    idDeNodo(nodeId);
+
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Operar consolas Guacamole");
+      await this.asegurarLab(path);
+
+      const intentos = 3;
+      let ultimo = "";
+      for (let intento = 1; intento <= intentos; intento += 1) {
+        let ws: WebSocket | null = null;
+        let bombeo: { detener: () => void } | null = null;
+        let cerrada = false;
+        try {
+          ws = await this.abrirTunelGuacamole(nodeId);
+          ws.on("close", () => {
+            cerrada = true;
+          });
+          bombeo = this.bombearSync(ws);
+          await esperarMilisegundos(2_500);
+          comprobarConsolaAbierta(cerrada, nodeId);
+          await this.escribirLineas(ws, lineas);
+          comprobarConsolaAbierta(cerrada, nodeId);
+          await esperarMilisegundos(1_500);
+          comprobarConsolaAbierta(cerrada, nodeId);
+          return { linesSent: lineas.length, attempts: intento };
+        } catch (error) {
+          ultimo = mensajeDeError(error);
+          if (intento < intentos) await esperarMilisegundos(8_000);
+        } finally {
+          bombeo?.detener();
+          cerrarWebSocket(ws);
+        }
+      }
+      throw new LabError(
+        "PROVIDER",
+        `La consola del nodo '${nodeId}' no quedó disponible tras ${intentos} intentos. ` +
+          "Una consola PNetLab admite un único cliente: cierra la pestaña de consola del navegador o recarga el nodo. " +
+          `Último error: ${ultimo || "sin detalle"}`,
+      );
+    });
+  }
+
+  async leerConsolaGuacamole(
+    path: string,
+    nodeId: string,
+    commands: string[],
+  ): Promise<VirtualConsoleReadResult> {
+    const lineas = (commands ?? [])
+      .map((comando) => String(comando ?? ""))
+      .filter((linea) => linea.trim().length > 0);
+    idDeNodo(nodeId);
+
+    return this.serializar(async () => {
+      await this.ensureSession();
+      this.exigirSesion("Leer consolas Guacamole");
+      await this.asegurarLab(path);
+
+      const pantalla = new PantallaGuacamole(1024, 768);
+      let ws: WebSocket | null = null;
+      let alRecibir: ((datos: WebSocket.RawData) => void) | null = null;
+      let resto = "";
+
+      try {
+        ws = await this.abrirTunelGuacamole(nodeId);
+        const tunel = ws;
+        alRecibir = (datos: WebSocket.RawData): void => {
+          const { instrucciones, resto: pendiente } = parsearInstruccionesGuacamole(
+            resto + datos.toString(),
+          );
+          resto = pendiente;
+          for (const instruccion of instrucciones) {
+            if (instruccion[0] === "sync") {
+              try {
+                tunel.send(instruccionGuacamole(...instruccion));
+              } catch {
+                // El túnel se cerró; la lectura devuelve lo dibujado hasta ahora.
+              }
+              continue;
+            }
+            pantalla.aplicar(instruccion);
+          }
+        };
+        tunel.on("message", alRecibir);
+
+        await esperarMilisegundos(2_500);
+        if (lineas.length > 0) {
+          for (const linea of lineas) await this.escribirLineas(tunel, [linea]);
+        } else {
+          await this.escribirLineas(tunel, [""]);
+        }
+        await esperarMilisegundos(3_000);
+      } finally {
+        if (ws && alRecibir) ws.off("message", alRecibir);
+        cerrarWebSocket(ws);
+      }
+
+      const png = pantalla.aPng();
+      if (!png) {
+        return {
+          png: null,
+          message:
+            "La consola Guacamole se abrió pero no se pudo reconstruir la pantalla como PNG " +
+            "(no llegaron teselas de dibujo o el renderizador no está disponible en este servidor). " +
+            "Abre la consola en la interfaz web para verla; la escritura con lab_console_send sigue funcionando.",
+        };
+      }
+      return {
+        png,
+        message:
+          "PNG de la consola capturado y guardado en el servidor. Es una imagen de pantalla: " +
+          "este canal no la entrega al modelo. El opcode 'copy' (scroll) no se reconstruye, " +
+          "así que con mucho desplazamiento la imagen puede quedar desfasada; verifica por texto " +
+          "con lab_console_send + lab_node_config_export.",
+      };
+    });
+  }
 }
 
 function responsivenessVacia(datos: unknown): boolean {
@@ -1186,4 +1933,390 @@ function esHostLocal(host: string | null): boolean {
     limpio === "::1" ||
     limpio === "::"
   );
+}
+
+// --- Guacamole y utilidades de topología ----------------------------------
+
+/** X11 keysym de Return (Enter) para el protocolo Guacamole. */
+export const KEYSYM_ENTER = 65293;
+
+/**
+ * Índice de interfaz que espera PNetLab en `nodes/add` y `networks/p2p`.
+ * IOL agrupa las interfaces de cuatro en cuatro y las indexa `grupo + puerto * 16`:
+ * `e0/0`->0, `e0/1`->16, `e0/2`->32, `e0/3`->48, `e1/0`->1...
+ */
+export function indiceInterfazIol(port: string | number): number {
+  if (typeof port === "number") {
+    if (Number.isInteger(port) && port >= 0) return port;
+    throw new LabError("INVALID", `Índice de interfaz no válido: ${port}.`);
+  }
+  const crudo = String(port ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/^ethernet/, "")
+    .replace(/^e/, "")
+    .trim();
+  if (!crudo) {
+    throw new LabError("INVALID", "Indica la interfaz (por ejemplo 'e0/1' o su índice 16).");
+  }
+  const partes = crudo.split("/");
+  if (partes.length === 2) {
+    const grupo = Number(partes[0]);
+    const puerto = Number(partes[1]);
+    if (!Number.isInteger(grupo) || !Number.isInteger(puerto) || grupo < 0 || puerto < 0) {
+      throw new LabError("INVALID", `Interfaz IOL no válida: '${port}'. Usa el formato e0/1.`);
+    }
+    return puerto * 16 + grupo;
+  }
+  const directo = Number(crudo);
+  if (!Number.isInteger(directo) || directo < 0) {
+    throw new LabError("INVALID", `Interfaz no válida: '${port}'. Usa 'e0/1' o un índice numérico.`);
+  }
+  return directo;
+}
+
+/** Construye una instrucción Guacamole `LEN.VALUE,LEN.VALUE;` con longitudes en bytes. */
+export function instruccionGuacamole(...elementos: Array<string | number>): string {
+  return `${elementos
+    .map((elemento) => {
+      const valor = String(elemento);
+      return `${Buffer.byteLength(valor, "utf8")}.${valor}`;
+    })
+    .join(",")};`;
+}
+
+/** Parser incremental del protocolo Guacamole: devuelve instrucciones completas y el resto. */
+export function parsearInstruccionesGuacamole(buffer: string): {
+  instrucciones: string[][];
+  resto: string;
+} {
+  const instrucciones: string[][] = [];
+  let i = 0;
+  const total = buffer.length;
+  while (i < total) {
+    const inicio = i;
+    const elementos: string[] = [];
+    let completo = true;
+    while (true) {
+      const punto = buffer.indexOf(".", i);
+      if (punto === -1) {
+        completo = false;
+        break;
+      }
+      const longitud = Number(buffer.slice(i, punto));
+      if (!Number.isInteger(longitud) || longitud < 0) {
+        completo = false;
+        break;
+      }
+      const desde = punto + 1;
+      const hasta = desde + longitud;
+      if (hasta > total) {
+        completo = false;
+        break;
+      }
+      elementos.push(buffer.slice(desde, hasta));
+      const separador = hasta < total ? buffer[hasta] : "";
+      if (separador === ";") {
+        instrucciones.push(elementos);
+        i = hasta + 1;
+        break;
+      }
+      if (separador === ",") {
+        i = hasta + 1;
+        continue;
+      }
+      completo = false;
+      break;
+    }
+    if (!completo) return { instrucciones, resto: buffer.slice(inicio) };
+  }
+  return { instrucciones, resto: "" };
+}
+
+/** Decodifica `/client/<base64>?token=...` en sus parámetros Guacamole. */
+export function decodificarEnlaceConsola(enlace: string): {
+  guacId: string;
+  type: string;
+  dataSource: string;
+  token: string;
+} {
+  const textoEnlace = String(enlace ?? "").trim();
+  const marca = textoEnlace.indexOf("/client/");
+  if (marca < 0) {
+    throw new LabError(
+      "PROVIDER",
+      "PNetLab no devolvió un enlace de consola Guacamole válido (formato /client/<id>?token=...).",
+    );
+  }
+  const codificado = textoEnlace.slice(marca + "/client/".length).split("?")[0] ?? "";
+  const marcaToken = textoEnlace.indexOf("token=");
+  const token =
+    marcaToken >= 0
+      ? (textoEnlace.slice(marcaToken + "token=".length).split("&")[0] ?? "")
+      : "";
+  let decodificado = "";
+  try {
+    const limpio = (() => {
+      try {
+        return decodeURIComponent(codificado);
+      } catch {
+        return codificado;
+      }
+    })();
+    decodificado = Buffer.from(limpio, "base64").toString("utf8");
+  } catch {
+    throw new LabError("PROVIDER", "El enlace de consola de PNetLab no se pudo decodificar.");
+  }
+  const [guacId, type, dataSource] = decodificado.split("\u0000");
+  if (!guacId || !type || !dataSource) {
+    throw new LabError(
+      "PROVIDER",
+      "El enlace de consola de PNetLab no trae los parámetros Guacamole esperados.",
+    );
+  }
+  return { guacId, type, dataSource, token };
+}
+
+function esperarMilisegundos(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function comprobarConsolaAbierta(cerrada: boolean, nodeId: string): void {
+  if (cerrada) {
+    throw new LabError(
+      "PROVIDER",
+      `La consola del nodo '${nodeId}' se cerró antes de terminar (probablemente la ocupa otro cliente).`,
+    );
+  }
+}
+
+function cerrarWebSocket(ws: WebSocket | null): void {
+  if (!ws) return;
+  try {
+    ws.close();
+  } catch {
+    // Ya estaba cerrado.
+  }
+  try {
+    ws.terminate();
+  } catch {
+    // Idem.
+  }
+}
+
+function dimensionesPng(datos: Buffer): { width: number; height: number } | null {
+  if (datos.length < 24) return null;
+  if (datos.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") return null;
+  const width = datos.readUInt32BE(16);
+  const height = datos.readUInt32BE(20);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+function mimeSeguro(mime: string): string {
+  return /^[a-z]+\/[a-z0-9.+-]+$/i.test(mime) ? mime : "image/png";
+}
+
+interface CapaGuacamole {
+  ancho: number;
+  alto: number;
+  padre: number;
+  x: number;
+  y: number;
+  z: number;
+  elementos: string[];
+}
+
+/**
+ * Reconstruye el framebuffer de una consola Guacamole a partir de sus instrucciones
+ * de dibujo (teselas PNG + rellenos) y lo compone como PNG con @resvg/resvg-js.
+ * Ignora `copy` (desplazamientos de scroll); el resto son opcodes de terminal.
+ */
+class PantallaGuacamole {
+  private readonly capas = new Map<number, CapaGuacamole>();
+  private readonly rectangulos = new Map<number, [number, number, number, number]>();
+  private readonly flujos = new Map<
+    number,
+    { capa: number; x: number; y: number; mime: string; partes: string[] }
+  >();
+
+  constructor(
+    private readonly ancho = 1024,
+    private readonly alto = 768,
+  ) {
+    this.capas.set(0, {
+      ancho: this.ancho,
+      alto: this.alto,
+      padre: 0,
+      x: 0,
+      y: 0,
+      z: 0,
+      elementos: [],
+    });
+  }
+
+  private capa(id: number): CapaGuacamole {
+    let capa = this.capas.get(id);
+    if (!capa) {
+      capa = {
+        ancho: this.ancho,
+        alto: this.alto,
+        padre: 0,
+        x: 0,
+        y: 0,
+        z: 0,
+        elementos: [],
+      };
+      this.capas.set(id, capa);
+    }
+    return capa;
+  }
+
+  aplicar(instruccion: string[]): void {
+    if (!instruccion || instruccion.length === 0) return;
+    const operacion = instruccion[0];
+    const argumentos = instruccion.slice(1);
+    try {
+      switch (operacion) {
+        case "size": {
+          const id = Number(argumentos[0]);
+          const ancho = Number(argumentos[1]);
+          const alto = Number(argumentos[2]);
+          if (Number.isFinite(id) && ancho > 0 && alto > 0) {
+            const capa = this.capa(id);
+            capa.ancho = ancho;
+            capa.alto = alto;
+          }
+          break;
+        }
+        case "rect": {
+          const id = Number(argumentos[0]);
+          const [x, y, ancho, alto] = argumentos.slice(1, 5).map(Number);
+          if ([x, y, ancho, alto].every((valor) => Number.isFinite(valor))) {
+            this.rectangulos.set(id, [x, y, ancho, alto]);
+          }
+          break;
+        }
+        case "cfill": {
+          const id = Number(argumentos[1]);
+          const [r, g, b, alfa] = argumentos.slice(2, 6).map(Number);
+          const rectangulo = this.rectangulos.get(id);
+          if (
+            rectangulo &&
+            [r, g, b, alfa].every((valor) => Number.isFinite(valor)) &&
+            rectangulo[2] > 0 &&
+            rectangulo[3] > 0
+          ) {
+            const [x, y, ancho, alto] = rectangulo;
+            const opacidad = Math.min(1, Math.max(0, alfa / 255)).toFixed(3);
+            this.capa(id).elementos.push(
+              `<rect x="${x}" y="${y}" width="${ancho}" height="${alto}" fill="rgb(${r},${g},${b})" fill-opacity="${opacidad}"/>`,
+            );
+          }
+          break;
+        }
+        case "img": {
+          const flujo = Number(argumentos[0]);
+          const id = Number(argumentos[2]);
+          const mime = String(argumentos[3] ?? "image/png");
+          const x = Number(argumentos[4]);
+          const y = Number(argumentos[5]);
+          if (Number.isFinite(flujo) && Number.isFinite(id) && Number.isFinite(x) && Number.isFinite(y)) {
+            this.flujos.set(flujo, { capa: id, x, y, mime, partes: [] });
+          }
+          break;
+        }
+        case "blob": {
+          const flujo = Number(argumentos[0]);
+          const datos = String(argumentos[1] ?? "");
+          this.flujos.get(flujo)?.partes.push(datos);
+          break;
+        }
+        case "end": {
+          const flujo = Number(argumentos[0]);
+          const estado = this.flujos.get(flujo);
+          this.flujos.delete(flujo);
+          if (estado && estado.partes.length > 0) {
+            const base64 = estado.partes.join("");
+            const dimensiones = dimensionesPng(Buffer.from(base64, "base64"));
+            if (dimensiones) {
+              this.capa(estado.capa).elementos.push(
+                `<image x="${estado.x}" y="${estado.y}" width="${dimensiones.width}" height="${dimensiones.height}" href="data:${mimeSeguro(estado.mime)};base64,${base64}"/>`,
+              );
+            }
+          }
+          break;
+        }
+        case "move": {
+          const id = Number(argumentos[0]);
+          const padre = Number(argumentos[1]);
+          const x = Number(argumentos[2]);
+          const y = Number(argumentos[3]);
+          const z = Number(argumentos[4]);
+          if ([id, padre, x, y, z].every((valor) => Number.isFinite(valor))) {
+            const capa = this.capa(id);
+            capa.padre = padre;
+            capa.x = x;
+            capa.y = y;
+            capa.z = z;
+          }
+          break;
+        }
+        case "dispose": {
+          const id = Number(argumentos[0]);
+          this.capas.delete(id);
+          break;
+        }
+        default:
+          break;
+      }
+    } catch {
+      // Una instrucción mal formada no debe abortar la captura completa.
+    }
+  }
+
+  private posicion(id: number): { x: number; y: number } {
+    let x = 0;
+    let y = 0;
+    let actual = id;
+    const visitadas = new Set<number>();
+    while (actual !== 0 && !visitadas.has(actual)) {
+      visitadas.add(actual);
+      const capa = this.capas.get(actual);
+      if (!capa) break;
+      x += capa.x;
+      y += capa.y;
+      actual = capa.padre;
+    }
+    return { x, y };
+  }
+
+  aPng(): Buffer | null {
+    const dibujadas = [...this.capas.entries()].filter(
+      ([, capa]) => capa.elementos.length > 0,
+    );
+    if (dibujadas.length === 0) return null;
+
+    const ordenadas = [...this.capas.entries()].sort(([idA, a], [idB, b]) => {
+      if (idA === 0) return -1;
+      if (idB === 0) return 1;
+      return a.z - b.z || idA - idB;
+    });
+    const grupos: string[] = [];
+    for (const [id, capa] of ordenadas) {
+      if (capa.elementos.length === 0) continue;
+      const { x, y } = this.posicion(id);
+      grupos.push(`<g transform="translate(${x},${y})">${capa.elementos.join("")}</g>`);
+    }
+    if (grupos.length === 0) return null;
+
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${this.ancho}" height="${this.alto}" ` +
+      `viewBox="0 0 ${this.ancho} ${this.alto}">` +
+      `<rect width="100%" height="100%" fill="#000"/>${grupos.join("")}</svg>`;
+    try {
+      return new Resvg(svg, { fitTo: { mode: "original" } }).render().asPng();
+    } catch {
+      return null;
+    }
+  }
 }

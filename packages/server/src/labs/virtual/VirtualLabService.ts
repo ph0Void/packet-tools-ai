@@ -1,18 +1,25 @@
+import path from "node:path";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { prismaClient } from "@/prisma/lib/PrismaClient";
 import { Logger } from "@/utils/Logger";
 import { envConfig } from "@/config/EnvConfig";
 import { LabError, mensajeDeError } from "./errors";
 import { EveNgClient } from "./EveNgClient";
 import { PnetLabClient } from "./PnetLabClient";
-import type {
-  LabCapabilities,
-  LabPowerStatus,
-  VirtualBootConfig,
-  VirtualLabClient,
-  VirtualLabDetail,
-  VirtualLabSummary,
-  VirtualNode,
-  VirtualSnapshot,
+import {
+  esClienteDeTopologia,
+  type AddVirtualNodeInput,
+  type LabCapabilities,
+  type LabPowerStatus,
+  type VirtualBootConfig,
+  type VirtualLabClient,
+  type VirtualLabDetail,
+  type VirtualLabSummary,
+  type VirtualLabTopologyClient,
+  type VirtualNode,
+  type VirtualNodeTemplate,
+  type VirtualRunningLab,
+  type VirtualSnapshot,
 } from "./types";
 
 export interface LabActor {
@@ -81,6 +88,105 @@ export interface ConsolePrepared {
   host: string;
   port: number;
   deviceName: string;
+}
+
+export interface LabNodeAddedDto {
+  lab: LabSummaryDto;
+  nodeId: string;
+  name: string;
+  template: string | null;
+  type: string;
+  consolePort: number | null;
+  interfaces: Record<string, string>;
+}
+
+export interface LabRunningDto {
+  sessionId: string | null;
+  labPath: string;
+  labId: string | null;
+  pod: string | null;
+  runningNodes: number | null;
+}
+
+export interface LabBackupDto {
+  lab: LabSummaryDto;
+  fileName: string;
+  filePath: string;
+  sizeBytes: number;
+}
+
+export interface LabConsoleSendDto {
+  lab: LabSummaryDto;
+  node: LabNodeDto;
+  linesSent: number;
+  attempts: number;
+}
+
+export interface LabConsoleReadDto {
+  lab: LabSummaryDto;
+  node: LabNodeDto;
+  png: Buffer | null;
+  filePath: string | null;
+  sizeBytes: number;
+  message: string;
+}
+
+const MAX_COPIA_BYTES = 50 * 1024 * 1024;
+
+function clienteTopologia(
+  cliente: VirtualLabClient,
+): VirtualLabClient & VirtualLabTopologyClient {
+  if (!esClienteDeTopologia(cliente)) {
+    throw new LabError(
+      "UNSUPPORTED",
+      "Este servidor no expone edición de topología, gestor de archivos ni consola Guacamole por API " +
+        "(EVE-NG o PNetLab con la API clásica). Usa la interfaz web del servidor para esa operación.",
+    );
+  }
+  return cliente;
+}
+
+function directorioCopias(): string {
+  return path.resolve(process.cwd(), "uploads", "labs");
+}
+
+function confinarEnCopias(destino: string): string {
+  const base = directorioCopias();
+  const resuelto = path.resolve(destino);
+  const relativo = path.relative(base, resuelto);
+  if (!relativo || relativo.startsWith("..") || path.isAbsolute(relativo)) {
+    throw new LabError(
+      "INVALID",
+      "La ruta del archivo de copia de seguridad debe quedar dentro de uploads/labs.",
+    );
+  }
+  return resuelto;
+}
+
+function nombreArchivoSeguro(valor: unknown, base: string, extension: ".zip" | ".png"): string {
+  const crudo = String(valor ?? "").replace(/\\/g, "/").split("/").pop() ?? "";
+  const limpio = crudo.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^\.+/, "");
+  const raiz = limpio || base.replace(/[^A-Za-z0-9._-]+/g, "_");
+  const conExtension = limpio.toLowerCase().endsWith(extension)
+    ? limpio
+    : `${raiz}${extension}`;
+  return conExtension.slice(0, 120) || `copia${extension}`;
+}
+
+function validarComandosConsola(valor: unknown): string[] {
+  const comandos = Array.isArray(valor)
+    ? valor.map((comando) => String(comando ?? "").trim()).filter(Boolean)
+    : [];
+  if (comandos.length === 0) {
+    throw new LabError("INVALID", "Indica al menos un comando para la consola.");
+  }
+  if (comandos.length > 40) {
+    throw new LabError("INVALID", "El máximo es 40 comandos por llamada.");
+  }
+  if (comandos.some((comando) => comando.length > 240)) {
+    throw new LabError("INVALID", "Cada comando puede tener como máximo 240 caracteres.");
+  }
+  return comandos;
 }
 
 interface LabProviderRow {
@@ -467,8 +573,19 @@ export class VirtualLabService {
     } finally {
       slot.active -= 1;
       const siguiente = slot.queue.shift();
-      if (siguiente) siguiente();
-      if (slot.active === 0 && slot.queue.length === 0) this.slots.delete(key);
+      if (siguiente) {
+        // El waiter incrementa `active` en su propia continuación: no se borra la
+        // entrada mientras haya un despertar pendiente o un nuevo llamante crearía
+        // un segundo registro y se superaría el límite de concurrencia.
+        siguiente();
+      } else if (slot.active === 0) {
+        const registro = slot;
+        queueMicrotask(() => {
+          if (registro.active === 0 && registro.queue.length === 0) {
+            if (this.slots.get(key) === registro) this.slots.delete(key);
+          }
+        });
+      }
     }
   }
 
@@ -1018,6 +1135,593 @@ export class VirtualLabService {
       lab: lab.path,
       configId: input.configId,
     });
+  }
+
+  // --- Topología editable, plantillas y gestor de archivos -----------------
+
+  async listarPlantillas(
+    actor: LabActor,
+    providerId?: string | null,
+  ): Promise<{ connection: LabConnectionDto; templates: VirtualNodeTemplate[] }> {
+    const conexion = await this.resolveConnection(actor, providerId);
+    const fila = await this.filaConexion(conexion.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+    try {
+      const templates = await cliente.listarPlantillas();
+      await this.marcarEstado(fila.id, true);
+      return { connection: conexion, templates };
+    } catch (error) {
+      await this.marcarEstado(fila.id, false);
+      throw error;
+    }
+  }
+
+  async opcionesPlantilla(
+    actor: LabActor,
+    input: { providerId?: string | null; template: string },
+  ): Promise<{ connection: LabConnectionDto; template: string; options: Record<string, unknown> }> {
+    const template = String(input.template ?? "").trim();
+    if (!template) {
+      throw new LabError("INVALID", "Indica la plantilla (la clave devuelta por el listado de plantillas).");
+    }
+    const conexion = await this.resolveConnection(actor, input.providerId);
+    const fila = await this.filaConexion(conexion.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+    try {
+      const options = await cliente.opcionesPlantilla(template);
+      await this.marcarEstado(fila.id, true);
+      return { connection: conexion, template, options };
+    } catch (error) {
+      await this.marcarEstado(fila.id, false);
+      throw error;
+    }
+  }
+
+  async listarLabsEnEjecucion(
+    actor: LabActor,
+    providerId?: string | null,
+  ): Promise<{ connection: LabConnectionDto; labs: LabRunningDto[] }> {
+    const conexion = await this.resolveConnection(actor, providerId);
+    const fila = await this.filaConexion(conexion.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+    try {
+      const ejecucion = await cliente.listarLabsEnEjecucion();
+      await this.marcarEstado(fila.id, true);
+      return {
+        connection: conexion,
+        labs: ejecucion.map((lab) => ({
+          sessionId: lab.sessionId,
+          labPath: lab.labPath,
+          labId: lab.labId,
+          pod: lab.pod,
+          runningNodes: lab.runningNodes,
+        })),
+      };
+    } catch (error) {
+      await this.marcarEstado(fila.id, false);
+      throw error;
+    }
+  }
+
+  async anadirNodo(
+    actor: LabActor,
+    input: {
+      providerId?: string | null;
+      labPath: string;
+      labName?: string | null;
+      node: AddVirtualNodeInput;
+    },
+  ): Promise<LabNodeAddedDto> {
+    exigirGestion(actor, "añadir nodos a un laboratorio");
+    const { connection, lab } = await this.resolverLab(actor, input.providerId, {
+      labPath: input.labPath,
+      labName: input.labName,
+    });
+    const fila = await this.filaConexion(connection.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+
+    const resultado = await this.conSlot(fila.id, () => cliente.anadirNodo(lab.path, input.node));
+    await this.marcarEstado(fila.id, true);
+    await this.auditar(actor, "lab_node_add", `Nodo ${resultado.name} añadido`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      lab: lab.path,
+      nodeId: resultado.id,
+      template: resultado.template,
+      interfaces: resultado.interfaces,
+    });
+    return {
+      lab,
+      nodeId: resultado.id,
+      name: resultado.name,
+      template: resultado.template,
+      type: resultado.type,
+      consolePort: resultado.consolePort,
+      interfaces: resultado.interfaces,
+    };
+  }
+
+  async eliminarNodo(
+    actor: LabActor,
+    input: { providerId?: string | null; labPath: string; labName?: string | null; nodeId: string },
+  ): Promise<{ lab: LabSummaryDto; node: LabNodeDto }> {
+    exigirGestion(actor, "eliminar nodos de un laboratorio");
+    const { connection, lab } = await this.resolverLab(actor, input.providerId, {
+      labPath: input.labPath,
+      labName: input.labName,
+    });
+    const fila = await this.filaConexion(connection.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+    const nodos = await cliente.listNodes(lab.path);
+    const nodo = nodos.find((item) => item.externalId === input.nodeId);
+    if (!nodo) {
+      throw new LabError("NOT_FOUND", `El nodo '${input.nodeId}' no existe en el laboratorio.`);
+    }
+
+    await this.conSlot(fila.id, () => cliente.eliminarNodo(lab.path, input.nodeId));
+    await this.marcarEstado(fila.id, true);
+    await this.auditar(actor, "lab_node_delete", `Nodo ${nodo.name} eliminado`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      lab: lab.path,
+      nodeId: nodo.externalId,
+      node: nodo.name,
+    });
+    return { lab, node: nodoDto(nodo) };
+  }
+
+  async conectarNodos(
+    actor: LabActor,
+    input: {
+      providerId?: string | null;
+      labPath: string;
+      labName?: string | null;
+      sourceNodeId: string;
+      sourceInterface: string;
+      targetNodeId: string;
+      targetInterface: string;
+    },
+  ): Promise<{ lab: LabSummaryDto; source: LabNodeDto; target: LabNodeDto }> {
+    exigirGestion(actor, "conectar nodos de un laboratorio");
+    const { connection, lab } = await this.resolverLab(actor, input.providerId, {
+      labPath: input.labPath,
+      labName: input.labName,
+    });
+    const fila = await this.filaConexion(connection.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+    const nodos = await cliente.listNodes(lab.path);
+    const origen = nodos.find((item) => item.externalId === input.sourceNodeId);
+    const destino = nodos.find((item) => item.externalId === input.targetNodeId);
+    if (!origen) {
+      throw new LabError("NOT_FOUND", `El nodo origen '${input.sourceNodeId}' no existe en el laboratorio.`);
+    }
+    if (!destino) {
+      throw new LabError("NOT_FOUND", `El nodo destino '${input.targetNodeId}' no existe en el laboratorio.`);
+    }
+
+    await this.conSlot(fila.id, () =>
+      cliente.conectarNodos(lab.path, {
+        sourceNodeId: input.sourceNodeId,
+        sourceInterface: input.sourceInterface,
+        targetNodeId: input.targetNodeId,
+        targetInterface: input.targetInterface,
+      }),
+    );
+    await this.marcarEstado(fila.id, true);
+    await this.auditar(actor, "lab_link_connect", `Enlace ${origen.name} ↔ ${destino.name}`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      lab: lab.path,
+      sourceNodeId: origen.externalId,
+      sourceInterface: input.sourceInterface,
+      targetNodeId: destino.externalId,
+      targetInterface: input.targetInterface,
+    });
+    return { lab, source: nodoDto(origen), target: nodoDto(destino) };
+  }
+
+  async desconectarNodo(
+    actor: LabActor,
+    input: {
+      providerId?: string | null;
+      labPath: string;
+      labName?: string | null;
+      nodeId: string;
+      interface: string;
+    },
+  ): Promise<{ lab: LabSummaryDto; node: LabNodeDto; interfaceName: string }> {
+    exigirGestion(actor, "desconectar interfaces de un laboratorio");
+    const { connection, lab } = await this.resolverLab(actor, input.providerId, {
+      labPath: input.labPath,
+      labName: input.labName,
+    });
+    const fila = await this.filaConexion(connection.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+    const nodos = await cliente.listNodes(lab.path);
+    const nodo = nodos.find((item) => item.externalId === input.nodeId);
+    if (!nodo) {
+      throw new LabError("NOT_FOUND", `El nodo '${input.nodeId}' no existe en el laboratorio.`);
+    }
+
+    await this.conSlot(fila.id, () => cliente.desconectarNodo(lab.path, input.nodeId, input.interface));
+    await this.marcarEstado(fila.id, true);
+    await this.auditar(actor, "lab_link_disconnect", `Enlace retirado de ${nodo.name}`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      lab: lab.path,
+      nodeId: nodo.externalId,
+      interfaceName: input.interface,
+    });
+    return { lab, node: nodoDto(nodo), interfaceName: input.interface };
+  }
+
+  async crearCarpeta(
+    actor: LabActor,
+    input: { providerId?: string | null; path?: string | null; name: string },
+  ): Promise<{ connection: LabConnectionDto; path: string; name: string }> {
+    exigirGestion(actor, "crear carpetas de laboratorio");
+    const conexion = await this.resolveConnection(actor, input.providerId);
+    const fila = await this.filaConexion(conexion.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+    const carpeta = validarCarpeta(input.path);
+    const nombre = validarNombreLab(input.name);
+
+    await this.conSlot(fila.id, () => cliente.crearCarpeta(carpeta, nombre));
+    await this.auditar(actor, "lab_folder_create", `Carpeta ${nombre} creada`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      path: carpeta,
+      name: nombre,
+    });
+    return { connection: conexion, path: carpeta, name: nombre };
+  }
+
+  async eliminarCarpeta(
+    actor: LabActor,
+    input: { providerId?: string | null; path: string },
+  ): Promise<{ connection: LabConnectionDto; path: string }> {
+    exigirGestion(actor, "eliminar carpetas de laboratorio");
+    const carpeta = validarCarpeta(input.path);
+    if (carpeta === "/") {
+      throw new LabError("INVALID", "No se puede borrar la carpeta raíz del servidor de laboratorio.");
+    }
+    const conexion = await this.resolveConnection(actor, input.providerId);
+    const fila = await this.filaConexion(conexion.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+
+    await this.conSlot(fila.id, () => cliente.eliminarCarpeta(carpeta));
+    await this.auditar(actor, "lab_folder_delete", `Carpeta ${carpeta} eliminada`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      path: carpeta,
+    });
+    return { connection: conexion, path: carpeta };
+  }
+
+  async clonarLab(
+    actor: LabActor,
+    input: { providerId?: string | null; labPath: string; labName?: string | null; name: string },
+  ): Promise<{ lab: LabSummaryDto; name: string; newPath: string }> {
+    exigirGestion(actor, "clonar laboratorios");
+    const { connection, lab } = await this.resolverLab(actor, input.providerId, {
+      labPath: input.labPath,
+      labName: input.labName,
+    });
+    const fila = await this.filaConexion(connection.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+    const nombre = validarNombreLab(input.name);
+    const corte = lab.path.lastIndexOf("/");
+    const carpeta = corte <= 0 ? "/" : lab.path.slice(0, corte);
+    const nuevoPath = `${carpeta === "/" ? "" : carpeta}/${nombre}.unl`;
+
+    await this.conSlot(fila.id, () => cliente.clonarLab(lab.path, nombre));
+    await this.auditar(actor, "lab_clone", `Laboratorio clonado como ${nombre}`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      lab: lab.path,
+      newPath: nuevoPath,
+    });
+    return { lab, name: nombre, newPath: nuevoPath };
+  }
+
+  async moverLab(
+    actor: LabActor,
+    input: {
+      providerId?: string | null;
+      labPath: string;
+      labName?: string | null;
+      folder: string;
+    },
+  ): Promise<{ lab: LabSummaryDto; folder: string }> {
+    exigirGestion(actor, "mover laboratorios");
+    const { connection, lab } = await this.resolverLab(actor, input.providerId, {
+      labPath: input.labPath,
+      labName: input.labName,
+    });
+    const fila = await this.filaConexion(connection.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+    const carpeta = validarCarpeta(input.folder);
+
+    await this.conSlot(fila.id, () => cliente.moverLab(lab.path, carpeta));
+    await this.auditar(actor, "lab_move", `Laboratorio ${lab.name} movido`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      lab: lab.path,
+      folder: carpeta,
+    });
+    return { lab, folder: carpeta };
+  }
+
+  async renombrarLab(
+    actor: LabActor,
+    input: {
+      providerId?: string | null;
+      labPath: string;
+      labName?: string | null;
+      newName: string;
+    },
+  ): Promise<{ lab: LabSummaryDto; newName: string }> {
+    exigirGestion(actor, "renombrar laboratorios");
+    const { connection, lab } = await this.resolverLab(actor, input.providerId, {
+      labPath: input.labPath,
+      labName: input.labName,
+    });
+    const fila = await this.filaConexion(connection.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+    const nombre = validarNombreLab(input.newName);
+
+    await this.conSlot(fila.id, () => cliente.renombrarLab(lab.path, nombre));
+    await this.auditar(actor, "lab_rename", `Laboratorio ${lab.name} renombrado`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      lab: lab.path,
+      newName: nombre,
+    });
+    return { lab, newName: nombre };
+  }
+
+  async pararLab(
+    actor: LabActor,
+    input: { providerId?: string | null; labPath: string; labName?: string | null },
+  ): Promise<{ lab: LabSummaryDto; stoppedSessions: string[] }> {
+    exigirGestion(actor, "parar laboratorios");
+    const { connection, lab } = await this.resolverLab(actor, input.providerId, {
+      labPath: input.labPath,
+      labName: input.labName,
+    });
+    const fila = await this.filaConexion(connection.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+
+    const resultado = await this.conSlot(fila.id, () => cliente.pararLab(lab.path));
+    await this.auditar(actor, "lab_stop", `Laboratorio ${lab.name} parado`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      lab: lab.path,
+      stoppedSessions: resultado.stoppedSessions,
+    });
+    return { lab, stoppedSessions: resultado.stoppedSessions };
+  }
+
+  async descargarLab(
+    actor: LabActor,
+    input: {
+      providerId?: string | null;
+      labPath: string;
+      labName?: string | null;
+      fileName?: string | null;
+    },
+  ): Promise<LabBackupDto> {
+    exigirGestion(actor, "descargar copias de laboratorio");
+    const { connection, lab } = await this.resolverLab(actor, input.providerId, {
+      labPath: input.labPath,
+      labName: input.labName,
+    });
+    const fila = await this.filaConexion(connection.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+
+    const copia = await this.conSlot(fila.id, () => cliente.descargarLab(lab.path));
+    const directorio = directorioCopias();
+    const nombre = nombreArchivoSeguro(input.fileName ?? copia.filename, lab.name, ".zip");
+    const destino = confinarEnCopias(path.join(directorio, nombre));
+    await mkdir(directorio, { recursive: true });
+    await writeFile(destino, copia.bytes);
+    await this.auditar(actor, "lab_backup_download", `Copia de ${lab.name} descargada`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      lab: lab.path,
+      fileName: nombre,
+      sizeBytes: copia.bytes.length,
+    });
+    return { lab, fileName: nombre, filePath: destino, sizeBytes: copia.bytes.length };
+  }
+
+  async subirLab(
+    actor: LabActor,
+    input: {
+      providerId?: string | null;
+      folder?: string | null;
+      fileName?: string | null;
+      zipBase64?: string | null;
+      sourcePath?: string | null;
+    },
+  ): Promise<{ connection: LabConnectionDto; folder: string; fileName: string; sizeBytes: number }> {
+    exigirGestion(actor, "importar copias de laboratorio");
+    const conexion = await this.resolveConnection(actor, input.providerId);
+    const fila = await this.filaConexion(conexion.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+    const carpeta = validarCarpeta(input.folder);
+    const nombre = nombreArchivoSeguro(input.fileName, "import", ".zip");
+    const bytes = await this.bytesDeCopia(input);
+
+    await this.conSlot(fila.id, () => cliente.subirLab(bytes, carpeta, nombre));
+    await this.marcarEstado(fila.id, true);
+    await this.auditar(actor, "lab_backup_upload", `Copia ${nombre} importada`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      folder: carpeta,
+      fileName: nombre,
+      sizeBytes: bytes.length,
+    });
+    return { connection: conexion, folder: carpeta, fileName: nombre, sizeBytes: bytes.length };
+  }
+
+  private async bytesDeCopia(input: {
+    zipBase64?: string | null;
+    sourcePath?: string | null;
+  }): Promise<Buffer> {
+    const base64 = String(input.zipBase64 ?? "").trim();
+    if (base64) {
+      const limpio = base64
+        .replace(/^data:[^;]+;base64,/i, "")
+        .replace(/\s+/g, "");
+      if (!/^[A-Za-z0-9+/=]+$/.test(limpio)) {
+        throw new LabError("INVALID", "El contenido base64 del .zip no es válido.");
+      }
+      const bytes = Buffer.from(limpio, "base64");
+      if (bytes.length === 0) {
+        throw new LabError("INVALID", "El .zip decodificado está vacío.");
+      }
+      if (bytes.length > MAX_COPIA_BYTES) {
+        throw new LabError("INVALID", "El .zip supera el máximo de 50 MB.");
+      }
+      return bytes;
+    }
+
+    const ruta = String(input.sourcePath ?? "").trim();
+    if (!ruta) {
+      throw new LabError(
+        "INVALID",
+        "Indica 'zipBase64' o 'sourcePath' (una ruta dentro de uploads/labs) para importar la copia.",
+      );
+    }
+    const absoluta = path.isAbsolute(ruta) ? ruta : path.resolve(directorioCopias(), ruta);
+    const confinada = confinarEnCopias(absoluta);
+    const info = await stat(confinada).catch(() => null);
+    if (!info || !info.isFile()) {
+      throw new LabError("NOT_FOUND", `No existe el archivo de copia '${ruta}' dentro de uploads/labs.`);
+    }
+    if (info.size > MAX_COPIA_BYTES) {
+      throw new LabError("INVALID", "El .zip supera el máximo de 50 MB.");
+    }
+    return readFile(confinada);
+  }
+
+  private async nodoEncendido(
+    cliente: VirtualLabClient,
+    labPath: string,
+    nodeId: string,
+  ): Promise<VirtualNode> {
+    const nodos = await cliente.listNodes(labPath);
+    const nodo = nodos.find((item) => item.externalId === nodeId);
+    if (!nodo) {
+      throw new LabError("NOT_FOUND", `El nodo '${nodeId}' no existe en el laboratorio.`);
+    }
+    if (nodo.status !== "RUNNING") {
+      throw new LabError(
+        "CONFLICT",
+        `El nodo '${nodo.name}' no está encendido (${nodo.status}). Enciéndelo antes de operar su consola.`,
+      );
+    }
+    return nodo;
+  }
+
+  async enviarConsolaGuacamole(
+    actor: LabActor,
+    input: {
+      providerId?: string | null;
+      labPath: string;
+      labName?: string | null;
+      nodeId: string;
+      commands: string[];
+    },
+  ): Promise<LabConsoleSendDto> {
+    exigirGestion(actor, "escribir en consolas de laboratorio");
+    const comandos = validarComandosConsola(input.commands);
+    const { connection, lab } = await this.resolverLab(actor, input.providerId, {
+      labPath: input.labPath,
+      labName: input.labName,
+    });
+    const fila = await this.filaConexion(connection.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+    const nodo = await this.nodoEncendido(cliente, lab.path, input.nodeId);
+
+    const resultado = await this.conSlot(fila.id, () =>
+      cliente.enviarConsolaGuacamole(lab.path, input.nodeId, comandos),
+    );
+    await this.auditar(actor, "lab_console_send", `Comandos escritos en ${nodo.name}`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      lab: lab.path,
+      nodeId: nodo.externalId,
+      commands: comandos.length,
+      linesSent: resultado.linesSent,
+      attempts: resultado.attempts,
+    });
+    return {
+      lab,
+      node: nodoDto(nodo),
+      linesSent: resultado.linesSent,
+      attempts: resultado.attempts,
+    };
+  }
+
+  async leerConsolaGuacamole(
+    actor: LabActor,
+    input: {
+      providerId?: string | null;
+      labPath: string;
+      labName?: string | null;
+      nodeId: string;
+      commands?: string[] | null;
+    },
+  ): Promise<LabConsoleReadDto> {
+    exigirGestion(actor, "leer consolas de laboratorio");
+    const comandos =
+      Array.isArray(input.commands) && input.commands.length > 0
+        ? validarComandosConsola(input.commands)
+        : [];
+    const { connection, lab } = await this.resolverLab(actor, input.providerId, {
+      labPath: input.labPath,
+      labName: input.labName,
+    });
+    const fila = await this.filaConexion(connection.id);
+    const cliente = clienteTopologia(await this.clientePara(fila));
+    const nodo = await this.nodoEncendido(cliente, lab.path, input.nodeId);
+
+    const lectura = await this.conSlot(fila.id, () =>
+      cliente.leerConsolaGuacamole(lab.path, input.nodeId, comandos),
+    );
+
+    let filePath: string | null = null;
+    if (lectura.png && lectura.png.length > 0) {
+      const directorio = path.join(directorioCopias(), "consola");
+      const nombre = nombreArchivoSeguro(
+        `${lab.name}-${input.nodeId}-${Date.now()}`,
+        "consola",
+        ".png",
+      );
+      filePath = confinarEnCopias(path.join(directorio, nombre));
+      await mkdir(directorio, { recursive: true });
+      await writeFile(filePath, lectura.png);
+    }
+
+    await this.auditar(actor, "lab_console_read", `Consola de ${nodo.name} capturada`, {
+      providerId: fila.id,
+      provider: fila.typeDevice,
+      lab: lab.path,
+      nodeId: nodo.externalId,
+      commands: comandos.length,
+      sizeBytes: lectura.png?.length ?? 0,
+      filePath,
+    });
+    return {
+      lab,
+      node: nodoDto(nodo),
+      png: lectura.png,
+      filePath,
+      sizeBytes: lectura.png?.length ?? 0,
+      message: lectura.message,
+    };
   }
 
   private async auditar(

@@ -583,5 +583,8 @@ export function capacidadesClassicas(): LabCapabilities {
     bootConfigs: true,
     cloneFromSnapshot: false,
     consoles: ["TELNET", "SSH"],
+    topologyEdit: false,
+    fileManager: false,
+    guacamoleConsole: false,
   };
 }

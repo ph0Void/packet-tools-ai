@@ -7,6 +7,7 @@ export type LabErrorCode =
   | "TLS"
   | "UNSUPPORTED"
   | "INVALID"
+  | "OPERATION_FAILED"
   | "PROVIDER";
 
 const STATUS_BY_CODE: Record<LabErrorCode, number> = {
@@ -18,6 +19,7 @@ const STATUS_BY_CODE: Record<LabErrorCode, number> = {
   TLS: 502,
   UNSUPPORTED: 400,
   INVALID: 400,
+  OPERATION_FAILED: 502,
   PROVIDER: 502,
 };
 

@@ -9,10 +9,21 @@ export interface LabHttpOptions {
   tlsVerify: boolean;
 }
 
+export interface LabMultipartFile {
+  field: string;
+  filename: string;
+  contentType: string;
+  data: Buffer;
+}
+
 export interface LabHttpRequestOptions {
   json?: unknown;
   form?: Record<string, string>;
   rawBody?: Buffer;
+  multipart?: {
+    fields?: Record<string, string>;
+    files?: LabMultipartFile[];
+  };
   headers?: Record<string, string>;
   timeoutMs?: number;
   followRedirects?: boolean;
@@ -22,7 +33,41 @@ export interface LabHttpResponse {
   status: number;
   headers: http.IncomingHttpHeaders;
   text: string;
+  /** Cuerpo binario tal cual (zip de exportación, imágenes de consola, etc.). */
+  raw: Buffer;
   json: unknown;
+}
+
+function construirMultipart(cuerpo: NonNullable<LabHttpRequestOptions["multipart"]>): {
+  boundary: string;
+  bytes: Buffer;
+} {
+  const boundary = `----PacketToolsLabs${Date.now().toString(16)}${Math.random()
+    .toString(16)
+    .slice(2, 10)}`;
+  const partes: Buffer[] = [];
+  for (const [name, value] of Object.entries(cuerpo.fields ?? {})) {
+    partes.push(
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+        "utf8",
+      ),
+    );
+  }
+  for (const file of cuerpo.files ?? []) {
+    const nombre = file.filename.replace(/["\r\n]/g, "_");
+    partes.push(
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="${file.field}"; filename="${nombre}"\r\n` +
+          `Content-Type: ${file.contentType}\r\n\r\n`,
+        "utf8",
+      ),
+    );
+    partes.push(file.data);
+    partes.push(Buffer.from("\r\n", "utf8"));
+  }
+  partes.push(Buffer.from(`--${boundary}--\r\n`, "utf8"));
+  return { boundary, bytes: Buffer.concat(partes) };
 }
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
@@ -217,6 +262,11 @@ export class LabHttpClient {
       );
       headers["Content-Type"] = "application/x-www-form-urlencoded";
       headers["Content-Length"] = String(cuerpo.length);
+    } else if (options.multipart !== undefined) {
+      const { boundary, bytes } = construirMultipart(options.multipart);
+      cuerpo = bytes;
+      headers["Content-Type"] = `multipart/form-data; boundary=${boundary}`;
+      headers["Content-Length"] = String(cuerpo.length);
     } else if (options.rawBody) {
       cuerpo = options.rawBody;
       headers["Content-Length"] = String(cuerpo.length);
@@ -229,6 +279,7 @@ export class LabHttpClient {
       status: number;
       headers: http.IncomingHttpHeaders;
       text: string;
+      raw: Buffer;
     }>((resolve, reject) => {
       const transporte = esHttps ? https : http;
       const peticion = transporte.request(
@@ -262,10 +313,12 @@ export class LabHttpClient {
 
           respuesta.on("end", () => {
             this.guardarCookies(respuesta.headers);
+            const raw = Buffer.concat(trozos);
             resolve({
               status: Number(respuesta.statusCode ?? 0),
               headers: respuesta.headers,
-              text: Buffer.concat(trozos).toString("utf8"),
+              text: raw.toString("utf8"),
+              raw,
             });
           });
 
@@ -329,6 +382,7 @@ export class LabHttpClient {
       status: respuesta.status,
       headers: respuesta.headers,
       text: respuesta.text,
+      raw: respuesta.raw,
       json,
     };
   }
@@ -362,8 +416,14 @@ export function respuestaEsCorrecta(respuesta: LabHttpResponse): boolean {
 
 export function datosDeRespuesta<T = unknown>(respuesta: LabHttpResponse): T {
   const cuerpo = respuesta.json as Record<string, unknown> | null;
-  if (cuerpo && typeof cuerpo === "object" && "data" in cuerpo) {
-    return cuerpo.data as T;
+  if (cuerpo && typeof cuerpo === "object") {
+    // PNetLab moderno responde `{code, status, data}` o `{code, status, update}`;
+    // `nodes/add` usa `update`, no `data`. Se prefiere `data` y luego `update`.
+    for (const clave of ["data", "update"] as const) {
+      const valor = cuerpo[clave];
+      if (valor !== undefined && valor !== null && valor !== "") return valor as T;
+    }
+    return cuerpo as T;
   }
   return (cuerpo ?? respuesta.text) as T;
 }
