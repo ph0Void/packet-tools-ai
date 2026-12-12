@@ -107,3 +107,13 @@ export type Report = Prisma.ReportModel
  * 
  */
 export type ApprovalRequest = Prisma.ApprovalRequestModel
+/**
+ * Model McpServer
+ * 
+ */
+export type McpServer = Prisma.McpServerModel
+/**
+ * Model McpTool
+ * 
+ */
+export type McpTool = Prisma.McpToolModel

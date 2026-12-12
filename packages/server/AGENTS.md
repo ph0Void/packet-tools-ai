@@ -156,6 +156,35 @@ From `packages/server` or with `--workspace=@packet-tools/server`; from the root
 - Vendor profiles in `src/agent/security/VendorProfile.ts` and canonical read-only commands per vendor in `src/agent/security/CanonicalReads.ts`. `VendorId` covers cisco, huawei, mikrotik, aruba, junos plus the brands added with `TypeDevice` (fortios, h3c, panos, arista, vyos); `resolveVendorId` maps the enum to the profile via `DEVICE_A_PERFIL` — **JUNIPER resolves to `junos`** (it used to fall through to `conservative`). Adding a brand means a profile, an entry in `DEVICE_A_PERFIL` and a guide in `CanonicalReads`, otherwise the CLI gets truncated at the pager and `guardarConfig` does not exist. Closed lists that must stay in sync with the enum: `TIPOS_DE_DISPOSITIVO`/`PROTOCOLOS_DE_CONEXION` in `src/agent/systemAdmin/Tool.ts` (the admin tools' zod) and `SUPPORTED_TYPES` in `src/api/router/DevicesRouter.ts` (connection test).
 - Terminal tools (`src/agent/tools/TerminalTools.ts`) operate **only** the user's active console via `TerminalSessionHub`; they never open new connections and must not close the session.
 
+## MCP client (user-configurable MCP servers)
+
+The product is also an **MCP client**: the user registers external servers and the chat uses their tools. **`packages/mcp` is the product's MCP server; it is not touched from here.** Code in `src/mcp/` (`types.ts`, `jsonConfig.ts`, `dto.ts`, `McpService.ts`, `McpClientPool.ts`, `McpToolAdapter.ts`, `policies.ts`), `src/api/router/McpRouter.ts` (`/api/mcp`) and `src/agent/deep/mcpTurn.ts`.
+
+- **Model and snapshot:** `McpServer` + `McpTool` (catalog persisted in the DB) + `Chat.mcpServerIds`. The turn builds the toolset **reading the DB, without opening a connection**; the pool (`McpClientPool`, TTL singleton) connects only when executing a tool and on *Test*/*Sync*. Reason: do not pay a handshake before the first token and be able to see the catalog with a server down. `sincronizar` upserts and only deletes vanished tools if the listing was complete.
+- **Transports and roles:** HTTP (streamable), SSE and stdio. stdio spawns child processes: **ADMIN only** and governed by `MCP_ALLOW_STDIO`, which also applies at execution time, not just when saving. A `STAFF` can create HTTP/SSE. Only `http(s)://` in the URL; the module can reach the LAN and `127.0.0.1` (legitimate use case: a local MCP). **The SSRF risk is internal-trust, not anonymous**: any `STAFF` can point a URL at the internal network.
+- **Naming:** `mcp__<slug>__<tool>`; 64-character cap with an `_<hash6>` suffix (6-character sha1). The alias is **persisted** in `McpTool.alias` and is **stable across syncs** (the one from tools that already existed is kept; the turn never recalculates it). The `tool` segment carries `mcp: { server, tool }` as the preferred source over the alias.
+- **Turn activation:** an `@mcp:<slug>` mention wins and restricts the turn to those servers; with no mention, `Chat.mcpServerIds ∪ autoLoad`. Only `enabled` servers and tools are loaded. Caps: `MCP_MAX_SERVERS`, `MCP_MAX_TOOLS_PER_SERVER` and `MCP_MAX_TOTAL_TOOLS`; exceeding them emits `mcp_server_error` with `code: "LIMITE"`. **An MCP failure never cuts the turn**: it is logged, emitted and the turn continues with native tools (`[HERRAMIENTA_FALLIDA]`).
+- **HITL:** `readOnlyHint` self-approves; `destructiveHint` **always** requires approval and never self-approves even if the server has `autoApprove`. Without `approvalChannel` (cron) the destructive tool is rejected instead of waiting for a human. `MCP_ENABLED_IN_CRON=false` by default: cron injects neither the prompt block nor the MCP tools.
+- **Secrets:** `env` (stdio) and `headers` (HTTP/SSE) are encrypted with AES-256-GCM via `@/llm/secrets` and never returned: the DTO shows the saved **keys** with every value masked as `{"Authorization": "[configured]"}` (`secretosEnmascarados()`, same shape as the `preview` draft), and `null` when the map is empty. On save, the API **merges** the maps; it deletes specific keys with `removeEnvKeys`/`removeHeaderKeys` and the whole map with `null`. The `url` is exposed masked (`urlPublica()`: `userinfo` and sensitive query parameters) and resending it masked **keeps** the stored one; rotating credentials requires sending the full URL.
+- **SSE and trace:** additive events `mcp_server_loading` / `mcp_server_loaded` / `mcp_server_error` and an optional `mcp{}` field on `tool_call_start` / `tool_call_result`; `agentLog.ts` records the `AGENT_MCP` level. An old client ignores the new fields.
+- **Flags** (`src/config/EnvConfig.ts`, `.example.env`):
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `MCP_ENABLED` | `true` | Disables the module: `/api/mcp` answers 503 and the turn loads no MCP tools |
+| `MCP_ENABLED_IN_CRON` | `false` | MCP tools in automations; with the default they are not injected |
+| `MCP_ALLOW_STDIO` | `true` | If `false`, stdio is rejected even for `ADMIN` |
+| `MCP_MAX_SERVERS` | `10` | Servers per turn |
+| `MCP_MAX_TOOLS_PER_SERVER` | `60` | Tools per server |
+| `MCP_MAX_TOTAL_TOOLS` | `40` | Global tool budget per turn |
+| `MCP_CONNECT_TIMEOUT_MS` | `10000` | Handshake and tool listing |
+| `MCP_CALL_TIMEOUT_MS` | `60000` | Tool execution |
+| `MCP_IDLE_TTL_MS` | `300000` | Client lifetime in the pool |
+
+- **stdio processes:** stdio children are closed through `mcpClientPool.closeAll()` during shutdown, so an ADMIN's configured MCP server does not leave orphan processes behind. `stderr: "ignore"` in `StdioMCPTransport` is deliberate: without a reader on the pipe, the child blocks when the buffer fills.
+- **Known limitation:** a server that fails to load without ever executing a tool leaves no trace in the persisted message: the persisted badge is derived from the message's tools. `mcp_server_error` is visible live.
+- **Gotcha:** `@mcp:<slug>` is a reserved mention (`MENCION_RESERVADA_MCP` in `src/agent/terminal/MentionParser.ts`): `mcp` is never interpreted as a device name. `packages/mcp` is the product's MCP server; it is not touched from here.
+
 ## Sockets
 
 - Registered in `src/app.ts`: `socket.auth` (cookie or handshake JWT; **no-JWT**: PT extension with Qt user-agent or `clientType=packet-tracer`, and `clientType=backend-agent`), `simulation.socket` (`tool_call`/`tool_result` bridge with Packet Tracer) and `terminal.socket` (SSH/Telnet/Serial consoles, `terminal:*` events).

@@ -11,6 +11,7 @@ export const NIVEL_AGENTE = {
   RAG: "AGENT_RAG",
   APROBACION: "AGENT_APPROVAL",
   INFORME: "AGENT_REPORT",
+  MCP: "AGENT_MCP",
   ERROR: "ERROR",
 } as const;
 
@@ -23,6 +24,7 @@ export const NIVELES_AGENTE_CANONICOS: string[] = [
   NIVEL_AGENTE.RAG,
   NIVEL_AGENTE.APROBACION,
   NIVEL_AGENTE.INFORME,
+  NIVEL_AGENTE.MCP,
 ];
 
 export const NIVELES_LOG_PREEXISTENTES: string[] = [
@@ -439,6 +441,36 @@ export function observarEventoDeAgente(
         NIVEL_AGENTE.PLAN,
         `Opciones presentadas → ${titulo}`,
         `recomendada=${textoO(d.recommendedId, "(sin recomendada)", 80)} opciones=${total}`,
+      );
+      return;
+    }
+
+    case "mcp_server_loading":
+    case "mcp_server_loaded": {
+      const cargando = event === "mcp_server_loading";
+      const nombre = textoO(d.name ?? d.slug, "(servidor MCP)", 120);
+      const slug = texto(d.slug, 120);
+      const tools = typeof d.tools === "number" ? d.tools : 0;
+      const ms = typeof d.ms === "number" ? ` ms=${d.ms}` : "";
+      registrar(
+        ctx,
+        NIVEL_AGENTE.MCP,
+        `MCP ${cargando ? "cargando" : "cargado"} → ${nombre}`,
+        `tools=${tools}${ms}`,
+        slug ? `slug=${slug}` : undefined,
+      );
+      return;
+    }
+
+    case "mcp_server_error": {
+      const nombre = textoO(d.name ?? d.slug, "(servidor MCP)", 120);
+      const codigo = textoO(d.code, "ERROR", 60);
+      registrar(
+        ctx,
+        NIVEL_AGENTE.MCP,
+        `MCP con error → ${nombre}`,
+        textoO(d.message, "(sin detalle)", 400),
+        `code=${codigo}`,
       );
       return;
     }

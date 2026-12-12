@@ -136,6 +136,13 @@ export function buildSummary(
   args?: Record<string, unknown>,
 ): string {
   const target = deviceName ? `«${deviceName}»` : "el dispositivo seleccionado";
+  if (policy.kind === "mcp") {
+    // Una tool de terceros no tiene objetivo de red que mostrar: el resumen útil son sus
+    // propios argumentos, acotados para que la tarjeta no se llene de JSON.
+    const crudo = JSON.stringify(args ?? {});
+    const detalle = crudo === "{}" ? "" : `: ${crudo.length > 120 ? `${crudo.slice(0, 120)}…` : crudo}`;
+    return `${policy.label}${detalle}`;
+  }
   if (policy.kind === "cli") {
     const preview = commands.slice(0, 3).join(" ; ");
     const suffix = commands.length > 3 ? " …" : "";
@@ -233,9 +240,10 @@ export async function withApproval(
   input: Record<string, unknown>,
   toolCallId: string,
   run: () => Promise<unknown>,
+  policies?: Record<string, ToolPolicyEntry>,
 ): Promise<unknown> {
   const ctx = requestContext.getStore();
-  const policy = getToolPolicy(toolName);
+  const policy = policies?.[toolName] ?? getToolPolicy(toolName);
   const commands = extractCommands(policy, input);
   const providerId = typeof input.providerId === "string" ? input.providerId : null;
   const isMutating = policy.access !== "readonly" && policy.kind !== "internal";
@@ -310,6 +318,17 @@ export async function withApproval(
     return `${APPROVAL_MESSAGE_PREFIXES.sessionProtected} Los comandos de cierre de sesión (exit/logout/quit/disconnect/close) están bloqueados en el prompt raíz: cerrarían la consola interactiva del usuario. Usa exit/quit solo dentro de un sub-modo de configuración (prompt de configuración anidado del equipo; en Cisco termina en ')#').`;
   }
 
+  // El riesgo `dangerous` sin canal se evalúa **antes** del atajo de `readonly`/`autoApprove`:
+  // si no, una tool destructiva con `readOnlyHint` (o `autoApprove`) se ejecutaría sin
+  // usuario delante. Es el bloqueo de cron y no puede quedar detrás de ningún atajo.
+  if (riesgoPeligroso && !ctx?.approvalChannel) {
+    Logger.warning({
+      message: "[APPROVAL] Comando destructivo bloqueado sin canal de aprobación",
+      data: { toolName, toolCallId, userId: ctx?.id ?? null, providerId, commands },
+    });
+    return `${APPROVAL_MESSAGE_PREFIXES.rejected} Comando destructivo bloqueado fuera de una sesión interactiva: no hay un usuario que pueda aprobarlo. No reintentes esta acción; informa del bloqueo.`;
+  }
+
   if (
     policy.access === "readonly" ||
     policy.autoApprove === true ||
@@ -339,14 +358,6 @@ export async function withApproval(
       data: { toolName, toolCallId, providerId, commands },
     });
     return run();
-  }
-
-  if (riesgoPeligroso && !ctx?.approvalChannel) {
-    Logger.warning({
-      message: "[APPROVAL] Comando destructivo bloqueado sin canal de aprobación",
-      data: { toolName, toolCallId, userId: ctx?.id ?? null, providerId, commands },
-    });
-    return `${APPROVAL_MESSAGE_PREFIXES.rejected} Comando destructivo bloqueado fuera de una sesión interactiva: no hay un usuario que pueda aprobarlo. No reintentes esta acción; informa del bloqueo.`;
   }
 
   if (!ctx?.approvalChannel) {

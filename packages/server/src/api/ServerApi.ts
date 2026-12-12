@@ -8,6 +8,7 @@ import providersRouter from "./router/ProvidersRouter";
 import topologiesRouter from "./router/TopologiesRouter";
 import dataRouter from "./router/DataRouter";
 import skillsRouter from "./router/SkillsRouter";
+import mcpRouter from "./router/McpRouter";
 import configRouter from "./router/ConfigRouter";
 import jobsRouter from "./router/JobsRouter";
 import logsRouter from "./router/LogsRouter";
@@ -27,6 +28,7 @@ export function createServerApi() {
   api.use("/topologies", topologiesRouter);
   api.use("/data", dataRouter);
   api.use("/skills", skillsRouter);
+  api.use("/mcp", mcpRouter);
   api.use("/config", configRouter);
   api.use("/jobs", jobsRouter);
   api.use("/logs", logsRouter);

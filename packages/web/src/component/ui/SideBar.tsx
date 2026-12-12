@@ -12,6 +12,7 @@ import {
   Logs,
   MessageCircleWarning,
   MessageSquare,
+  Plug,
   Router,
   Settings,
   Sparkles,
@@ -43,6 +44,16 @@ export default function SideBar() {
   const isMenuOpen = useUiStore((state) => state.isMenuOpen);
   const closeMenu = useUiStore((state) => state.closeMenu);
 
+  const role = user?.role;
+  const isAdmin = role === "ADMIN";
+  const isStaff = role === "STAFF";
+
+  const mcpMenuItem: MenuItem = {
+    name: t.nav.mcp,
+    path: "/dashboard/mcp",
+    icon: Plug,
+  };
+
   const menuItems: MenuItem[] = [
     { name: t.nav.home, path: "/dashboard", icon: LayoutDashboard },
     { name: t.nav.alerts, path: "/dashboard/alert", icon: MessageCircleWarning },
@@ -52,6 +63,7 @@ export default function SideBar() {
     { name: t.nav.containerlab, path: "/dashboard/containerlab", icon: Boxes },
     { name: t.nav.automations, path: "/dashboard/jobs", icon: Clock },
     { name: t.nav.skills, path: "/dashboard/skills", icon: Sparkles },
+    ...(isAdmin || isStaff ? [mcpMenuItem] : []),
     { name: t.nav.logs, path: "/dashboard/log", icon: Logs },
     { name: t.nav.manual, path: "/dashboard/resources", icon: BookOpen },
     { name: t.nav.configuration, path: "/dashboard/configuration", icon: Settings },
@@ -62,7 +74,6 @@ export default function SideBar() {
     { name: t.nav.users, path: "/dashboard/users", icon: Users },
   ];
 
-  const isAdmin = user?.role === "ADMIN";
   const visibleMenuItems = isAdmin
     ? [...menuItems, ...adminMenuItems]
     : menuItems;

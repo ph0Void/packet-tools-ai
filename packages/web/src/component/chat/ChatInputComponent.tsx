@@ -12,6 +12,7 @@ import { useChatContext, type EnvioMensaje } from "@/context/ChatContext";
 import type { ChatAttachment } from "@/hooks/useCiscoChat";
 import { getConnectionDevices } from "@/service/TerminalSessionService";
 import { getSkillsParaMencion } from "@/service/client/SkillMentionService";
+import { getMcpParaMencion } from "@/service/client/McpMentionService";
 import type { DeviceProvider } from "@/service/DeviceProviderService";
 import { notifyError } from "@/lib/notify";
 import { useUiStore } from "@/store/uiStore";
@@ -40,11 +41,13 @@ import {
 import { ArrowRight, Ban, Paperclip } from "lucide-react";
 
 import AttachedImagePreviews from "./items/AttachedImagePreviews";
+import { McpSelector } from "./items/McpSelector";
 import {
   MentionList,
   insertarMencia,
   useClickOutside,
   useMentionAutocomplete,
+  type MentionMcp,
   type MentionSkill,
 } from "./items/MentionAutocomplete";
 
@@ -102,6 +105,7 @@ export function ChatInputComponent({ children }: ChatAgentSelectorProps) {
   } = useChatContext();
   const [devices, setDevices] = useState<DeviceProvider[]>([]);
   const [skills, setSkills] = useState<MentionSkill[]>([]);
+  const [mcpServers, setMcpServers] = useState<MentionMcp[]>([]);
 
   const [texto, setTexto] = useState("");
   const chatDraft = useUiStore((estado) => estado.chatDraft);
@@ -120,7 +124,7 @@ export function ChatInputComponent({ children }: ChatAgentSelectorProps) {
     alCambiar,
     alPulsarTecla,
     cerrar,
-  } = useMentionAutocomplete(devices, skills);
+  } = useMentionAutocomplete(devices, skills, mcpServers);
 
   useClickOutside(abierto, cerrar, contenedorRef);
 
@@ -134,6 +138,10 @@ export function ChatInputComponent({ children }: ChatAgentSelectorProps) {
 
     getSkillsParaMencion().then((lista) => {
       if (vigente) setSkills(lista);
+    });
+
+    getMcpParaMencion().then((lista) => {
+      if (vigente) setMcpServers(lista);
     });
     return () => {
       vigente = false;
@@ -313,7 +321,10 @@ export function ChatInputComponent({ children }: ChatAgentSelectorProps) {
             </PromptInputBody>
 
             <PromptInputFooter className="px-2 py-[7px]">
-              <div className="flex min-w-0 items-center gap-2">{children}</div>
+              <div className="flex min-w-0 items-center gap-2">
+                <McpSelector />
+                {children}
+              </div>
 
               <PromptInputTools className="justify-end gap-1.5">
                 <AttachButton />

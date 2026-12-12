@@ -61,11 +61,13 @@ const chat = {
     rag: "Force a search in the knowledge base",
     web: "Force a search on the internet",
     skill: "Apply a specific skill (type its name)",
+    mcp: "Use a specific MCP server (type its slug)",
     plan: "Plan without executing and present options to choose from",
     device: "device",
     groups: {
       search: "Search",
       skills: "Skills",
+      mcp: "MCP servers",
       devices: "Devices",
     },
   },
@@ -295,6 +297,15 @@ const chat = {
       unsaved: "The «{name}» topology has not been saved yet.",
       diagram: "Diagram of the {name} topology",
     },
+    mcp: {
+      error: "The MCP server returned an error",
+      errorShort: "MCP server error",
+      truncated: "Output truncated by the MCP server",
+      structured: "Structured data",
+      imageAlt: "Image returned by the MCP tool",
+      empty: "The tool returned no content.",
+      server: "MCP server",
+    },
     approval: {
       title: "Requires your approval before writing",
       dangerous:
@@ -389,6 +400,17 @@ const chat = {
   skill: {
     inUse: "Skill in use",
     loaded: "Skill loaded",
+  },
+  mcp: {
+    loading: "Loading MCP server",
+    loaded: "MCP server ready",
+    error: "MCP server unavailable",
+    tools: "{count} tools",
+    selectorTitle: "MCP servers",
+    selectorAria: "MCP servers for this chat",
+    selectorHint:
+      "Loaded on every turn of this conversation. An @mcp:<slug> mention takes priority.",
+    selectorSaveFailed: "Could not save the MCP server selection.",
   },
   subagent: {
     delegation: "Delegation to sub-agent",

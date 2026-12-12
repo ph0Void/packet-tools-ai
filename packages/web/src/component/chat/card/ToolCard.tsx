@@ -38,16 +38,20 @@ import {
   etiquetaHerramienta,
   explicacionCancelacion,
   limpiarAnsi,
+  mcpDeToolName,
   parseCicloConfiguracion,
   parseClabTopology,
   parseDiagnosticoConsola,
   parseDispositivos,
   parseRagOutput,
+  parseResultadoMcp,
   parseWebResults,
   resumirError,
   situacionConfiguracion,
   type DispositivoResumen,
   type ErrorAmigable,
+  type McpToolRef,
+  type ResultadoMcp,
 } from "./toolOutput";
 import {
   CommandList,
@@ -56,6 +60,7 @@ import {
   ConsolaDiagnostico,
   DeviceList,
   EstadoConsolaView,
+  McpToolResult,
   RagSources,
   SchemaTopologyCard,
   WebSearchResults,
@@ -92,6 +97,7 @@ export type SalidaParseada =
   }
   | { kind: "devices"; devices: DispositivoResumen[] }
   | { kind: "schema"; esquema: NonNullable<ReturnType<typeof parseClabTopology>> }
+  | { kind: "mcp"; resultado: ResultadoMcp; ref: McpToolRef }
   | { kind: "output"; text: string }
   | { kind: "text"; text: string };
 
@@ -123,6 +129,14 @@ export function parseSalida(
   if (tool.name === "search_web_tool") {
     const resultados = parseWebResults(bruto);
     return { kind: "web", resultados, vacio: resultados.length === 0 };
+  }
+
+  // La referencia del segmento (`tool.mcp`) manda; el alias `mcp__…` es el
+  // fallback para cards reconstruidas sin esa metadata.
+  const refMcp = tool.mcp ?? mcpDeToolName(tool.name);
+  if (refMcp) {
+    const resultado = parseResultadoMcp(bruto);
+    if (resultado) return { kind: "mcp", resultado, ref: refMcp };
   }
 
   let parsed: unknown;
@@ -298,6 +312,13 @@ function subParaPaso(
       return salida.ciclo.deviceName
         ? interp(t.chat.tool.sub.device, { name: salida.ciclo.deviceName })
         : null;
+    case "mcp": {
+      if (salida.resultado.esError) return t.chat.tool.mcp.errorShort;
+      const primerTexto = salida.resultado.bloques.find((b) => b.tipo === "texto");
+      return primerTexto && primerTexto.tipo === "texto"
+        ? acotar(primerTexto.texto.split("\n")[0] ?? "", 80) || null
+        : null;
+    }
     case "output":
     case "text":
       return acotar(salida.text.split("\n")[0] ?? "", 80) || null;
@@ -518,6 +539,8 @@ function SalidaCard({ salida }: { salida: SalidaParseada }) {
       return <DeviceList devices={salida.devices} />;
     case "schema":
       return <SchemaTopologyCard esquema={salida.esquema} />;
+    case "mcp":
+      return <McpToolResult resultado={salida.resultado} servidor={salida.ref.server} />;
     case "output":
     case "text":
       return <ConsoleOutput texto={salida.text} />;
@@ -530,6 +553,7 @@ const SALIDAS_ESTRUCTURADAS: SalidaParseada["kind"][] = [
   "config",
   "diagnostico",
   "schema",
+  "mcp",
 ];
 
 function TarjetaConfirmacion({
@@ -574,7 +598,7 @@ function TarjetaConfirmacion({
     <Paso
       nodoTono={peligroso ? "crit" : "aviso"}
       IconoNodo={ShieldAlert}
-      nombre={etiquetaHerramienta(tool.name)}
+      nombre={etiquetaHerramienta(tool.name, tool.mcp)}
       sub={sub}
       extra={
         caducidad ? (
@@ -736,7 +760,7 @@ function TarjetaAprobacionResuelta({
     <Paso
       nodoTono={visual.nodoTono}
       IconoNodo={visual.IconoNodo}
-      nombre={etiquetaHerramienta(tool.name)}
+      nombre={etiquetaHerramienta(tool.name, tool.mcp)}
       sub={subParaPaso(salida, comandos, t, approval.deviceName)}
       tag={visual.tag}
       tagTono={visual.tagTono}
@@ -793,7 +817,7 @@ function TarjetaError({
     <Paso
       nodoTono="crit"
       IconoNodo={XCircle}
-      nombre={etiquetaHerramienta(tool.name)}
+      nombre={etiquetaHerramienta(tool.name, tool.mcp)}
       sub={subParaPaso(salida, comandos, t)}
       tag={
         esIncidencia ? t.chat.tool.tags.incident : t.chat.tool.tags.error
@@ -889,7 +913,7 @@ function TarjetaTerminalRequerida({
     >
       <LineaSecundaria>
         {interp(t.chat.tool.terminalRequired.body, {
-          tool: etiquetaHerramienta(tool.name),
+          tool: etiquetaHerramienta(tool.name, tool.mcp),
         })}
       </LineaSecundaria>
 
@@ -1049,7 +1073,7 @@ function TarjetaRechazada({
     <Paso
       nodoTono="mudo"
       IconoNodo={Ban}
-      nombre={etiquetaHerramienta(tool.name)}
+      nombre={etiquetaHerramienta(tool.name, tool.mcp)}
       sub={acotar(motivo, 80)}
       defaultAbierto={false}
     >
@@ -1210,6 +1234,14 @@ function visualCompacta(
       tag: null,
     };
   }
+  if (salida?.kind === "mcp" && salida.resultado.esError) {
+    return {
+      nodoTono: "crit",
+      IconoNodo: XCircle,
+      tag: t.chat.tool.tags.error,
+      tagTono: "crit",
+    };
+  }
   return { nodoTono: "ok", IconoNodo: Check, tag: null };
 }
 
@@ -1233,7 +1265,7 @@ function TarjetaCompacta({
     <Paso
       nodoTono={visual.nodoTono}
       IconoNodo={visual.IconoNodo}
-      nombre={etiquetaHerramienta(tool.name)}
+      nombre={etiquetaHerramienta(tool.name, tool.mcp)}
       sub={subParaPaso(salida, comandos, t)}
       tag={visual.tag}
       tagTono={visual.tagTono}

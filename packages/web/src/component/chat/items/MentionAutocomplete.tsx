@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Globe, ListTodo, Radio, Sparkles } from "lucide-react";
+import { BookOpen, Globe, ListTodo, Plug, Radio, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useT } from "@/hooks/useT";
 import type { DeviceProvider } from "@/service/DeviceProviderService";
 
 export const SKILL_PREFIX = "skill:";
+export const MCP_PREFIX = "mcp:";
 
 export interface MentionItem {
   token: string;
@@ -14,13 +15,19 @@ export interface MentionItem {
   description: string;
   icon: React.ReactNode;
 
-  group: "base" | "skill" | "dispositivo";
+  group: "base" | "skill" | "mcp" | "dispositivo";
 }
 
 export interface MentionSkill {
   id: string;
   slug: string;
   title: string;
+  description: string | null;
+}
+
+export interface MentionMcp {
+  slug: string;
+  name: string;
   description: string | null;
 }
 
@@ -54,6 +61,13 @@ function mencionesFijas(
       label: "plan",
       description: t.chat.mentions.plan,
       icon: <ListTodo className="size-3.5" />,
+      group: "base",
+    },
+    {
+      token: "mcp:",
+      label: "mcp:",
+      description: t.chat.mentions.mcp,
+      icon: <Plug className="size-3.5" />,
       group: "base",
     },
   ];
@@ -95,6 +109,7 @@ export function useMentionCandidates(
   devices: DeviceProvider[],
   skills: MentionSkill[],
   query: string,
+  mcpServers: MentionMcp[] = [],
 ): MentionItem[] {
   const t = useT();
   return useMemo(() => {
@@ -105,6 +120,14 @@ export function useMentionCandidates(
       description: skill.description || skill.title,
       icon: <Sparkles className="size-3.5" />,
       group: "skill" as const,
+    }));
+
+    const itemsMcp: MentionItem[] = mcpServers.map((server) => ({
+      token: `${MCP_PREFIX}${server.slug}`,
+      label: server.slug,
+      description: server.description || server.name,
+      icon: <Plug className="size-3.5" />,
+      group: "mcp" as const,
     }));
 
     const itemsDispositivos: MentionItem[] = devices
@@ -120,7 +143,7 @@ export function useMentionCandidates(
     const q = query.trim().toLowerCase();
 
     if (!q) {
-      return [...fijas, ...itemsSkills, ...itemsDispositivos].slice(0, 8);
+      return [...fijas, ...itemsSkills, ...itemsMcp, ...itemsDispositivos].slice(0, 8);
     }
 
     if (q === "skill" || q.startsWith(SKILL_PREFIX)) {
@@ -132,10 +155,21 @@ export function useMentionCandidates(
         .slice(0, 8);
     }
 
-    return [...fijas, ...itemsDispositivos]
+    if (q === "mcp" || q.startsWith(MCP_PREFIX)) {
+      const resto = q.startsWith(MCP_PREFIX) ? q.slice(MCP_PREFIX.length) : "";
+      return itemsMcp
+        .filter(
+          (item) =>
+            item.label.includes(resto) ||
+            item.description.toLowerCase().includes(resto),
+        )
+        .slice(0, 8);
+    }
+
+    return [...fijas, ...itemsMcp, ...itemsDispositivos]
       .filter((item) => item.label.toLowerCase().includes(q))
       .slice(0, 8);
-  }, [devices, skills, query, t]);
+  }, [devices, skills, mcpServers, query, t]);
 }
 
 export function MentionList({
@@ -155,6 +189,7 @@ export function MentionList({
   const grupos: Array<{ id: MentionItem["group"]; titulo: string }> = [
     { id: "base", titulo: t.chat.mentions.groups.search },
     { id: "skill", titulo: t.chat.mentions.groups.skills },
+    { id: "mcp", titulo: t.chat.mentions.groups.mcp },
     { id: "dispositivo", titulo: t.chat.mentions.groups.devices },
   ];
 
@@ -216,6 +251,7 @@ export function MentionList({
 export function useMentionAutocomplete(
   devices: DeviceProvider[],
   skills: MentionSkill[],
+  mcpServers: MentionMcp[] = [],
 ) {
   const [abierto, setAbierto] = useState(false);
   const [inicio, setInicio] = useState(0);
@@ -223,7 +259,7 @@ export function useMentionAutocomplete(
   const [query, setQuery] = useState("");
   const [resaltado, setResaltado] = useState(0);
 
-  const items = useMentionCandidates(devices, skills, abierto ? query : "");
+  const items = useMentionCandidates(devices, skills, abierto ? query : "", mcpServers);
 
   const alCambiar = useCallback((valor: string, posicion: number) => {
     setCursor(posicion);

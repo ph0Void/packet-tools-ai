@@ -11,6 +11,7 @@ import type {
   ChatSession,
   ChatUsage,
   HandoffEvent,
+  McpServerTurno,
   ModelOption,
   OpcionesPlan,
   PersistedSegment,
@@ -47,7 +48,11 @@ import {
   puedeCambiarModoAutonomo,
   resolverModoAutonomo,
 } from "@/component/chat/modoAutonomo";
-import { desenlaceAprobacionDesdeSalida } from "@/component/chat/card/toolOutput";
+import {
+  derivarServidoresMcp,
+  desenlaceAprobacionDesdeSalida,
+  resolverMcpServerIdsEfectivos,
+} from "@/component/chat/card/toolOutput";
 import { useAuthStore } from "@/store/authStore";
 import { useChatStore } from "@/store/chatStore";
 import { useTerminalStore } from "@/store/terminal.store";
@@ -111,6 +116,7 @@ export interface TerminalTailPayload {
 type ChatSessionConSeleccion = ChatSession & {
   modelProviderId?: string | null;
   connectionId?: string | null;
+  mcpServerIds?: string[] | null;
 };
 
 function seleccionPersistida(raw: unknown): {
@@ -280,6 +286,13 @@ export interface ChatContextValue {
 
   skillLoading: SkillLoadingEvent | null;
 
+  /** Servidores MCP del turno en curso, con su estado de carga. */
+  mcpServers: McpServerTurno[];
+
+  /** Slugs MCP fijados a este chat por el selector del composer. */
+  mcpServerIds: string[];
+  seleccionarServidoresMcp: (ids: string[]) => void;
+
   subagents: SubagentEvent[];
 
   ragSources: RagRetrievedEvent | null;
@@ -412,6 +425,21 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     null,
   );
 
+  const [mcpServers, setMcpServers] = useState<McpServerTurno[]>([]);
+
+  // Solo para una conversación aún sin id: en cuanto existe chat, la fuente
+  // pasa a ser `Chat.mcpServerIds` y este estado se vacía.
+  const [mcpServerIdsPendientes, setMcpServerIdsPendientes] =
+    useState<string[] | null>(null);
+
+  // El badge vivo cruza los eventos de carga (`mcpServers`) con las tools ya
+  // ejecutadas: si una terminó en error, su chip pasa a error aunque el
+  // servidor hubiera cargado bien. Misma derivación que el mensaje persistido.
+  const mcpServersDerivados = useMemo(
+    () => derivarServidoresMcp(mcpServers, toolsInFlight),
+    [mcpServers, toolsInFlight],
+  );
+
   const [subagents, setSubagents] = useState<SubagentEvent[]>([]);
 
   const [ragSources, setRagSources] = useState<RagRetrievedEvent | null>(null);
@@ -535,6 +563,46 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       }).catch(() => undefined);
     }
   }, []);
+
+  const seleccionarServidoresMcp = useCallback((ids: string[]) => {
+    const store = useChatStore.getState();
+    const chatId = store.activeChatId;
+    if (!chatId) {
+      setMcpServerIdsPendientes(ids);
+      return;
+    }
+    const chat = store.chats.find((c) => c.id === chatId);
+    const anteriores = chat?.mcpServerIds ?? [];
+    if (chat) store.upsertChat({ ...chat, mcpServerIds: ids });
+    void updateChatSelectionAction(chatId, { mcpServerIds: ids })
+      .then((res) => {
+        if (res.success) return;
+        const vigente = useChatStore.getState().chats.find((c) => c.id === chatId);
+        if (vigente) {
+          useChatStore.getState().upsertChat({ ...vigente, mcpServerIds: anteriores });
+        }
+        notifyError(res.message || t.chat.mcp.selectorSaveFailed);
+      })
+      .catch(() => undefined);
+  }, [t.chat.mcp.selectorSaveFailed]);
+
+  const activeChat = useMemo(
+    () => chats.find((c) => c.id === activeChatId) ?? null,
+    [chats, activeChatId],
+  );
+
+  // Declarado antes de sendMessage/reintentarTurno: sus payloads leen este
+  // valor, y tras los callbacks sería un TDZ en el primer render. En un chat
+  // nuevo (`activeChatId` aún null) los ids efectivos son los pendientes del
+  // selector, que el chat todavía no tiene persistidos.
+  const mcpServerIds = useMemo<string[]>(
+    () =>
+      resolverMcpServerIdsEfectivos(
+        activeChatId ? (activeChat?.mcpServerIds ?? null) : null,
+        mcpServerIdsPendientes,
+      ),
+    [activeChatId, activeChat, mcpServerIdsPendientes],
+  );
 
   const user = useAuthStore((s) => s.user);
   const canDelete = user?.role === "ADMIN" || user?.role === "STAFF";
@@ -854,6 +922,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setApprovals({});
       setResolvingApprovals({});
       setStandaloneApprovals({});
+      setMcpServerIdsPendientes(null);
+      setMcpServers([]);
       void recargarAprobacionesPendientes(id);
       void cargarModoAutonomo(id);
 
@@ -897,6 +967,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setResolvingApprovals({});
     setTerminalOpenRequests([]);
     setContinuationPending(null);
+    setMcpServers([]);
+    setMcpServerIdsPendientes(null);
     planTodosRef.current = [];
   }, [detenerPollingResultado]);
 
@@ -986,6 +1058,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           modelProviderId: modeloHeredado,
           connectionId: conexionHeredada,
         });
+        if (mcpServerIdsPendientes && mcpServerIdsPendientes.length > 0) {
+          const ids = mcpServerIdsPendientes;
+          const vigente = useChatStore.getState().chats.find((c) => c.id === created.id);
+          if (vigente) {
+            useChatStore.getState().upsertChat({ ...vigente, mcpServerIds: ids });
+          }
+          void updateChatSelectionAction(created.id, { mcpServerIds: ids }).catch(
+            () => undefined,
+          );
+          setMcpServerIdsPendientes(null);
+        }
         return created.id;
       } catch {
         notifyError(t.chat.context.createConversationFailed);
@@ -995,6 +1078,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [
       t.chat.context.createConversationFailed,
       t.chat.main.newConversation,
+      mcpServerIdsPendientes,
     ],
   );
 
@@ -1176,6 +1260,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     planTodosRef.current = [];
     setOpcionesPlan(null);
     setSkillLoading(null);
+    setMcpServers([]);
     setSubagents([]);
     setRagSources(null);
     setAdminActions([]);
@@ -1246,6 +1331,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                   input: t.input ?? {},
                   output: t.output,
                   status,
+                  ...((t.mcp ?? p.mcp) ? { mcp: t.mcp ?? p.mcp } : {}),
                 }
                 : p,
             );
@@ -1259,6 +1345,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               input: t.input ?? {},
               output: t.output,
               status,
+              ...(t.mcp ? { mcp: t.mcp } : {}),
             },
           ];
         };
@@ -1279,6 +1366,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                 input: t.input ?? {},
                 output: t.output,
                 status,
+                ...((t.mcp ?? seg.tool.mcp)
+                  ? { mcp: t.mcp ?? seg.tool.mcp }
+                  : {}),
               },
             };
             return updated;
@@ -1294,6 +1384,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                 input: t.input ?? {},
                 output: t.output,
                 status,
+                ...(t.mcp ? { mcp: t.mcp } : {}),
               },
             },
           ];
@@ -1415,6 +1506,51 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         toast.success(
           interp(t.chat.context.skillCreated, { title: e.title }),
         );
+      },
+      onMcpServerLoading: (e) => {
+        setMcpServers((prev) => {
+          const existente = prev.find((s) => s.slug === e.slug);
+          const siguiente: McpServerTurno = {
+            slug: e.slug,
+            name: e.name,
+            estado: "cargando",
+            tools: e.tools,
+            ...(existente?.estado === "listo"
+              ? { estado: "listo" as const, ms: existente.ms }
+              : {}),
+          };
+          return existente
+            ? prev.map((s) => (s.slug === e.slug ? siguiente : s))
+            : [...prev, siguiente];
+        });
+      },
+      onMcpServerLoaded: (e) => {
+        setMcpServers((prev) => {
+          const siguiente: McpServerTurno = {
+            slug: e.slug,
+            name: e.name,
+            estado: "listo",
+            tools: e.tools,
+            ms: e.ms,
+          };
+          return prev.some((s) => s.slug === e.slug)
+            ? prev.map((s) => (s.slug === e.slug ? siguiente : s))
+            : [...prev, siguiente];
+        });
+      },
+      onMcpServerError: (e) => {
+        setMcpServers((prev) => {
+          const siguiente: McpServerTurno = {
+            slug: e.slug,
+            name: e.name,
+            estado: "error",
+            message: e.message,
+            code: e.code,
+          };
+          return prev.some((s) => s.slug === e.slug)
+            ? prev.map((s) => (s.slug === e.slug ? siguiente : s))
+            : [...prev, siguiente];
+        });
       },
       onSubagentStarted: (e) => {
         setSubagents((prev) => [
@@ -1638,6 +1774,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               }
               : { origin: "chat" }),
             ...(modeloResuelto ? { modelProviderId: modeloResuelto } : {}),
+            ...(mcpServerIds.length > 0 ? { mcpServerIds } : {}),
 
             ...(terminalTail && terminalTail.lineas > 0 && terminalTail.tail
               ? {
@@ -1705,6 +1842,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       abrirTurno,
       handlersDeTurno,
       cerrarTurno,
+      mcpServerIds,
       t,
     ],
   );
@@ -1752,6 +1890,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               chatId,
               estadoRetry.autonomousMode,
             ),
+            ...(mcpServerIds.length > 0 ? { mcpServerIds } : {}),
           },
           handlersDeTurno(chatId, marca),
           { retry: { mensajeUsuarioId: peticion.id } },
@@ -1809,7 +1948,16 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
       void refreshChats();
     },
-    [abrirTurno, handlersDeTurno, cerrarTurno, send, sendMessage, refreshChats, t],
+    [
+      abrirTurno,
+      handlersDeTurno,
+      cerrarTurno,
+      send,
+      sendMessage,
+      refreshChats,
+      mcpServerIds,
+      t,
+    ],
   );
 
   const reintentarTras = useCallback(
@@ -1821,11 +1969,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       await sendMessage(peticion.content, peticion.attachments ?? []);
     },
     [sendMessage],
-  );
-
-  const activeChat = useMemo(
-    () => chats.find((c) => c.id === activeChatId) ?? null,
-    [chats, activeChatId],
   );
 
   const continuarTarea = useCallback(async () => {
@@ -1891,6 +2034,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       terminalOpenRequests,
       planTodos,
       skillLoading,
+      mcpServers: mcpServersDerivados,
+      mcpServerIds,
+      seleccionarServidoresMcp,
       subagents,
       ragSources,
       adminActions,
@@ -1948,6 +2094,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       terminalOpenRequests,
       planTodos,
       skillLoading,
+      mcpServersDerivados,
+      mcpServerIds,
+      seleccionarServidoresMcp,
       subagents,
       ragSources,
       adminActions,

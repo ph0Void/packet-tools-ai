@@ -137,3 +137,12 @@ export const ReportStatus = {
 } as const
 
 export type ReportStatus = (typeof ReportStatus)[keyof typeof ReportStatus]
+
+
+export const McpTransport = {
+  STDIO: 'STDIO',
+  HTTP: 'HTTP',
+  SSE: 'SSE'
+} as const
+
+export type McpTransport = (typeof McpTransport)[keyof typeof McpTransport]

@@ -7,6 +7,7 @@ const nav = {
   containerlab: "Containerlab",
   automations: "Automatizaciones",
   skills: "Skills",
+  mcp: "MCP",
   logs: "Logs",
   manual: "Manual",
   data: "Datos",

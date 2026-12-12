@@ -1,6 +1,7 @@
 import { prismaClient } from "@/prisma/lib/PrismaClient";
 import { requestContext } from "@/utils/RequestContext";
 import { Logger } from "@/utils/Logger";
+import { envConfig } from "@/config/EnvConfig";
 
 export const HERRAMIENTAS_DE_CRON = new Set([
   "createCronJob",
@@ -194,6 +195,29 @@ export function equiposPermitidos(): string[] | null {
 
 export function esTurnoDeCron(): boolean {
   return requestContext.getStore()?.origin === "cron";
+}
+
+/**
+ * Las tools de terceros nunca se ejecutan fuera del chat en v1: `MCP_ENABLED_IN_CRON` es
+ * `false` por defecto y solo se habilita de forma explícita desde la configuración.
+ */
+export function mcpHabilitadoFueraDeChat(): boolean {
+  return envConfig.MCP_ENABLED_IN_CRON;
+}
+
+export function bloquearToolMcp(toolName: string): string | null {
+  if (!toolName.startsWith("mcp__")) return null;
+  const origen = requestContext.getStore()?.origin ?? "chat";
+  if (origen === "chat" || mcpHabilitadoFueraDeChat()) return null;
+  Logger.warning({
+    message: `[MCP] '${toolName}' bloqueada fuera del chat`,
+    data: { herramienta: toolName, origen },
+  });
+  return (
+    `[MCP_BLOQUEADO] La herramienta '${toolName}' pertenece a un servidor MCP externo y ` +
+    "solo se puede ejecutar desde una conversación con el usuario delante. " +
+    "No la reintentes: continúa la tarea con las herramientas nativas."
+  );
 }
 
 export function providerIdDe(args: unknown): string | null {

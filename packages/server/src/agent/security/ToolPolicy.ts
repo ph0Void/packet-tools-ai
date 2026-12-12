@@ -5,6 +5,7 @@ export type ToolKind =
   | "topology"
   | "knowledge"
   | "simulation"
+  | "mcp"
   | "internal";
 
 export interface ToolPolicyEntry {

@@ -80,9 +80,16 @@ Salvo `/api/health` y las rutas públicas de autenticación, cada endpoint aplic
 | `/api/logs` | Historial de logs | `GET /` (paginado por `page`, `limit`, `level`), `DELETE /:id`, `DELETE /` | Lectura: autenticado; borrado: `ADMIN` |
 | `/api/chats/attachments` | Contenido de adjuntos (el archivo no está en la base) | `GET /:id` | Dueño del adjunto o del chat, o `ADMIN` (`404` al resto) |
 | `/api/terminal` | Consolas activas | `GET /sessions` | Autenticado |
+| `/api/mcp` | Servidores MCP externos configurables | `GET /`, `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`, `POST /preview`, `POST /import`, `POST /:id/test`, `POST /:id/sync`, `PATCH /tools/:toolId` | Lectura: autenticado; crear/editar: `ADMIN`/`STAFF` (stdio solo `ADMIN`); borrar: `ADMIN` |
 | `/api/health` | Estado del servicio | `GET /health` | Público |
 
 El CRUD genérico proviene de `resourceRouter(model, { roles, ownerField, scopeReads, adminMutations })` en `src/api/router/ResourceRouter.ts`; los modelos disponibles están tipados en la unión `Model` de ese archivo.
+
+### Servidores MCP externos
+
+Además de exponer su propio servidor MCP (`packages/mcp`), Packet Tools puede usar herramientas de **servidores MCP externos**. Se gestionan en `/dashboard/mcp`: "Nuevo servidor MCP" con el formulario (HTTP, SSE o stdio) o pegando la configuración de Claude Desktop (`{ "mcpServers": { ... } }`, un servidor suelto o un array). "Probar" conecta y muestra las herramientas disponibles; "Sincronizar" guarda el catálogo. En el chat se activan con `@mcp:<slug>` —o con el selector del chat o `autoLoad`— y cada resultado se muestra en su propia tarjeta, con aprobación para las herramientas que no son de solo lectura.
+
+Los secretos (`env`, `headers` y credenciales en la URL) se cifran y nunca se muestran: las URLs aparecen enmascaradas. El panel muestra el estado de conexión (`ONLINE`, `OFFLINE`, `ERROR` o `UNKNOWN`), el último error y la fecha de sincronización. Crear y editar requiere `ADMIN` o `STAFF`; stdio y borrar son solo `ADMIN`. Un servidor que falla no interrumpe el turno: se muestra el aviso y el agente sigue con sus herramientas habituales.
 
 ### Laboratorios EVE-NG y PNetLab
 

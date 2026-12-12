@@ -18,6 +18,8 @@ import { resolverMaxOutputTokens } from "../ai/limits";
 import { createTaskTool } from "../ai/delegation";
 import { writeTodosTool } from "../ai/plan";
 import type { SpecialistAgent } from "../ai/specialists";
+import type { AgentTool } from "../tools/defineTool";
+import type { ToolPolicyEntry } from "../security/ToolPolicy";
 import {
   CONNECTION_ADMIN_TOOLS,
   CONNECTION_ADMIN_TOOLS_STAFF,
@@ -184,6 +186,12 @@ export interface DeepSupervisorOptions {
   modelProviderId?: string;
   role: string;
   context: DeepTurnContext;
+  /** Tools MCP del turno (ya cargadas desde el snapshot por `turn.ts`). */
+  mcpTools?: readonly AgentTool[];
+  /** Políticas de las tools MCP (`mcp__<slug>__<tool>`), fuera de `TOOL_POLICIES`. */
+  policies?: Record<string, ToolPolicyEntry>;
+  /** Bloque de prompt con los servidores MCP cargados. */
+  mcpBlock?: string;
 }
 
 export async function createSupervisorAgent(
@@ -211,6 +219,7 @@ export async function createSupervisorAgent(
     labsLine,
     skillsSection(catalog),
     await buildTurnContextPrompt(context),
+    options.mcpBlock ?? "",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -244,9 +253,14 @@ export async function createSupervisorAgent(
     ...(context.planRequired ? [] : [createTaskTool(specialists)]),
     ...conexionesLectura,
     ...conexionesEscritura,
+    ...(options.mcpTools ?? []),
   ];
 
-  const built = buildTools(tools, { role, withApproval: true });
+  const built = buildTools(tools, {
+    role,
+    withApproval: true,
+    ...(options.policies ? { policies: options.policies } : {}),
+  });
   const agent = new ToolLoopAgent({
     model,
     instructions: instructionsForModel(modelRef, instructions),

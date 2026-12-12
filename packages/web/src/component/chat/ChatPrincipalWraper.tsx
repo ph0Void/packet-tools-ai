@@ -27,6 +27,7 @@ import { PlanTodos } from "./items/PlanTodos";
 import { PlanOpciones } from "./items/PlanOpciones";
 import { ReportCard } from "./items/ReportCard";
 import { SkillBadge } from "./items/SkillBadge";
+import { McpBadge, servidoresMcpDeMensaje } from "./items/McpBadge";
 import { SubagentChip } from "./items/SubagentChip";
 import { RagSourcesCard } from "./items/RagSourcesCard";
 import { AdminActionCard } from "./items/AdminActionCard";
@@ -415,8 +416,15 @@ function AssistantSegments({
       : parsed;
   }, [message.content, message.toolCalls, message.segments]);
 
+  const servidoresMcp = useMemo(
+    () => servidoresMcpDeMensaje(message),
+    [message],
+  );
+
   return (
     <>
+      <McpBadge servers={servidoresMcp} />
+
       {message.reasoning && (
         <Reasoning
           isStreaming={false}
@@ -566,6 +574,7 @@ export default function ChatPrincipalWraper({
     opcionesPlan,
     elegirOpcionPlan,
     skillLoading,
+    mcpServers,
     subagents,
     ragSources,
     adminActions,
@@ -1270,6 +1279,8 @@ export default function ChatPrincipalWraper({
                           )}
 
                           <SkillBadge skill={skillLoading} />
+
+                          <McpBadge servers={mcpServers} />
 
                           <SubagentChip subagents={subagents} />
 

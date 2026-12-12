@@ -1,7 +1,13 @@
-import { tool as aiTool, type Tool, type ToolExecutionOptions } from "ai";
+import { tool as aiTool, type Schema, type Tool, type ToolExecutionOptions } from "ai";
 import type { z } from "zod";
 
-export type AgentToolSchema = z.ZodTypeAny;
+/**
+ * Las tools nativas declaran zod; las de MCP, un `Schema` del SDK construido con
+ * `jsonSchema()` (el JSON Schema que publicó el servidor externo, ya envuelto). El contrato
+ * es que quien construye un `AgentTool` entrega algo convertible: `buildTools` lo pasa tal
+ * cual a `aiTool` y `asSchema` ejecuta `schema()` si recibe un objeto que no lo es.
+ */
+export type AgentToolSchema = z.ZodTypeAny | Schema;
 
 export interface AgentTool<I = unknown> {
   name: string;
@@ -12,7 +18,7 @@ export interface AgentTool<I = unknown> {
   toAiSdk: () => Tool;
 }
 
-export function tool<Schema extends AgentToolSchema>(
+export function tool<Schema extends z.ZodTypeAny>(
   execute: (
     input: z.infer<Schema>,
     options?: ToolExecutionOptions<Record<string, unknown>>,

@@ -95,6 +95,14 @@ Next.js 16 (App Router) + React 19 with React Compiler (`reactCompiler: true`), 
 - Alerts: `src/component/home/severity.ts` centralizes the severity ramp instead of raw colors per view.
 - **Removed (do not resurrect)**: `src/app/dashboard/gns3/page.tsx` (the `/dashboard/gns3` route no longer exists) and `src/component/terminal/TerminalChatPanel.tsx` (replaced by `GlobalChatPanel`).
 
+### MCP
+
+- `/dashboard/mcp` is a Server Component (`src/app/dashboard/mcp/page.tsx`): it loads servers with `getMcpServersAction()` → `McpAction` → `ApiClient`, **never a relative `fetch`** (Node does not send the cookie and the backend answers 401; the list ends up empty without an error). `McpManager` + `McpFormDialog` (**Formulario | JSON** tabs) + `McpToolsList`. Create/edit: `ADMIN`/`STAFF`; delete: `ADMIN` only; the page redirects `USER`.
+- The dialog **omits `url`/`command` if they were not edited** (`urlEditada`/`commandEditada` → `McpAction` does not include them in the payload). The backend returns the URL masked and resending it as-is would keep the stored one, but omitting it is the rule. Secrets are merged on save and deleted with `removeEnvKeys`/`removeHeaderKeys` or `null`.
+- Chat: `@mcp:` in `MentionAutocomplete` (prefix `MCP_PREFIX = "mcp:"`, group `mcp`), `McpBadge` (turn state), `McpSelector` (persists `mcpServerIds` on the chat with `PATCH /api/chats/:id`), `kind: "mcp"` in `toolOutput.ts` + `McpToolResult` in `toolOutputViews.tsx`. **Critical rule:** `normalizarSegmentos` / `normalizeToolCalls` must keep `mcp` or the card disappears on reload. The segment is the preferred source; without it it is derived from `mcpDeToolName(alias)` and, with an alias truncated to 64, the `_hash6` suffix may be visible.
+- `McpMentionService` is **client-safe** on purpose: it does not import `ApiClient` (which pulls in `next/headers` and breaks the build from a `"use client"` component); it uses a relative `fetch` to `/api/mcp?resumidas=1`.
+- `scripts/check-mcp.ts` is a versioned check (`.gitignore` exception), same pattern as `check-tooloutput.ts`: it covers the result parser, long aliases, `isError`, `structuredContent` and server/tool derivation. **If you touch the MCP parsers, extend it there.**
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know

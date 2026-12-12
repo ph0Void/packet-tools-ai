@@ -67,7 +67,7 @@ export {
   type ToolExecution,
 } from "@/api/router/turnoStream";
 
-async function validarSeleccionChat(body: { modelProviderId?: string | null; connectionId?: string | null; gns3ProjectId?: string | null }, role: string): Promise<string | null> {
+async function validarSeleccionChat(body: { modelProviderId?: string | null; connectionId?: string | null; gns3ProjectId?: string | null; mcpServerIds?: string[] | null }, role: string): Promise<string | null> {
   if (body.modelProviderId) {
     const provider = await prismaClient.modelProvider.findUnique({ where: { id: body.modelProviderId } });
     const allowed = provider ? providerAllowsRole(provider.userPermission, role) : false;
@@ -80,6 +80,15 @@ async function validarSeleccionChat(body: { modelProviderId?: string | null; con
   if (body.gns3ProjectId !== undefined && body.gns3ProjectId !== null && body.gns3ProjectId.trim() === "") {
     return "gns3ProjectId no puede ser una cadena vacía";
   }
+  if (body.mcpServerIds && body.mcpServerIds.length > 0) {
+    const servidores = await prismaClient.mcpServer.findMany({
+      where: { slug: { in: body.mcpServerIds }, enabled: true },
+      select: { slug: true },
+    });
+    const habilitados = new Set(servidores.map((servidor) => servidor.slug));
+    const invalido = body.mcpServerIds.find((slug) => !habilitados.has(slug));
+    if (invalido) return `mcpServerIds: el servidor '${invalido}' no existe o está deshabilitado`;
+  }
   return null;
 }
 
@@ -89,6 +98,7 @@ const columnasChat = {
   modelProviderId: true,
   connectionId: true,
   gns3ProjectId: true,
+  mcpServerIds: true,
   contextTokens: true,
   contextWindow: true,
   totalInputTokens: true,
@@ -192,6 +202,7 @@ router.get("/", async (req, res, next) => {
       modelProviderId: fila.modelProviderId,
       connectionId: fila.connectionId,
       gns3ProjectId: fila.gns3ProjectId,
+      mcpServerIds: Array.isArray(fila.mcpServerIds) ? fila.mcpServerIds : [],
       createdAt: fila.createdAt,
       updatedAt: fila.updatedAt,
       usage: usageDeChat(fila),
@@ -274,9 +285,16 @@ router.post("/", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+const cuerpoActualizarChat = z.object({
+  modelProviderId: z.string().max(200).nullable().optional(),
+  connectionId: z.string().max(200).nullable().optional(),
+  gns3ProjectId: z.string().max(200).nullable().optional(),
+  mcpServerIds: z.array(z.string().max(120)).max(50).nullable().optional(),
+});
+
 router.patch("/:id", async (req, res, next) => {
   try {
-    const body = z.object({ modelProviderId: z.string().max(200).nullable().optional(), connectionId: z.string().max(200).nullable().optional(), gns3ProjectId: z.string().max(200).nullable().optional() }).parse(req.body);
+    const body = cuerpoActualizarChat.parse(req.body);
     const chat = await prismaClient.chat.findUnique({ where: { id: String(req.params.id) } });
     if (!chat) return res.status(404).json({ success: false, message: "Chat no encontrado", data: null });
     if (chat.userId !== req.user!.id) return res.status(403).json({ success: false, message: "No tienes permiso para modificar este chat", data: null });
@@ -287,6 +305,7 @@ router.patch("/:id", async (req, res, next) => {
     if (body.modelProviderId !== undefined) data.modelProviderId = body.modelProviderId;
     if (body.connectionId !== undefined) data.connectionId = body.connectionId;
     if (body.gns3ProjectId !== undefined) data.gns3ProjectId = body.gns3ProjectId;
+    if (body.mcpServerIds !== undefined) data.mcpServerIds = body.mcpServerIds ?? Prisma.DbNull;
     const actualizado = await prismaClient.chat.update({ where: { id: chat.id }, data });
     res.json({ success: true, message: "Chat actualizado", data: actualizado });
   } catch (error) { next(error); }
@@ -510,6 +529,7 @@ const cuerpoMensajeSchema = z.object({
     .max(4)
     .default([]),
   autonomousMode: z.boolean().default(false),
+  mcpServerIds: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
 });
 
 function responderErrorAdjunto(res: any, error: unknown): void {
@@ -722,6 +742,7 @@ router.post(
           terminalTail: body.terminalTail,
           origin: body.origin,
           autonomousMode: body.autonomousMode,
+          mcpServerIds: body.mcpServerIds,
         },
         reserva,
       });
@@ -747,13 +768,19 @@ router.post(
     let reserva: ReservaTurno | null = null;
     try {
       const body = z
-        .object({ autonomousMode: z.boolean().optional() })
+        .object({
+          autonomousMode: z.boolean().optional(),
+          mcpServerIds: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+        })
         .parse(req.body ?? {});
       const chat = await prismaClient.chat.findFirst({
         where: { id: String(req.params.id), userId: req.user!.id },
       });
       if (!chat)
         return res.status(404).json({ success: false, message: "Chat no encontrado", data: null });
+      const errorSeleccion = await validarSeleccionChat(body, req.user!.role);
+      if (errorSeleccion)
+        return res.status(400).json({ success: false, message: errorSeleccion, data: null });
 
       const mensaje = await prismaClient.message.findFirst({
         where: { id: String(req.params.messageId), chatId: chat.id, role: "user" },
@@ -818,6 +845,7 @@ router.post(
           origin: "chat",
           // El reintento respeta el interruptor: explícito en el body o el estado vivo del chat.
           autonomousMode: modoAutonomoDeReintento(body.autonomousMode, chat.id),
+          mcpServerIds: body.mcpServerIds,
         },
         reserva,
 

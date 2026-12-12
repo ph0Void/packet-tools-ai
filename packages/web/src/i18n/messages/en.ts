@@ -20,6 +20,7 @@ import auth from "./en/auth";
 import forms from "./en/forms";
 import errors from "./en/errors";
 import toasts from "./en/toasts";
+import mcp from "./en/mcp";
 import type { Dictionary } from "./es";
 
 const en: Dictionary = {
@@ -45,6 +46,7 @@ const en: Dictionary = {
   forms,
   errors,
   toasts,
+  mcp,
 };
 
 export default en;

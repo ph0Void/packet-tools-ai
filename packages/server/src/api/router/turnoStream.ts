@@ -58,6 +58,12 @@ import {
   toDeepConnection,
   type DeepTurnContext,
 } from "@/agent/deep/context";
+import {
+  EVENTOS_MCP,
+  emitirMcpError,
+  mcpDeAlias,
+  resolverServidoresMcp,
+} from "@/agent/deep/mcpTurn";
 import { resolveMention } from "@/agent/terminal/MentionParser";
 import { buildTerminalHeaderBlock } from "@/agent/terminal/SessionContext";
 import {
@@ -93,6 +99,9 @@ export const SSE_EVENTOS = {
   terminalCommand: "terminal_command",
   handoff: "handoff",
   usage: "usage",
+  mcpServerLoading: EVENTOS_MCP.cargando,
+  mcpServerLoaded: EVENTOS_MCP.cargado,
+  mcpServerError: EVENTOS_MCP.error,
   error: "error",
   complete: "complete",
 } as const;
@@ -355,6 +364,7 @@ export type SegmentoStream =
       input: Record<string, unknown>;
       output?: string;
       status: EstadoTool;
+      mcp?: { server: string; tool: string };
     }
 
   | SegmentoPlan;
@@ -457,10 +467,11 @@ function iniciarSegmentoTool(
   id: string,
   name: string,
   input: Record<string, unknown>,
+  mcp?: { server: string; tool: string },
 ): void {
   const existente = segmentos.find((s) => s.kind === "tool" && s.id === id);
   if (!existente) {
-    segmentos.push({ kind: "tool", id, name, input, status: "running" });
+    segmentos.push({ kind: "tool", id, name, input, status: "running", ...(mcp ? { mcp } : {}) });
   }
 }
 
@@ -494,14 +505,16 @@ function cerrarSegmentoTool(
   input: Record<string, unknown>,
   output: string,
   status: EstadoTool,
+  mcp?: { server: string; tool: string },
 ): void {
   const existente = buscarSegmentoTool(segmentos, id, name);
   if (existente) {
     existente.input = input;
     existente.output = output;
     existente.status = status;
+    if (mcp) existente.mcp = mcp;
   } else {
-    segmentos.push({ kind: "tool", id, name, input, output, status });
+    segmentos.push({ kind: "tool", id, name, input, output, status, ...(mcp ? { mcp } : {}) });
   }
 }
 
@@ -765,6 +778,7 @@ export function cerrarSegmentosPendientes(
       input: segmento.input,
       output,
       status,
+      ...(segmento.mcp ? { mcp: segmento.mcp } : {}),
     });
     if (!toolExecutions.some((ejecucion) => ejecucion.id === segmento.id)) {
       toolExecutions.push({
@@ -824,6 +838,7 @@ export interface SeleccionTurno {
   terminalTail?: string;
   origin: "terminal" | "chat";
   autonomousMode: boolean;
+  mcpServerIds?: string[];
 }
 
 export interface UsuarioTurno {
@@ -842,6 +857,7 @@ export interface ChatTurno {
   totalOutputTokens: number;
   totalCachedInputTokens: number;
   totalTokens: number;
+  mcpServerIds?: unknown;
 }
 
 export interface MensajeTurno {
@@ -877,6 +893,12 @@ export function debeConservarTurnoAlCerrar(
   return approvalBroker
     .listByChat(chatId)
     .some((entry) => entry.status === "pending");
+}
+
+function slugsDeChat(valor: unknown): string[] {
+  return Array.isArray(valor)
+    ? valor.filter((item): item is string => typeof item === "string")
+    : [];
 }
 
 export async function ejecutarTurnoEnStream(
@@ -1100,6 +1122,13 @@ export async function ejecutarTurnoEnStream(
         ];
         mensajesTurno = mensajes;
 
+        const resolucionMcp = await resolverServidoresMcp({
+          menciones: mention.mcp,
+          chatMcpServerIds: seleccion.mcpServerIds ?? slugsDeChat(chat.mcpServerIds),
+          role: usuario.role,
+        });
+        for (const error of resolucionMcp.errores) emitirMcpError(send, error);
+
         registrarInicioDeTurno(contextoLog, {
           prompt: mensaje.content,
           modelo: contextoLog.modelo,
@@ -1120,6 +1149,7 @@ export async function ejecutarTurnoEnStream(
               skillRequested: mention.skill ?? null,
               chatId: chat.id,
               origin: seleccion.origin,
+              mcpServers: resolucionMcp.slugs,
             }),
             terminal: `${cabeceraTerminal}${bloqueTailTerminal}`,
 
@@ -1143,6 +1173,7 @@ export async function ejecutarTurnoEnStream(
 
           skillRequested: mention.skill ?? null,
           origin: seleccion.origin,
+          mcpServers: resolucionMcp.slugs,
           emit: send,
           signal: turnAbort.signal,
         });
@@ -1163,12 +1194,14 @@ export async function ejecutarTurnoEnStream(
           if (event.type === "tool_start") {
             const target = resolveHandoffTarget(event.name, event.input);
             if (target) send(SSE_EVENTOS.handoff, { from: "general", to: target });
+            const mcp = mcpDeAlias(event.name) ?? undefined;
             send(SSE_EVENTOS.toolCallStart, {
               id: event.id,
               name: event.name,
               input: event.input,
+              ...(mcp ? { mcp } : {}),
             });
-            iniciarSegmentoTool(streamSegments, event.id, event.name, event.input);
+            iniciarSegmentoTool(streamSegments, event.id, event.name, event.input, mcp);
             emitirTransparenciaAlIniciar(send, event.name, event.input);
             continue;
           }
@@ -1177,6 +1210,7 @@ export async function ejecutarTurnoEnStream(
               ultimoResultadoTarea = event.output;
               resultadosTarea.set(event.id, event.output);
             }
+            const mcp = mcpDeAlias(event.name) ?? undefined;
             const output = event.output.slice(0, 2000);
             const status = event.status;
             send(SSE_EVENTOS.toolCallResult, {
@@ -1185,6 +1219,7 @@ export async function ejecutarTurnoEnStream(
               input: event.input,
               output,
               status,
+              ...(mcp ? { mcp } : {}),
             });
             emitirTransparenciaAlTerminar(
               send,
@@ -1200,6 +1235,7 @@ export async function ejecutarTurnoEnStream(
               event.input,
               output,
               status,
+              mcp,
             );
             toolExecutions.push({
               id: event.id,

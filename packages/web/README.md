@@ -119,6 +119,7 @@ Roles: **USER** accede en modo lectura, **STAFF** gestiona dispositivos, topolog
 | `/dashboard/data` | Base de conocimiento RAG | USER / STAFF+ |
 | `/dashboard/jobs` | Tareas programadas (cron STANDARD/INTELLIGENT) | USER / STAFF+ |
 | `/dashboard/log` | Registros del sistema | USER / ADMIN borra |
+| `/dashboard/mcp` | Servidores MCP externos (HTTP, SSE y stdio) | STAFF+ |
 | `/dashboard/providers` | Proveedores de modelos LLM | ADMIN |
 | `/dashboard/resources` | Manual de usuario y cheat sheets | USER+ |
 | `/dashboard/skills` | Skills del agente (crear/editar STAFF+, borrar ADMIN) | USER+ |
@@ -150,6 +151,10 @@ El login vive en `AuthAction.loginAction`: guarda el token como cookie httpOnly 
 ### Chat agéntico
 
 `ChatPrincipalWraper` funciona en dos variantes (página completa y panel), con historial lateral colapsable, selector de modelo, selector de conexión, modo autónomo para STAFF/ADMIN (ejecuta acciones sin aprobación HITL), razonamiento en vivo y segmentos de texto intercalados con herramientas. Los `ToolCard` cubren las variantes HITL: solicitud de aprobación, aprobada, rechazada, expirada, `TERMINAL_REQUIRED` y error. Los mensajes admiten hasta 4 adjuntos.
+
+### Servidores MCP
+
+En `/dashboard/mcp` (STAFF/ADMIN) se conectan servidores MCP externos: se crean con el formulario (HTTP, SSE o stdio) o pegando la configuración de Claude Desktop, y se pueden probar y sincronizar para ver sus herramientas. En el chat, `@mcp:<slug>` —o el selector de servidores— limita el turno a esos servidores y cada resultado se muestra en una tarjeta propia. El panel muestra el estado de conexión, el último error y la fecha de sincronización. Las credenciales se guardan cifradas y no se muestran.
 
 ### Terminal
 

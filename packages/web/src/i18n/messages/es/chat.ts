@@ -61,11 +61,13 @@ const chat = {
     rag: "Fuerza la búsqueda en la base de conocimiento",
     web: "Fuerza una búsqueda en internet",
     skill: "Aplica una skill concreta (escribe el nombre)",
+    mcp: "Usa un servidor MCP concreto (escribe el slug)",
     plan: "Planifica sin ejecutar y te presenta opciones para elegir",
     device: "dispositivo",
     groups: {
       search: "Búsqueda",
       skills: "Skills",
+      mcp: "Servidores MCP",
       devices: "Dispositivos",
     },
   },
@@ -295,6 +297,15 @@ const chat = {
       unsaved: "El esquema «{name}» aún no está guardado.",
       diagram: "Diagrama de la topología {name}",
     },
+    mcp: {
+      error: "El servidor MCP devolvió un error",
+      errorShort: "Error del servidor MCP",
+      truncated: "Salida truncada por el servidor MCP",
+      structured: "Datos estructurados",
+      imageAlt: "Imagen devuelta por la herramienta MCP",
+      empty: "La herramienta no devolvió contenido.",
+      server: "Servidor MCP",
+    },
     approval: {
       title: "Requiere tu aprobación antes de escribir",
       dangerous:
@@ -391,6 +402,17 @@ const chat = {
   skill: {
     inUse: "Skill en uso",
     loaded: "Skill cargada",
+  },
+  mcp: {
+    loading: "Cargando servidor MCP",
+    loaded: "Servidor MCP listo",
+    error: "Servidor MCP no disponible",
+    tools: "{count} herramientas",
+    selectorTitle: "Servidores MCP",
+    selectorAria: "Servidores MCP de este chat",
+    selectorHint:
+      "Se cargan en cada turno de esta conversación. Una mención @mcp:<slug> tiene prioridad.",
+    selectorSaveFailed: "No se pudo guardar la selección de servidores MCP.",
   },
   subagent: {
     delegation: "Delegación a sub-agente",

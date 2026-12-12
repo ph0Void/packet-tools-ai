@@ -64,6 +64,9 @@ export interface ChatSession {
   attachmentCount?: number;
 
   usage?: ChatUsage | null;
+
+  /** Slugs de servidores MCP fijados a este chat (selector del composer). */
+  mcpServerIds?: string[];
 }
 
 export interface ToolExecution {
@@ -80,6 +83,18 @@ export interface ToolExecution {
     | "error";
 
   approvalId?: string;
+
+  /** Solo en tools MCP: `server` es el slug y `tool` el nombre original. */
+  mcp?: { server: string; tool: string };
+}
+
+/** Normaliza el campo opcional `mcp` de un evento SSE o de un segmento persistido. */
+export function normalizarMcpRef(raw: unknown): { server: string; tool: string } | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const m = raw as Record<string, unknown>;
+  if (typeof m.server !== "string" || !m.server) return undefined;
+  if (typeof m.tool !== "string" || !m.tool) return undefined;
+  return { server: m.server, tool: m.tool };
 }
 
 export type ReporteFormato = "PDF" | "DOCX";
@@ -331,6 +346,7 @@ export function normalizarSegmentos(
           : s.output != null
             ? JSON.stringify(s.output)
             : undefined;
+      const mcp = normalizarMcpRef(s.mcp);
       const tool: ToolExecution = {
         id: s.id,
         name: s.name,
@@ -346,6 +362,7 @@ export function normalizarSegmentos(
             ? (s.status as ToolExecution["status"])
             : "completed",
         ),
+        ...(mcp ? { mcp } : {}),
       };
       segments.push({
         kind: "tool",
@@ -372,6 +389,7 @@ function normalizeToolCalls(
         : t.output != null
           ? JSON.stringify(t.output)
           : undefined;
+    const mcp = normalizarMcpRef(t.mcp);
     const tool: ToolExecution = {
       id: typeof t.id === "string" && t.id ? t.id : `tool-${tools.length}`,
       name: t.name,
@@ -387,6 +405,7 @@ function normalizeToolCalls(
           ? (t.status as ToolExecution["status"])
           : "completed",
       ),
+      ...(mcp ? { mcp } : {}),
     };
     tools.push(finalizado ? cerrarToolPendiente(tool) : tool);
   }
@@ -497,6 +516,7 @@ export interface ToolStartEvent {
   id: string;
   name: string;
   input: Record<string, unknown>;
+  mcp?: { server: string; tool: string };
 }
 
 export interface ToolEndEvent {
@@ -505,6 +525,7 @@ export interface ToolEndEvent {
   input: Record<string, unknown>;
   output: string;
   status: "completed" | "error" | "rejected";
+  mcp?: { server: string; tool: string };
 }
 
 export type ApprovalDecision = "approved" | "rejected" | "expired";
@@ -681,6 +702,37 @@ export interface AdminActionEvent {
   result: "ok" | "error";
 }
 
+export interface McpServerLoadingEvent {
+  slug: string;
+  name: string;
+  tools: number;
+}
+
+export interface McpServerLoadedEvent {
+  slug: string;
+  name: string;
+  tools: number;
+  ms: number;
+}
+
+export interface McpServerErrorEvent {
+  slug: string;
+  name: string;
+  message: string;
+  code: string;
+}
+
+/** Estado acumulado de un servidor MCP dentro del turno en curso. */
+export interface McpServerTurno {
+  slug: string;
+  name: string;
+  estado: "cargando" | "listo" | "error";
+  tools?: number;
+  ms?: number;
+  message?: string;
+  code?: string;
+}
+
 export interface StreamChatPayload {
   content: string;
   provider?: string;
@@ -691,6 +743,9 @@ export interface StreamChatPayload {
   modelProviderId?: string;
 
   autonomousMode?: boolean;
+
+  /** Slugs MCP fijados por el selector para este turno; el backend les da prioridad sobre los del chat. */
+  mcpServerIds?: string[];
 
   terminalSessionId?: string;
 
@@ -731,6 +786,9 @@ export interface StreamChatHandlers {
   onSubagentCompleted?(e: SubagentEvent): void;
   onRagRetrieved?(e: RagRetrievedEvent): void;
   onAdminAction?(e: AdminActionEvent): void;
+  onMcpServerLoading?(e: McpServerLoadingEvent): void;
+  onMcpServerLoaded?(e: McpServerLoadedEvent): void;
+  onMcpServerError?(e: McpServerErrorEvent): void;
   onUsage?(u: ChatUsage): void;
 
   onError(msg: string, code?: string): void;
@@ -945,6 +1003,7 @@ export async function streamChatMessage(
       case "tool_call_start": {
         if (typeof data !== "object" || data === null) break;
         const d = data as Record<string, unknown>;
+        const mcpStart = normalizarMcpRef(d.mcp);
         handlers.onToolStart?.({
           id: typeof d.id === "string" ? d.id : `tool-${Date.now()}`,
           name: typeof d.name === "string" ? d.name : t.chat.api.toolFallback,
@@ -952,12 +1011,14 @@ export async function streamChatMessage(
             d.input && typeof d.input === "object"
               ? (d.input as Record<string, unknown>)
               : {},
+          ...(mcpStart ? { mcp: mcpStart } : {}),
         });
         break;
       }
       case "tool_call_result": {
         if (typeof data !== "object" || data === null) break;
         const d = data as Record<string, unknown>;
+        const mcpEnd = normalizarMcpRef(d.mcp);
         handlers.onToolEnd?.({
           id: typeof d.id === "string" ? d.id : "",
           name: typeof d.name === "string" ? d.name : t.chat.api.toolFallback,
@@ -972,6 +1033,7 @@ export async function streamChatMessage(
               : d.status === "error"
                 ? "error"
                 : "completed",
+          ...(mcpEnd ? { mcp: mcpEnd } : {}),
         });
         break;
       }
@@ -1215,6 +1277,41 @@ export async function streamChatMessage(
         });
         break;
       }
+      case "mcp_server_loading": {
+        if (typeof data !== "object" || data === null) break;
+        const d = data as Record<string, unknown>;
+        if (typeof d.slug !== "string" || !d.slug) break;
+        handlers.onMcpServerLoading?.({
+          slug: d.slug,
+          name: typeof d.name === "string" && d.name ? d.name : d.slug,
+          tools: typeof d.tools === "number" && Number.isFinite(d.tools) ? d.tools : 0,
+        });
+        break;
+      }
+      case "mcp_server_loaded": {
+        if (typeof data !== "object" || data === null) break;
+        const d = data as Record<string, unknown>;
+        if (typeof d.slug !== "string" || !d.slug) break;
+        handlers.onMcpServerLoaded?.({
+          slug: d.slug,
+          name: typeof d.name === "string" && d.name ? d.name : d.slug,
+          tools: typeof d.tools === "number" && Number.isFinite(d.tools) ? d.tools : 0,
+          ms: typeof d.ms === "number" && Number.isFinite(d.ms) ? d.ms : 0,
+        });
+        break;
+      }
+      case "mcp_server_error": {
+        if (typeof data !== "object" || data === null) break;
+        const d = data as Record<string, unknown>;
+        if (typeof d.slug !== "string" || !d.slug) break;
+        handlers.onMcpServerError?.({
+          slug: d.slug,
+          name: typeof d.name === "string" && d.name ? d.name : d.slug,
+          message: typeof d.message === "string" ? d.message : "",
+          code: typeof d.code === "string" ? d.code : "",
+        });
+        break;
+      }
       case "usage": {
         const usage = normalizarUsage(data);
         if (usage) handlers.onUsage?.(usage);
@@ -1359,6 +1456,9 @@ export function useAgentChat() {
             onSubagentCompleted: (e) => handlers.onSubagentCompleted?.(e),
             onRagRetrieved: (e) => handlers.onRagRetrieved?.(e),
             onAdminAction: (e) => handlers.onAdminAction?.(e),
+            onMcpServerLoading: (e) => handlers.onMcpServerLoading?.(e),
+            onMcpServerLoaded: (e) => handlers.onMcpServerLoaded?.(e),
+            onMcpServerError: (e) => handlers.onMcpServerError?.(e),
             onError: (msg, code) => handlers.onError?.(msg, code),
             onComplete: (m) => handlers.onComplete?.(m),
           },

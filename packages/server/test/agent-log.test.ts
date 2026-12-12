@@ -36,6 +36,7 @@ const NIVELES_AGENT_ESPERADOS = [
   "AGENT_RAG",
   "AGENT_APPROVAL",
   "AGENT_REPORT",
+  "AGENT_MCP",
 ];
 
 const NIVELES_PREEXISTENTES_ESPERADOS = [
@@ -266,12 +267,12 @@ afterAll(async () => {
 
 
 describe("agentLog / vocabulario de niveles", () => {
-  it("declara exactamente los ocho niveles AGENT_* del agente", () => {
+  it("declara exactamente los nueve niveles AGENT_* del agente", () => {
     expect(NIVELES_AGENTE_CANONICOS).toEqual(NIVELES_AGENT_ESPERADOS);
-    expect(NIVELES_AGENTE_CANONICOS).toHaveLength(8);
+    expect(NIVELES_AGENTE_CANONICOS).toHaveLength(9);
   });
 
-  it("incluye los ocho niveles del agente en NIVELES_LOG_CANONICOS sin duplicados", () => {
+  it("incluye los nueve niveles del agente en NIVELES_LOG_CANONICOS sin duplicados", () => {
     for (const level of NIVELES_AGENT_ESPERADOS) {
       expect(NIVELES_LOG_CANONICOS).toContain(level);
     }
