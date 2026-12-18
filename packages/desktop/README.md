@@ -13,8 +13,8 @@ Aplicación de escritorio de **Packet Tools**: empaqueta el backend, el frontend
 
 | Detalle | Valor |
 | --- | --- |
-| Requisitos | Windows 10/11 (x64); puertos `7531` y `3090` libres |
-| Servicios | Backend en `http://localhost:7531` y frontend en `http://localhost:3090` |
+| Requisitos | Windows 10/11 (x64); puerto `7531` libre (el frontend usa `3090` o el siguiente libre) |
+| Servicios | Backend en `http://localhost:7531` (fijo) y frontend en `http://localhost:3090` o el siguiente puerto libre |
 | Datos y configuración | `%APPDATA%\Packet Tools` (base de datos, `uploads/`, `logs/` y secreto JWT generado automáticamente) |
 | Otras plataformas | El mismo pipeline genera `AppImage` y `.deb` para Linux |
 
@@ -45,6 +45,6 @@ Los artefactos quedan en `packages/desktop/dist/`. El proceso descarga Electron,
 
 ## Solución de problemas
 
-- **"El puerto ya está en uso"**: cierra el programa que ocupe el `7531` o el `3090` (otro Packet Tools, un dev con `npm run dev`) y vuelve a abrir la aplicación.
+- **"El puerto ya está en uso"**: cierra el programa que ocupe el `7531` (otro Packet Tools, un dev con `npm run dev`) y vuelve a abrir la aplicación. Si `3090` está ocupado, el frontend elige otro automáticamente.
 - **La ventana muestra "No se pudo cargar la interfaz"**: el frontend no terminó de arrancar; revisa el log correspondiente en `%APPDATA%\Packet Tools\logs\` (`server.log`, `web.log`, `bootstrap.log`).
 - **Chat con "Autenticación requerida" o terminal en "Conectando…"**: abre siempre la aplicación desde su propia ventana (va por `localhost`); no la sustituyas por `127.0.0.1` en el navegador, la cookie de sesión no se enviaría.

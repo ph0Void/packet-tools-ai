@@ -152,16 +152,24 @@ const marker = path.join(sandbox, "args.json");
 fs.writeFileSync(
   fakeNpm,
   [
-    'import { mkdirSync, writeFileSync } from "node:fs";',
+    'import { mkdirSync, readFileSync, writeFileSync } from "node:fs";',
     'import path from "node:path";',
     "const args = process.argv.slice(2);",
     "const marker = process.env.PACKET_TOOLS_FAKE_NPM_MARKER;",
-    'if (marker) writeFileSync(marker, JSON.stringify({ args, cwd: process.cwd() }), "utf8");',
+    "const entry = { args, cwd: process.cwd() };",
+    "if (marker) {",
+    "  let calls = [];",
+    '  try { calls = JSON.parse(readFileSync(marker, "utf8")).calls ?? []; } catch {}',
+    "  calls.push(entry);",
+    '  writeFileSync(marker, JSON.stringify({ ...entry, calls }), "utf8");',
+    "}",
     "const version = process.env.PACKET_TOOLS_FAKE_NPM_INSTALL_VERSION;",
     'if (version && args.includes("install")) {',
-    '  const dir = path.join(process.cwd(), "node_modules", "@packet-tools-ai", "root");',
+    '  const spec = args.find((arg) => arg.startsWith("@packet-tools-ai/")) ?? "";',
+    '  const isApp = spec.startsWith("@packet-tools-ai/app@");',
+    '  const dir = path.join(process.cwd(), "node_modules", "@packet-tools-ai", isApp ? "app" : "root");',
     "  mkdirSync(dir, { recursive: true });",
-    '  writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "@packet-tools-ai/root", version }), "utf8");',
+    '  writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: isApp ? "@packet-tools-ai/app" : "@packet-tools-ai/root", version }), "utf8");',
     "}",
     "process.exit(0);",
     "",
@@ -216,6 +224,8 @@ if (process.platform === "win32") {
 
 const stableVersion = "99.0.0";
 const nextVersion = "100.0.0";
+const appStableVersion = "1.0.1";
+const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const otherHost = "127.0.0.1";
 
 const registry = http.createServer((req, res) => {
@@ -228,6 +238,26 @@ const registry = http.createServer((req, res) => {
   if (url.startsWith("/dist-tags-empty")) {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ latest: stableVersion }));
+    return;
+  }
+  if (url.startsWith("/app-latest")) {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ version: appStableVersion }));
+    return;
+  }
+  if (url.startsWith("/app-dist-tags")) {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ latest: appStableVersion }));
+    return;
+  }
+  if (url.startsWith("/root-current-latest")) {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ version: pkg.version }));
+    return;
+  }
+  if (url.startsWith("/root-current-tags")) {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ latest: pkg.version, next: nextVersion }));
     return;
   }
   res.writeHead(200, { "content-type": "application/json" });
@@ -316,6 +346,8 @@ const readMarker = () => {
     return null;
   }
 };
+const normalizeDir = (value) =>
+  String(value ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
 const withYes = await runCli(["update", "--yes"]);
 let captured = readMarker();
@@ -404,6 +436,160 @@ check(
   `status=${checkOnly.status} ${JSON.stringify(checkOnly.stdout.slice(-160))}`,
 );
 
+const appRuntimeDir = path.join(sandbox, "app-runtime");
+const appPackageDir = path.join(appRuntimeDir, "node_modules", "@packet-tools-ai", "app");
+const writeFakeApp = (version = "1.0.0") => {
+  fs.mkdirSync(path.join(appPackageDir, "bin"), { recursive: true });
+  fs.writeFileSync(
+    path.join(appPackageDir, "package.json"),
+    JSON.stringify({
+      name: "@packet-tools-ai/app",
+      version,
+      bin: { "packet-tools-ai-app": "bin/launch.mjs" },
+    }),
+    "utf8",
+  );
+  fs.writeFileSync(path.join(appPackageDir, "bin", "launch.mjs"), 'console.log("APP OK");\n', "utf8");
+};
+const appEnv = { PACKET_TOOLS_APP_RUNTIME_DIR: appRuntimeDir };
+
+writeFakeApp("1.0.0");
+fs.rmSync(marker, { force: true });
+const appJson = await runCli(["update", "--json"], appEnv);
+const appPayload = JSON.parse(appJson.stdout);
+check(
+  "update --json con app managed detecta la app y su actualización",
+  appJson.status === 0 &&
+    appPayload.app?.installed === true &&
+    appPayload.app?.kind === "managed" &&
+    normalizeDir(appPayload.app?.dir) === normalizeDir(appPackageDir) &&
+    appPayload.app?.current === "1.0.0" &&
+    appPayload.app?.latest === stableVersion &&
+    appPayload.app?.updateAvailable === true &&
+    String(appPayload.app?.action).includes("@packet-tools-ai/app@latest"),
+  `status=${appJson.status} payload=${JSON.stringify(appPayload)}`,
+);
+check(
+  "update --json con app devuelve claves top-level esperadas",
+  JSON.stringify(Object.keys(appPayload).sort()) ===
+    JSON.stringify(["action", "app", "current", "latest", "mode", "updateAvailable"]) &&
+    !/\u001b\[/.test(appJson.stdout),
+  JSON.stringify(Object.keys(appPayload)),
+);
+check(
+  "update --json con app managed no invoca npm",
+  !fs.existsSync(marker),
+  `marker=${fs.existsSync(marker)}`,
+);
+
+fs.rmSync(marker, { force: true });
+const appCheck = await runCli(["update", "--check", "--json"], appEnv);
+const appCheckPayload = JSON.parse(appCheck.stdout);
+check(
+  "update --check --json con app managed informa la app sin invocar npm",
+  appCheck.status === 0 &&
+    appCheckPayload.app?.installed === true &&
+    appCheckPayload.app?.kind === "managed" &&
+    appCheckPayload.app?.current === "1.0.0" &&
+    appCheckPayload.app?.latest === stableVersion &&
+    appCheckPayload.app?.updateAvailable === true &&
+    String(appCheckPayload.app?.action).includes("@packet-tools-ai/app@latest") &&
+    !fs.existsSync(marker),
+  `status=${appCheck.status} payload=${JSON.stringify(appCheckPayload)}`,
+);
+
+writeFakeApp("1.0.0");
+fs.rmSync(marker, { force: true });
+const appYes = await runCli(["update", "--yes"], {
+  ...appEnv,
+  PACKET_TOOLS_FAKE_NPM_INSTALL_VERSION: stableVersion,
+});
+const appYesCaptured = readMarker();
+const appYesOutput = `${appYes.stdout}${appYes.stderr}`;
+const appYesRootCall = appYesCaptured?.calls?.[0];
+const appYesAppCall = appYesCaptured?.calls?.find((call) =>
+  JSON.stringify(call.args).includes("@packet-tools-ai/app@"),
+);
+check(
+  "update --yes actualiza root y app managed informando ambas",
+  appYes.status === 0 &&
+    appYesOutput.includes("Actualización disponible") &&
+    appYesOutput.includes("App web actualizada") &&
+    (appYesCaptured?.calls?.length ?? 0) >= 2,
+  `status=${appYes.status} ${JSON.stringify(appYesOutput.slice(-200))}`,
+);
+check(
+  "update --yes ejecuta npm para root en modo global",
+  JSON.stringify(appYesRootCall?.args) === JSON.stringify(["install", "-g", `${ROOT_PACKAGE}@latest`]),
+  `args=${JSON.stringify(appYesRootCall?.args)}`,
+);
+check(
+  "update --yes instala la app managed con --no-audit --no-fund",
+  Boolean(appYesAppCall) &&
+    JSON.stringify(appYesAppCall.args) ===
+      JSON.stringify(["install", "--no-audit", "--no-fund", "@packet-tools-ai/app@latest"]) &&
+    normalizeDir(appYesAppCall.cwd) === normalizeDir(appRuntimeDir),
+  `call=${JSON.stringify(appYesAppCall)}`,
+);
+check(
+  "update --yes deja como última llamada la actualización de la app",
+  JSON.stringify(appYesCaptured?.args) ===
+    JSON.stringify(["install", "--no-audit", "--no-fund", "@packet-tools-ai/app@latest"]) &&
+    normalizeDir(appYesCaptured?.cwd) === normalizeDir(appRuntimeDir),
+  `marker=${JSON.stringify(appYesCaptured)}`,
+);
+
+writeFakeApp("1.0.0");
+const appPreEnv = {
+  ...appEnv,
+  PACKET_TOOLS_REGISTRY_URL: `${baseUrl}/root-current-latest`,
+  PACKET_TOOLS_REGISTRY_TAGS_URL: `${baseUrl}/root-current-tags`,
+  PACKET_TOOLS_APP_REGISTRY_URL: `${baseUrl}/app-latest`,
+  PACKET_TOOLS_APP_REGISTRY_TAGS_URL: `${baseUrl}/app-dist-tags`,
+};
+fs.rmSync(marker, { force: true });
+const appPreJson = await runCli(["update", "--json", "--pre"], appPreEnv);
+const appPrePayload = JSON.parse(appPreJson.stdout);
+check(
+  "update --json --pre usa el tag propio de la app (latest) aunque root use next",
+  appPreJson.status === 0 &&
+    appPrePayload.updateAvailable === true &&
+    appPrePayload.latest === nextVersion &&
+    appPrePayload.action === `npm install -g ${ROOT_PACKAGE}@next` &&
+    appPrePayload.app?.installed === true &&
+    appPrePayload.app?.current === "1.0.0" &&
+    appPrePayload.app?.latest === appStableVersion &&
+    appPrePayload.app?.updateAvailable === true &&
+    String(appPrePayload.app?.action).includes("@packet-tools-ai/app@latest") &&
+    !String(appPrePayload.app?.action).includes("@next"),
+  `status=${appPreJson.status} payload=${JSON.stringify(appPrePayload)}`,
+);
+check(
+  "update --json --pre no invoca npm",
+  !fs.existsSync(marker),
+  `marker=${fs.existsSync(marker)}`,
+);
+
+fs.rmSync(marker, { force: true });
+const appPreYes = await runCli(["update", "--yes", "--pre"], {
+  ...appPreEnv,
+  PACKET_TOOLS_FAKE_NPM_INSTALL_VERSION: appStableVersion,
+});
+const appPreCaptured = readMarker();
+const appPreRootCall = appPreCaptured?.calls?.[0];
+const appPreAppCall = appPreCaptured?.calls?.find((call) =>
+  JSON.stringify(call.args).includes("@packet-tools-ai/app@"),
+);
+check(
+  "update --yes --pre instala root con @next pero la app con @latest",
+  appPreYes.status === 0 &&
+    JSON.stringify(appPreRootCall?.args) === JSON.stringify(["install", "-g", `${ROOT_PACKAGE}@next`]) &&
+    JSON.stringify(appPreAppCall?.args) ===
+      JSON.stringify(["install", "--no-audit", "--no-fund", "@packet-tools-ai/app@latest"]) &&
+    !JSON.stringify(appPreAppCall?.args).includes("@next"),
+  `status=${appPreYes.status} root=${JSON.stringify(appPreRootCall?.args)} app=${JSON.stringify(appPreAppCall?.args)}`,
+);
+
 const projectDir = path.join(sandbox, "proj");
 const projectRoot = path.join(projectDir, "node_modules", "@packet-tools-ai", "root");
 const projectSub = path.join(projectDir, "sub");
@@ -429,7 +615,6 @@ check(
 fs.rmSync(marker, { force: true });
 const localUnverified = await runCli(["update", "--yes"], localEnv, { cli: projectCli, cwd: projectSub });
 const unverifiedCaptured = readMarker();
-const normalizeDir = (value) => String(value ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 check(
   "E2E local: update --yes sin resultado verificable sale 0 e informa unverified",
   localUnverified.status === 0 &&

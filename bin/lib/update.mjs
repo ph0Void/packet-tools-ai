@@ -1,33 +1,27 @@
-import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { ROOT_PACKAGE } from "../config.mjs";
+import { APP_PACKAGE, ROOT_PACKAGE } from "../config.mjs";
+import {
+  appInstallCommand,
+  appStartHint,
+  ensureAppRuntime,
+  findInstalledApp,
+  readInstalledAppVersion,
+} from "./app.mjs";
 import { t } from "./i18n.mjs";
 import { askConfirm } from "./prompt.mjs";
+import { runNpmInstall } from "./spawn.mjs";
 import {
   compareVersions,
   detectInstallMode,
   installCommandFor,
   isPrerelease,
   parseVersion,
+  primaryBinName,
   projectRootFor,
+  readGlobalRoot,
 } from "./version.mjs";
-
-const INSTALL_TIMEOUT_MS = 5 * 60 * 1000;
-
-function installTimeoutMs() {
-  const parsed = Number.parseInt(String(process.env.PACKET_TOOLS_INSTALL_TIMEOUT_MS ?? ""), 10);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : INSTALL_TIMEOUT_MS;
-}
-
-function shellQuote(value) {
-  const text = String(value);
-  if (process.platform === "win32") {
-    return `"${text.replace(/"/g, '""')}"`;
-  }
-  return `'${text.replace(/'/g, "'\\''")}'`;
-}
 
 function defaultRegistryUrl() {
   const override = String(process.env.PACKET_TOOLS_REGISTRY_URL ?? "").trim();
@@ -39,6 +33,22 @@ function defaultTagsUrl() {
   const override = String(process.env.PACKET_TOOLS_REGISTRY_TAGS_URL ?? "").trim();
   if (override) return override;
   return `https://registry.npmjs.org/-/package/${encodeURIComponent(ROOT_PACKAGE)}/dist-tags`;
+}
+
+function appRegistryUrl() {
+  const override = String(process.env.PACKET_TOOLS_APP_REGISTRY_URL ?? "").trim();
+  if (override) return override;
+  const rootOverride = String(process.env.PACKET_TOOLS_REGISTRY_URL ?? "").trim();
+  if (rootOverride) return rootOverride;
+  return `https://registry.npmjs.org/${encodeURIComponent(APP_PACKAGE)}/latest`;
+}
+
+function appTagsUrl() {
+  const override = String(process.env.PACKET_TOOLS_APP_REGISTRY_TAGS_URL ?? "").trim();
+  if (override) return override;
+  const rootOverride = String(process.env.PACKET_TOOLS_REGISTRY_TAGS_URL ?? "").trim();
+  if (rootOverride) return rootOverride;
+  return `https://registry.npmjs.org/-/package/${encodeURIComponent(APP_PACKAGE)}/dist-tags`;
 }
 
 async function fetchJson(url, { timeoutMs = 10000, fetchImpl = fetch } = {}) {
@@ -125,27 +135,13 @@ function installArgs(mode, tag = "latest") {
   return ["install", "-g", spec];
 }
 
-function startCommandFor(mode) {
-  if (mode === "local") return "npx packet-tools-ai";
+export function startCommandFor(mode, { binName = "packet-tools-ai" } = {}) {
+  if (mode === "local") return `npx ${binName}`;
   if (mode === "npx") return installCommandFor("npx");
-  return "packet-tools-ai";
+  return binName;
 }
 
-function readGlobalRoot() {
-  const command = ["npm", "root", "-g"].map(shellQuote).join(" ");
-  try {
-    return execFileSync(command, {
-      shell: true,
-      timeout: 10000,
-      stdio: ["ignore", "pipe", "ignore"],
-      encoding: "utf8",
-    }).trim();
-  } catch {
-    return "";
-  }
-}
-
-function detectMode(packageRoot) {
+export function detectMode(packageRoot, { globalRoot } = {}) {
   const userAgent = String(process.env.npm_config_user_agent ?? "");
   const npmConfigGlobal = String(process.env.npm_config_global ?? "");
   const normalized = String(packageRoot ?? "").replace(/\\/g, "/");
@@ -153,12 +149,14 @@ function detectMode(packageRoot) {
     npmConfigGlobal.trim() === "true" ||
     userAgent.includes("npx") ||
     /(^|\/)_npx(\/|$)/.test(normalized);
+  const resolvedGlobalRoot =
+    globalRoot !== undefined ? globalRoot : skipGlobalRoot ? "" : readGlobalRoot();
   return detectInstallMode({
     packageRoot,
     cwd: process.cwd(),
     userAgent,
     npmConfigGlobal,
-    globalRoot: skipGlobalRoot ? "" : readGlobalRoot(),
+    globalRoot: resolvedGlobalRoot,
   });
 }
 
@@ -174,71 +172,6 @@ function currentVersion(packageRoot) {
 
 function isInteractive() {
   return Boolean(process.stdin.isTTY && process.stdout.isTTY);
-}
-
-function killTree(child, signal) {
-  if (!child?.pid) return;
-  try {
-    if (process.platform === "win32") {
-      spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
-      return;
-    }
-    try {
-      process.kill(-child.pid, signal);
-    } catch {
-      child.kill(signal);
-    }
-  } catch {}
-}
-
-function spawnInstall(command, args, cwd) {
-  return new Promise((resolve) => {
-    let settled = false;
-    let timedOut = false;
-    let timer = null;
-    let killTimer = null;
-    let child;
-    const onSigint = () => {
-      killTree(child, "SIGINT");
-      finish(130);
-    };
-    const onSigterm = () => {
-      killTree(child, "SIGTERM");
-      finish(143);
-    };
-    const finish = (result) => {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      if (killTimer) clearTimeout(killTimer);
-      process.removeListener("SIGINT", onSigint);
-      process.removeListener("SIGTERM", onSigterm);
-      resolve(result);
-    };
-    try {
-      const line = [command, ...args].map(shellQuote).join(" ");
-      child = spawn(line, {
-        stdio: "inherit",
-        shell: true,
-        cwd,
-        detached: process.platform !== "win32",
-      });
-    } catch {
-      finish(1);
-      return;
-    }
-    process.on("SIGINT", onSigint);
-    process.on("SIGTERM", onSigterm);
-    child.on("error", (error) => finish(error?.code === "ENOENT" ? "ENOENT" : 1));
-    child.on("exit", (code) => finish(timedOut ? 1 : code === 127 ? "ENOENT" : code ?? 1));
-    timer = setTimeout(() => {
-      timedOut = true;
-      killTree(child, "SIGTERM");
-      killTimer = setTimeout(() => finish(1), 1000);
-      killTimer.unref?.();
-    }, installTimeoutMs());
-    timer.unref?.();
-  });
 }
 
 function readInstalledVersion(mode, baseDir) {
@@ -281,31 +214,118 @@ function usageText() {
     "  packet-tools-ai update --yes",
     "  packet-tools-ai update --pre",
     "  packet-tools-ai update --help",
+    t("update.usage.app"),
   ].join("\n");
 }
 
 function computeUpdateAvailable(current, latest, pre) {
+  if (!latest || !parseVersion(latest)) return false;
   if (isPrerelease(latest) && !isPrerelease(current) && !pre) return false;
   return compareVersions(latest, current) > 0;
 }
 
-function statusPayload({ current, latest, updateAvailable, mode, action, error }) {
-  const payload = { current, latest, updateAvailable, mode, action };
-  if (error !== undefined) payload.error = error;
-  return payload;
+function appTagFor(latest) {
+  return isPrerelease(latest) ? "next" : "latest";
 }
 
-async function performInstall({ mode, tag, latest, cwd, out, err }) {
-  const npmBin = process.env.PACKET_TOOLS_NPM_BIN || "npm";
-  const args = installArgs(mode, tag);
-  const manual = installCommandFor(mode, { tag });
-  if (/[\\/]/.test(npmBin) && !existsSync(npmBin)) {
-    err(t("update.npmMissing"));
-    err(t("update.manual", { command: manual }));
-    return 1;
+function appStatus(info, { latest = null, tag = "latest", updateAvailable = false, error } = {}) {
+  const status = {
+    installed: Boolean(info),
+    kind: info?.kind ?? null,
+    dir: info?.packageDir ?? null,
+    current: info?.version ?? null,
+    latest,
+    updateAvailable,
+    action:
+      updateAvailable && info && info.kind !== "local" ? appInstallCommand(info.kind, tag) : null,
+  };
+  if (error) status.error = error;
+  return status;
+}
+
+export async function getUpdateStatus({
+  packageRoot = process.cwd(),
+  pre = false,
+  timeoutMs = 10000,
+  fetchImpl = fetch,
+} = {}) {
+  const root = String(packageRoot ?? process.cwd());
+  const current = currentVersion(root);
+  const globalRoot = readGlobalRoot({ timeoutMs: Math.min(timeoutMs, 2000) });
+  const mode = detectMode(root, { globalRoot });
+  const installedApp = findInstalledApp({ globalRoot });
+
+  const rootPromise = resolveLatestVersion({
+    pre,
+    stableUrl: defaultRegistryUrl(),
+    tagsUrl: defaultTagsUrl(),
+    timeoutMs,
+    fetchImpl,
+  });
+  const appPromise = installedApp
+    ? resolveLatestVersion({
+        pre,
+        stableUrl: appRegistryUrl(),
+        tagsUrl: appTagsUrl(),
+        timeoutMs,
+        fetchImpl,
+      }).then(
+        (result) => ({ result }),
+        (error) => ({ error: error?.message ?? String(error) }),
+      )
+    : Promise.resolve(null);
+
+  const [resolved, appResolved] = await Promise.all([rootPromise, appPromise]);
+  const { version: latest, tag } = resolved;
+  const updateAvailable = computeUpdateAvailable(current, latest, pre);
+
+  let app;
+  if (!installedApp) {
+    app = appStatus(null);
+  } else if (appResolved?.error) {
+    app = appStatus(installedApp, { error: appResolved.error });
+  } else {
+    const appLatest = appResolved?.result?.version ?? null;
+    const appTag = appResolved?.result?.tag ?? "latest";
+    const appUpdateAvailable = computeUpdateAvailable(installedApp.version ?? "0.0.0", appLatest, pre);
+    app = appStatus(installedApp, { latest: appLatest, tag: appTag, updateAvailable: appUpdateAvailable });
   }
+
+  return {
+    current,
+    latest,
+    tag,
+    updateAvailable,
+    mode,
+    action: buildUpdateAction({ mode, updateAvailable, tag }),
+    app,
+  };
+}
+
+export async function checkForMenuUpdates({
+  packageRoot = process.cwd(),
+  timeoutMs = 2000,
+  pre = false,
+} = {}) {
+  try {
+    const status = await getUpdateStatus({ packageRoot, timeoutMs, pre });
+    return {
+      current: status.current,
+      latest: status.latest,
+      updateAvailable: status.updateAvailable,
+      mode: status.mode,
+      action: status.action,
+      app: status.app,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function performInstall({ mode, tag, latest, cwd, out, err, binName }) {
+  const manual = installCommandFor(mode, { tag });
   out(t("update.running", { command: manual }));
-  const code = await spawnInstall(npmBin, args, cwd);
+  const code = await runNpmInstall(installArgs(mode, tag), { cwd });
   if (code === "ENOENT") {
     err(t("update.npmMissing"));
     err(t("update.manual", { command: manual }));
@@ -317,13 +337,91 @@ async function performInstall({ mode, tag, latest, cwd, out, err }) {
     return 1;
   }
   const installed = readInstalledVersion(mode, cwd);
-  const command = startCommandFor(mode);
+  const command = startCommandFor(mode, { binName });
   if (installed && compareVersions(installed, latest) >= 0) {
     out(t("update.success", { version: installed, command }));
     return 0;
   }
   out(t("update.unverified", { version: installed ?? t("update.versionUnknown"), command }));
   return 0;
+}
+
+async function performAppInstall({ app, latest, mode, binName, out, err }) {
+  const appTag = appTagFor(app.latest);
+  const manual = appInstallCommand(app.kind, appTag);
+  let cwd;
+  try {
+    cwd = app.kind === "managed" ? ensureAppRuntime() : process.cwd();
+  } catch (error) {
+    err(error?.message ?? String(error));
+    err(t("update.app.manual", { command: manual }));
+    return 1;
+  }
+  const args =
+    app.kind === "managed"
+      ? ["install", "--no-audit", "--no-fund", `${APP_PACKAGE}@${appTag}`]
+      : ["install", "-g", `${APP_PACKAGE}@${appTag}`];
+  out(t("update.app.running", { command: manual }));
+  const code = await runNpmInstall(args, { cwd });
+  if (code === "ENOENT") {
+    err(t("update.npmMissing"));
+    err(t("update.app.manual", { command: manual }));
+    return 1;
+  }
+  if (code !== 0) {
+    err(t("update.app.failed", { code }));
+    err(t("update.app.manual", { command: manual }));
+    return 1;
+  }
+  const installed = readInstalledAppVersion({ kind: app.kind, packageDir: app.dir });
+  const command = appStartHint(mode, { binName });
+  if (installed && compareVersions(installed, latest) >= 0) {
+    out(t("update.app.success", { version: installed, command }));
+    return 0;
+  }
+  out(t("update.app.unverified", { version: installed ?? t("update.versionUnknown"), command }));
+  return 0;
+}
+
+function printAppStatus(app, out) {
+  if (!app.installed) {
+    out(t("update.app.notInstalled"));
+    return;
+  }
+  out(
+    t("update.app.installed", {
+      kind: app.kind,
+      dir: app.dir,
+      version: app.current ?? t("update.versionUnknown"),
+    }),
+  );
+  if (app.latest) out(t("update.app.latest", { version: app.latest }));
+  if (app.error) out(t("update.app.checkFailed", { error: app.error }));
+}
+
+async function applyUpdates({
+  rootInstallable,
+  appInstallable,
+  rootPendingUnknown,
+  mode,
+  tag,
+  latest,
+  app,
+  installDir,
+  binName,
+  out,
+  err,
+}) {
+  let failed = rootPendingUnknown;
+  if (rootInstallable) {
+    const code = await performInstall({ mode, tag, latest, cwd: installDir, out, err, binName });
+    if (code !== 0) failed = true;
+  }
+  if (appInstallable) {
+    const code = await performAppInstall({ app, latest: app.latest, mode, binName, out, err });
+    if (code !== 0) failed = true;
+  }
+  return failed ? 1 : 0;
 }
 
 export async function runUpdate({
@@ -345,60 +443,85 @@ export async function runUpdate({
 
   const current = currentVersion(packageRoot);
   const mode = detectMode(packageRoot);
+  const binName = primaryBinName(packageRoot);
   const installDir =
     mode === "local" ? projectRootFor(packageRoot) || process.cwd() : process.cwd();
 
   if (!options.json) out(t("update.checking"));
 
-  let latest;
-  let tag;
+  let status;
   try {
-    ({ version: latest, tag } = await resolveLatestVersion({ pre: options.pre }));
+    status = await getUpdateStatus({ packageRoot, pre: options.pre });
   } catch (error) {
     const message = error?.message ?? String(error);
     if (options.json) {
-      out(JSON.stringify(statusPayload({ current, latest: null, updateAvailable: false, mode, action: null, error: message })));
+      out(
+        JSON.stringify({
+          current,
+          latest: null,
+          updateAvailable: false,
+          mode,
+          action: null,
+          error: message,
+          app: null,
+        }),
+      );
     } else {
       err(t("update.offline", { error: message }));
     }
     return 1;
   }
 
-  const updateAvailable = computeUpdateAvailable(current, latest, options.pre);
-  const action = buildUpdateAction({ mode, updateAvailable, tag });
-
+  const { latest, tag, updateAvailable, action, app } = status;
   if (options.json) {
-    out(JSON.stringify(statusPayload({ current, latest, updateAvailable, mode, action })));
+    out(JSON.stringify({ current, latest, updateAvailable, mode, action, app }));
     return 0;
   }
 
   out(t("update.current", { version: current }));
   out(t("update.latest", { version: latest }));
   out(t(`update.mode.${mode}`));
+  printAppStatus(app, out);
 
-  if (!updateAvailable) {
+  const rootInstallable = updateAvailable && mode !== "npx" && mode !== "unknown";
+  const appInstallable = Boolean(
+    app.installed && app.updateAvailable && (app.kind === "managed" || app.kind === "global"),
+  );
+  const rootPendingUnknown = updateAvailable && mode === "unknown";
+
+  if (!updateAvailable && !appInstallable) {
     out(t("update.none", { current, latest }));
+    if (app.installed) out(t("update.app.none", { version: app.current ?? t("update.versionUnknown") }));
     return 0;
   }
 
-  out(t("update.available", { current, latest }));
+  if (updateAvailable) out(t("update.available", { current, latest }));
+  if (appInstallable) out(t("update.app.available", { current: app.current, latest: app.latest }));
   if (options.check) return 0;
 
-  if (mode === "npx") {
+  if (updateAvailable && mode === "npx") {
     out(t("update.npxHint", { command: installCommandFor("npx") }));
-    return 0;
+  }
+  if (rootPendingUnknown) {
+    out(t("update.manual", { command: installCommandFor("unknown", { tag }) }));
   }
 
-  if (mode === "unknown") {
-    out(t("update.manual", { command: installCommandFor(mode, { tag }) }));
-    return 1;
-  }
+  if (!rootInstallable && !appInstallable) return rootPendingUnknown ? 1 : 0;
 
-  const command = action ?? installCommandFor(mode, { tag });
-
-  if (options.yes) {
-    return performInstall({ mode, tag, latest, cwd: installDir, out, err });
-  }
+  const updates = {
+    rootInstallable,
+    appInstallable,
+    rootPendingUnknown,
+    mode,
+    tag,
+    latest,
+    app,
+    installDir,
+    binName,
+    out,
+    err,
+  };
+  if (options.yes) return applyUpdates(updates);
 
   if (isInteractive()) {
     const confirmed = await askConfirm(t("update.confirm"));
@@ -406,9 +529,12 @@ export async function runUpdate({
       out(t("update.cancelled"));
       return 0;
     }
-    return performInstall({ mode, tag, latest, cwd: installDir, out, err });
+    return applyUpdates(updates);
   }
 
-  out(t("update.manual", { command }));
+  if (rootInstallable) out(t("update.manual", { command: action ?? installCommandFor(mode, { tag }) }));
+  if (appInstallable) {
+    out(t("update.app.manual", { command: appInstallCommand(app.kind, appTagFor(app.latest)) }));
+  }
   return 1;
 }

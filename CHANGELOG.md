@@ -2,6 +2,15 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.3.11 — 2026-12-18
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.11.
+
+- **Web app launcher self-heals native ABI mismatches**: `@packet-tools-ai/app` checks `better-sqlite3` before boot and runs `npm rebuild better-sqlite3` automatically when the binary was compiled for another Node version (common after upgrading Node with an npx cache), then retries.
+- **Persistent web install and updater**: the CLI installs the web app persistently in `~/.packet-tools/app-runtime` when missing, prints the configured relaunch command, and `update` now detects and updates the installed web app (root and app use their own npm tag). `update --json` includes an `app` object.
+- **Update menu and version notice**: the interactive menu adds an **Update** option and warns when a newer root or web app version is available on npm.
+- **Dynamic frontend port and local CORS**: the backend stays on 7531 while the web frontend (npm app and desktop) takes 3090 or the next free port; the backend accepts local `localhost`/`127.0.0.1`/`::1` origins on any port while external origins remain blocked unless listed in `CORS_ORIGINS`.
+
 ## v1.3.10 — 2026-12-18
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.10.

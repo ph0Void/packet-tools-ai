@@ -62,6 +62,30 @@ function isPortAvailable(port) {
     testServer.listen(port, "127.0.0.1");
   });
 }
+async function findFreePort(startPort, exclude = [], maxTries = 50) {
+  const excluded = new Set(exclude.map(Number));
+  for (let offset = 0; offset < maxTries; offset += 1) {
+    const candidate = startPort + offset;
+    if (candidate >= 65536 || excluded.has(candidate)) continue;
+    if (await isPortAvailable(candidate)) return candidate;
+  }
+  return new Promise((resolve, reject) => {
+    const acquire = () => {
+      const testServer = net.createServer();
+      testServer.unref();
+      testServer.once("error", reject);
+      testServer.once("listening", () => {
+        const { port } = testServer.address();
+        testServer.close(() => {
+          if (excluded.has(port)) acquire();
+          else resolve(port);
+        });
+      });
+      testServer.listen(0, "127.0.0.1");
+    };
+    acquire();
+  });
+}
 function readLastLines(logPath, limit = 40) {
   try {
     const lines = fs.readFileSync(logPath, "utf8").trimEnd().split(/\r?\n/);
@@ -287,18 +311,31 @@ async function startProduction() {
   fs.mkdirSync(logsDir, { recursive: true });
   const buildInfo = readBuildInfo(appResources);
   const serverPort = Number(buildInfo.serverPort) || DEFAULT_SERVER_PORT;
-  const webPort = Number(buildInfo.webPort) || DEFAULT_WEB_PORT;
-  for (const port of [serverPort, webPort]) {
-    if (!(await isPortAvailable(port))) {
-      dialog.showErrorBox(
-        "Puerto ocupado",
-        `El puerto ${port} ya está en uso por otro programa.\n\n` +
-          `Cierra ese programa y vuelve a abrir ${APP_NAME}.`,
-      );
-      app.exit(1);
-      return;
-    }
+  const requestedWebPort = Number(buildInfo.webPort) || DEFAULT_WEB_PORT;
+  if (!(await isPortAvailable(serverPort))) {
+    dialog.showErrorBox(
+      "Puerto ocupado",
+      `El puerto ${serverPort} ya está en uso por otro programa.\n\n` +
+        `Cierra ese programa y vuelve a abrir ${APP_NAME}.`,
+    );
+    app.exit(1);
+    return;
   }
+  const webPort = await findFreePort(requestedWebPort, [serverPort]);
+  if (webPort !== requestedWebPort) {
+    log(`El puerto ${requestedWebPort} del frontend está ocupado; usando ${webPort}.`);
+  }
+  const corsOrigins = [
+    ...String(process.env.CORS_ORIGINS || "")
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter(Boolean),
+    `http://localhost:${webPort}`,
+    `http://127.0.0.1:${webPort}`,
+    `http://localhost:${serverPort}`,
+    `http://127.0.0.1:${serverPort}`,
+  ];
+  const corsOriginsValue = [...new Set(corsOrigins)].join(",");
   const dbPath = path.join(userDir, "packet_tool_database.db");
   const jwtSecret = getJwtSecret(userDir);
   const nodeBinary = resolveNode(appResources);
@@ -340,6 +377,8 @@ async function startProduction() {
     {
       NODE_ENV: "production",
       SERVER_PORT: String(serverPort),
+      PORT: String(webPort),
+      CORS_ORIGINS: corsOriginsValue,
       DATABASE_URL: `file:${dbPath}`,
       JWT_SECRET: jwtSecret,
       NAME: buildInfo.name,

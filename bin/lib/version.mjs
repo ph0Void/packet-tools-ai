@@ -1,6 +1,26 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { ROOT_PACKAGE } from "../config.mjs";
+import { isSandboxed } from "./paths.mjs";
 
 const VERSION_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+
+export function shellQuote(value) {
+  const text = String(value);
+  if (process.platform === "win32") {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return `'${text.replace(/'/g, "'\\''")}'`;
+}
+
+export function shellCommandToken(value) {
+  const text = String(value);
+  if (process.platform !== "win32") return shellQuote(text);
+  if (/[\s&|<>^()"]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
 
 export function parseVersion(value) {
   if (value === null || value === undefined) return null;
@@ -95,4 +115,46 @@ export function installCommandFor(mode, { tag = "latest" } = {}) {
   if (mode === "local") return `npm install ${spec}`;
   if (mode === "npx") return `npx -y --package=${spec} packet-tools-ai`;
   return `npm install -g ${spec}`;
+}
+
+let globalRootCache = null;
+
+export function readGlobalRoot({ timeoutMs = 10000 } = {}) {
+  const hasOverride = Object.prototype.hasOwnProperty.call(process.env, "PACKET_TOOLS_GLOBAL_ROOT");
+  const override = hasOverride ? String(process.env.PACKET_TOOLS_GLOBAL_ROOT ?? "").trim() : "";
+  const sandboxed = isSandboxed();
+  const key = hasOverride ? `env:${override}` : sandboxed ? "sandbox:" : "npm:";
+  if (globalRootCache && globalRootCache.key === key) return globalRootCache.value;
+  if (hasOverride || sandboxed) {
+    const value = hasOverride ? override : "";
+    globalRootCache = { key, value };
+    return value;
+  }
+  const command = [shellCommandToken("npm"), "root", "-g"].join(" ");
+  let value;
+  try {
+    value = execFileSync(command, {
+      shell: true,
+      timeout: timeoutMs,
+      stdio: ["ignore", "pipe", "ignore"],
+      encoding: "utf8",
+    }).trim();
+  } catch {
+    return "";
+  }
+  globalRootCache = { key, value };
+  return value;
+}
+
+export function primaryBinName(packageRoot) {
+  try {
+    const bin = JSON.parse(readFileSync(path.join(packageRoot, "package.json"), "utf8")).bin;
+    if (typeof bin === "string" && bin) return bin;
+    if (bin && typeof bin === "object" && !Array.isArray(bin)) {
+      if (bin["packet-tools-ai"]) return "packet-tools-ai";
+      const [first] = Object.keys(bin);
+      if (first) return first;
+    }
+  } catch {}
+  return "packet-tools-ai";
 }

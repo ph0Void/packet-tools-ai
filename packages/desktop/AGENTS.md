@@ -56,7 +56,7 @@ It runs `packages/desktop/scripts/build.mjs` and leaves artifacts in `packages/d
 
 ## Ports
 
-- Backend `7531`, web `3090` (`build-info.json`). The web bakes `NEXT_PUBLIC_BACKEND_URL` at build time; do not change it at runtime.
+- Backend is fixed at `7531`. The web starts at `3090` (`build-info.json`'s `webPort` is only the preferred port) and takes the next free port if busy. The real web port is passed to the web as `PORT` and its origin to the backend as `CORS_ORIGINS`, so a fallback port is accepted. The web bakes `NEXT_PUBLIC_BACKEND_URL` at build time; do not change it at runtime.
 - **The UI is served and opened via `localhost`, never `127.0.0.1`**: the web compiles `NEXT_PUBLIC_BACKEND_URL=http://localhost:7531` and the session cookie is host-only (no `domain`). If the page lived on `127.0.0.1`, the browser would not send the cookie to the backend and chat SSE (401 "Autenticación requerida") and Socket.IO (NavBar "Desconectado", terminal stuck on "Conectando…") would fail. The web server's `HOSTNAME=::` is dual-stack so `localhost` works over IPv4 and IPv6.
 
 ## Gotchas
