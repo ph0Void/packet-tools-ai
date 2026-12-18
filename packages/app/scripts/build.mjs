@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { builtinModules } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const SCRIPTS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -14,6 +15,13 @@ const SERVER_PORT = 7531;
 const WEB_PORT = 3090;
 const BACKEND_URL = `http://localhost:${SERVER_PORT}`;
 const DROPPED_WEB_PACKAGES = ["sharp", "@img", "@emnapi"];
+const IMPORT_PATTERNS = [
+  /\b(?:import|export)\s+[^"';]*?\bfrom\s*["']([^"']+)["']/g,
+  /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
+  /\bimport\s+["']([^"']+)["']/g,
+  /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
+];
+const BUILTIN_MODULES = new Set([...builtinModules, ...builtinModules.map((name) => `node:${name}`)]);
 
 function log(message) {
   console.log(`[build] ${message}`);
@@ -73,6 +81,69 @@ function validateArtifacts() {
         "(turbo compila server y web antes de ensamblar este paquete).",
     );
   }
+}
+
+function* walkJsFiles(dir) {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const filePath = path.join(dir, entry.name);
+    if (entry.isDirectory()) yield* walkJsFiles(filePath);
+    else if (entry.isFile() && entry.name.endsWith(".js")) yield filePath;
+  }
+}
+
+function getImportedPackages(distDir) {
+  const packages = new Map();
+  for (const file of walkJsFiles(distDir)) {
+    const content = fs.readFileSync(file, "utf8");
+    for (const pattern of IMPORT_PATTERNS) {
+      for (const match of content.matchAll(pattern)) {
+        const specifier = match[1];
+        if (
+          !specifier ||
+          specifier.startsWith(".") ||
+          specifier.startsWith("/") ||
+          specifier.startsWith("node:") ||
+          specifier.startsWith("@/") ||
+          BUILTIN_MODULES.has(specifier)
+        ) {
+          continue;
+        }
+        const name = specifier.startsWith("@")
+          ? specifier.split("/").slice(0, 2).join("/")
+          : specifier.split("/")[0];
+        if (!packages.has(name)) packages.set(name, file);
+      }
+    }
+  }
+  return packages;
+}
+
+function validateDistImports() {
+  const appPackage = JSON.parse(fs.readFileSync(path.join(APP_DIR, "package.json"), "utf8"));
+  const declared = new Set([
+    ...Object.keys(appPackage.dependencies ?? {}),
+    ...Object.keys(appPackage.optionalDependencies ?? {}),
+  ]);
+  const imported = getImportedPackages(path.join(SERVER_DIR, "dist"));
+  const missing = [...imported.entries()]
+    .filter(([name]) => !declared.has(name))
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (missing.length > 0) {
+    const detail = missing
+      .map(([name, file]) => `  - "${name}" (p. ej. ${path.relative(ROOT_DIR, file).replace(/\\/g, "/")})`)
+      .join("\n");
+    fail(
+      `packages/server/dist importa paquetes externos no declarados en packages/app/package.json:\n${detail}\n` +
+        "Decláralos en dependencies (o optionalDependencies) antes de publicar el paquete.",
+    );
+  }
+  log(`Validación de imports de dist: ${imported.size} paquetes externos declarados.`);
 }
 
 function readRootPackage() {
@@ -172,6 +243,7 @@ function reportSizes(webDir) {
 
 async function main() {
   validateArtifacts();
+  validateDistImports();
   const rootPackage = readRootPackage();
   const version = rootPackage.version || "0.0.0";
   log(`Limpiando ${RUNTIME_DIR}...`);

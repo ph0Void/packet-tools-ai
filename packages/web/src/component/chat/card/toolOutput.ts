@@ -1447,6 +1447,23 @@ export function resumirError(salida: string | undefined): ErrorAmigable {
     };
   }
 
+  if (
+    lower.includes("invalidtoolinputerror") ||
+    lower.includes("invalid input for tool") ||
+    lower.includes("type validation failed") ||
+    lower.includes("json parsing failed") ||
+    lower.includes("nosuchtoolerror") ||
+    lower.includes("unavailable tool") ||
+    lower.includes("tried to call unavailable tool")
+  ) {
+    return {
+      que: "El modelo generó una llamada a herramienta con argumentos inválidos.",
+      accion:
+        "Vuelve a intentarlo; si se repite, usa un modelo con mejor soporte de llamadas a herramientas (tool calling) o revisa «Detalles técnicos».",
+      reintentable: false,
+    };
+  }
+
   if (CLAVES_CONEXION.some((clave) => lower.includes(clave.toLowerCase()))) {
     return {
       que: "No hubo comunicación con el equipo: falló la conexión o el puerto.",

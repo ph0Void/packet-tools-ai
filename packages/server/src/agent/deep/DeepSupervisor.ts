@@ -15,7 +15,7 @@ import { buildTerminalHeaderBlock } from "../terminal/SessionContext";
 import { REGLA_DE_REINTENTOS } from "../security/ToolErrorClassifier";
 import { buildTools } from "../ai/tools";
 import { resolverMaxOutputTokens } from "../ai/limits";
-import { createTaskTool } from "../ai/delegation";
+import { createTaskTool, createTaskToolCallRepair } from "../ai/delegation";
 import { writeTodosTool } from "../ai/plan";
 import type { SpecialistAgent } from "../ai/specialists";
 import type { AgentTool } from "../tools/defineTool";
@@ -35,7 +35,7 @@ Decide for this turn:
 - Commands on a physical device over SSH / Telnet / serial: delegate to 'ssh_specialist' / 'telnet_specialist' / 'serial_specialist'.
 
 Rules:
-- Delegate with the 'task' tool: pass a self-contained brief in 'description' (objective, target device/lab, expected result, facts already known, and the terminal header: device, protocol, live session, vendor, prompt). The sub-agent cannot see this conversation.
+- Delegate with the 'task' tool: it takes exactly two string fields, {"subagent_type":"<specialist>","description":"<brief>"}. Valid specialist names: packet_tracer_specialist, gns3_specialist, lab_specialist, ssh_specialist, telnet_specialist, serial_specialist, knowledge_specialist, system_admin_specialist, report_specialist (only those available this turn). Pass a self-contained brief in 'description' (objective, target device/lab, expected result, facts already known, and the terminal header: device, protocol, live session, vendor, prompt). The sub-agent cannot see this conversation.
 - Creating, editing, listing or testing a device CONNECTION (SSH/Telnet/serial/simulator) is YOUR job when the role is ADMIN/STAFF: call 'listDeviceProviders', 'createDeviceProvider', 'updateDeviceProvider', 'testDeviceProviderConnection' or 'deleteDeviceProvider' directly. Do NOT delegate this and do NOT ask the user to open a console for it.
 - Running commands on a real device is delegated to the protocol specialist; the specialist's direct tools (executeSshCommands/executeTelnetCommands/sendSerialCommand) connect on demand, so a console does not need to be open beforehand. A console is only required for interactive console work (send_command/configure_device).
 - After a delegation, answer the user with the result of the sub-agent: summarise it, do not repeat its work and do not delegate the same task twice.
@@ -273,6 +273,7 @@ export async function createSupervisorAgent(
       isStepCount(envConfig.AGENT_SPECIALIST_MODEL_LIMIT),
       hasToolCall("propose_options"),
     ],
+    repairToolCall: createTaskToolCallRepair(specialists),
     maxRetries: envConfig.AGENT_PROVIDER_MAX_RETRIES,
   });
 

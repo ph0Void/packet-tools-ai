@@ -2,6 +2,14 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.3.10 — 2026-12-18
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.10.
+
+- **App runtime dependencies fixed**: `@packet-tools-ai/app` now declares every package imported by the compiled server (`yaml`, `docx`, `pdfkit`, `@resvg/resvg-js`, `@ai-sdk/mcp`), fixing `MODULE_NOT_FOUND` on clean `npx` installs (e.g. loading `labs/containerlab/topology.js`). `packages/app/scripts/build.mjs` now validates that `packages/server/dist` imports are declared before assembling the runtime.
+- **Resilient task delegation**: the `task` tool accepts specialist aliases and short briefs, and AI SDK `repairToolCall` repairs malformed/aliased/wrapped/plain-text tool calls from smaller/local models (e.g. `qwen3.5-4b`), preventing `AI_InvalidToolInputError` loops.
+- **Friendlier chat errors**: invalid tool-call errors are translated into an actionable message in tool cards instead of the generic failure text.
+
 ## v1.3.8 — 2026-12-08
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.8.
