@@ -32,6 +32,11 @@ export const deepTurnContextSchema = z.object({
 
   origin: z.string().default("chat"),
 
+  // Slugs de los servidores MCP que el turno puede cargar (`@mcp:<slug>`, selector del
+  // chat y `autoLoad`). Viaja como contexto para que el prompt y la estimación de tokens
+  // sepan qué bloque MCP se inyectó.
+  mcpServers: z.array(z.string()).default([]),
+
   // Allowlist de equipos del turno: cuando está activa (job agéntico CON equipos), ninguna
   // tool puede usar un `providerId` que no esté en la lista. `null` = sin restricción.
   deviceAllowlist: z.array(z.string()).nullable().default(null),

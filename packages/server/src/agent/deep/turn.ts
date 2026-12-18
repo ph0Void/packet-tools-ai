@@ -1,6 +1,13 @@
 import type { ModelMessage } from "ai";
 import { createSupervisorAgent } from "./DeepSupervisor";
 import { toDeepConnection, type DeepTurnContext } from "./context";
+import {
+  buildMcpBlock,
+  cargarToolsMcp,
+  emitirMcpError,
+  esFalloDeToolMcp,
+  mcpDeAlias,
+} from "./mcpTurn";
 import { envConfig } from "@/config/EnvConfig";
 import { estimateCostUsd, normalizeUsage } from "@/llm/usage";
 import type { ModelRef } from "@/llm/types";
@@ -24,6 +31,7 @@ export interface TurnStreamArgs {
   signal?: AbortSignal;
   turnTimeoutMs?: number | null;
   deviceAllowlist?: string[] | null;
+  mcpServers?: string[];
   emit?: (event: string, data: unknown) => void;
 }
 
@@ -93,6 +101,7 @@ function buildTurnContext(args: TurnStreamArgs): DeepTurnContext {
     chatId: args.chatId,
     origin: args.origin,
     deviceAllowlist: args.deviceAllowlist ?? null,
+    mcpServers: args.mcpServers ?? [],
   };
 }
 
@@ -264,10 +273,16 @@ export async function createTurnStream(
     timeoutController.signal,
   ]);
 
+  const mcp = await cargarToolsMcp(args.mcpServers ?? [], { emit: args.emit });
+  const bloqueMcp = buildMcpBlock(mcp.servidores);
+
   const supervisor = await createSupervisorAgent({
     modelProviderId: args.modelProviderId,
     role: args.role,
     context: buildTurnContext(args),
+    ...(mcp.tools.length > 0 ? { mcpTools: mcp.tools } : {}),
+    ...(Object.keys(mcp.policies).length > 0 ? { policies: mcp.policies } : {}),
+    ...(bloqueMcp ? { mcpBlock: bloqueMcp } : {}),
   }).catch((error) => {
     if (timer) clearTimeout(timer);
     throw error;
@@ -296,6 +311,22 @@ export async function createTurnStream(
           supervisor.modelRef.providerId,
         ),
       );
+
+    // Un fallo de MCP nunca corta el turno, pero no puede quedar silencioso: se traduce a
+    // `mcp_server_error` (incluye el rechazo de HITL y el bloqueo de cron).
+    const emitirFalloMcp = (nombre: string, salida: string, status: string): void => {
+      if (!nombre.startsWith("mcp__")) return;
+      if (status !== "error" && !esFalloDeToolMcp(salida)) return;
+      const info = mcp.porAlias[nombre];
+      const alias = mcpDeAlias(nombre);
+      emitirMcpError(args.emit, {
+        slug: info?.slug ?? alias?.server ?? "",
+        name: info?.name ?? alias?.server ?? nombre,
+        code: "EJECUCION",
+        message:
+          String(salida ?? "").trim().slice(0, 300) || "La herramienta MCP falló.",
+      });
+    };
     try {
       for await (const part of result.stream) {
         switch (part.type) {
@@ -322,6 +353,7 @@ export async function createTurnStream(
               output: stringifyOutput(part.output),
               status: "completed",
             };
+            emitirFalloMcp(part.toolName, stringifyOutput(part.output), "completed");
             break;
           case "tool-error":
             yield {
@@ -335,6 +367,11 @@ export async function createTurnStream(
                   : String(part.error ?? "Error ejecutando la herramienta"),
               status: "error",
             };
+            emitirFalloMcp(
+              part.toolName,
+              part.error instanceof Error ? part.error.message : String(part.error ?? ""),
+              "error",
+            );
             break;
           case "finish-step": {
             lastStepUsage = part.usage;

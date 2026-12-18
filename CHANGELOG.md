@@ -2,6 +2,25 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.3.10 — 2026-12-18
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.10.
+
+- **App runtime dependencies fixed**: `@packet-tools-ai/app` now declares every package imported by the compiled server (`yaml`, `docx`, `pdfkit`, `@resvg/resvg-js`, `@ai-sdk/mcp`), fixing `MODULE_NOT_FOUND` on clean `npx` installs (e.g. loading `labs/containerlab/topology.js`). `packages/app/scripts/build.mjs` now validates that `packages/server/dist` imports are declared before assembling the runtime.
+- **Resilient task delegation**: the `task` tool accepts specialist aliases and short briefs, and AI SDK `repairToolCall` repairs malformed/aliased/wrapped/plain-text tool calls from smaller/local models (e.g. `qwen3.5-4b`), preventing `AI_InvalidToolInputError` loops.
+- **Friendlier chat errors**: invalid tool-call errors are translated into an actionable message in tool cards instead of the generic failure text.
+
+## v1.3.8 — 2026-12-08
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.8.
+
+- **Containerlab canvas redesigned**: the overlays and the minimap are gone, replaced by node icons, CLOS spine/leaf bands and YAML autocompletion in the topology editor.
+- **Containerlab agent expanded**: CLOS topologies, per-vendor configuration, startup-config handling and new wait/ping/interfaces/images operations.
+- **Containerlab link endpoints fixed**: the canvas editor and the backend builders always emit `links[].endpoints` as `"node:iface"` strings (auto-assigning `ethN`/`e1-N`), map endpoints are reported as errors and `deploy` runs a topology preflight, so Containerlab 0.83 no longer fails with `cannot unmarshal !!map into string`.
+- **Containerlab labs and templates**: a blank lab (`nodes: {}`) can be saved as a draft and edited; `deploy` rejects it until it has at least one node. The New Lab dialog now offers Cisco IOL + PC and MikroTik + PC templates, and the destroy dialog confirms with Cancel/Destroy instead of typing the lab name.
+- **Containerlab settings fully database-backed** from the Connections section: local/WSL/SSH mode, WSL distro, binaries, labs root, SSH credentials and default profile. WSL detection now ignores the `docker-desktop` distro.
+- **MCP**: Containerlab profiles live in their own database, and `connections_save`/`connections_test` no longer depend on `.env`.
+
 ## v1.3.7 — 2026-12-07
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.7.

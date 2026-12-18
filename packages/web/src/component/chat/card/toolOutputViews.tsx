@@ -16,6 +16,7 @@ import {
   ListChecks,
   LogIn,
   Network,
+  Plug,
   Quote,
   Radio,
   Save,
@@ -52,6 +53,7 @@ import {
   type FuenteRag,
   type OmitidaPlanConfig,
   type PasoConfig,
+  type ResultadoMcp,
   type ResultadoWeb,
   type SituacionConfiguracion,
   type TonoSituacion,
@@ -1201,6 +1203,115 @@ export function SchemaTopologyCard({ esquema }: { esquema: ClabTopologyOutput })
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+function srcImagenMcp(data: string | null, url: string | null, mimeType: string | null): string | null {
+  if (data) {
+    if (data.startsWith("data:")) return data;
+    return `data:${mimeType?.startsWith("image/") ? mimeType : "image/png"};base64,${data}`;
+  }
+  if (url && (/^(https?:|data:)/i.test(url) || url.startsWith("/"))) return url;
+  return null;
+}
+
+/**
+ * Resultado de una tool MCP. La cabecera de la card (`Paso`) ya nombra
+ * servidor y tool con `etiquetaHerramienta`; aquí solo van el servidor como
+ * chip y los bloques de contenido, sin repetir el nombre de la tool.
+ * El JSON crudo de la salida vive únicamente en «Detalles técnicos».
+ */
+export function McpToolResult({
+  resultado,
+  servidor,
+}: {
+  resultado: ResultadoMcp;
+  servidor?: string | null;
+}) {
+  const t = useT();
+  const sinContenido =
+    resultado.bloques.length === 0 && resultado.estructurado == null;
+
+  return (
+    <div className="grid gap-2" data-tone={resultado.esError ? "error" : undefined}>
+      {(servidor || resultado.esError || resultado.truncado) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {servidor && (
+            <Chip>
+              <Plug className="size-3" aria-hidden="true" />
+              {servidor}
+            </Chip>
+          )}
+          {resultado.esError && <Chip tono="error">{t.chat.tool.mcp.errorShort}</Chip>}
+          {resultado.truncado && <Chip tono="aviso">{t.chat.tool.mcp.truncated}</Chip>}
+        </div>
+      )}
+
+      {resultado.esError && (
+        <Aviso tono="error" icono={XCircle} titulo={t.chat.tool.mcp.error} />
+      )}
+
+      {resultado.bloques.map((bloque, idx) => {
+        if (bloque.tipo === "texto") {
+          return (
+            <pre
+              key={`texto-${idx}`}
+              className="tc-pre-inline custom-scrollbar max-h-64 overflow-auto whitespace-pre-wrap"
+            >
+              {acotar(bloque.texto, 6000)}
+            </pre>
+          );
+        }
+        if (bloque.tipo === "imagen") {
+          const src = srcImagenMcp(bloque.data, bloque.url, bloque.mimeType);
+          if (!src) return null;
+          return (
+            // eslint-disable-next-line @next/next/no-img-element -- imagen devuelta por un servidor MCP; sin next/image no hay optimizador para data:/url externas
+            <img
+              key={`imagen-${idx}`}
+              src={src}
+              alt={t.chat.tool.mcp.imageAlt}
+              loading="lazy"
+              className="max-h-64 w-auto rounded-md border border-border/50"
+            />
+          );
+        }
+        if (bloque.tipo === "recurso") {
+          return (
+            <div key={`recurso-${idx}`} className="grid gap-1">
+              {bloque.uri && <Chip>{bloque.uri}</Chip>}
+              {bloque.texto && (
+                <pre className="tc-pre-inline custom-scrollbar max-h-48 overflow-auto whitespace-pre-wrap">
+                  {acotar(bloque.texto, 4000)}
+                </pre>
+              )}
+            </div>
+          );
+        }
+        return (
+          <div key={`otro-${idx}`} className="flex flex-wrap items-center gap-1.5">
+            <Chip>{bloque.tipoContenido}</Chip>
+            {bloque.texto && <span className="tc-text">{acotar(bloque.texto, 300)}</span>}
+          </div>
+        );
+      })}
+
+      {resultado.estructurado != null && (
+        <div className="tc-block">
+          <div className="tc-block-head">
+            <Info className="tc-ico" aria-hidden="true" />
+            <span className="tc-label">{t.chat.tool.mcp.structured}</span>
+          </div>
+          <pre className="tc-pre-inline custom-scrollbar max-h-56 overflow-auto">
+            {acotar(JSON.stringify(resultado.estructurado, null, 2) ?? "", 6000)}
+          </pre>
+        </div>
+      )}
+
+      {sinContenido && !resultado.esError && (
+        <p className="tc-text !text-[10px]">{t.chat.tool.mcp.empty}</p>
+      )}
     </div>
   );
 }

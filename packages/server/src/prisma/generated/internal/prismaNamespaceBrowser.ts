@@ -17,8 +17,8 @@
 
 import * as runtime from "@prisma/client/runtime/index-browser"
 
-export type * from '../models'
-export type * from './prismaNamespace'
+export type * from '../models.js'
+export type * from './prismaNamespace.js'
 
 export const Decimal = runtime.Decimal
 
@@ -68,7 +68,9 @@ export const ModelName = {
   CronJob: 'CronJob',
   CronJobDevice: 'CronJobDevice',
   Report: 'Report',
-  ApprovalRequest: 'ApprovalRequest'
+  ApprovalRequest: 'ApprovalRequest',
+  McpServer: 'McpServer',
+  McpTool: 'McpTool'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -148,6 +150,7 @@ export const ChatScalarFieldEnum = {
   totalTokens: 'totalTokens',
   lastUsage: 'lastUsage',
   usageUpdatedAt: 'usageUpdatedAt',
+  mcpServerIds: 'mcpServerIds',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt',
   userId: 'userId'
@@ -230,6 +233,12 @@ export const DeviceProvidersScalarFieldEnum = {
   serialBaudrate: 'serialBaudrate',
   username: 'username',
   password: 'password',
+  containerlabMode: 'containerlabMode',
+  wslDistro: 'wslDistro',
+  containerlabBin: 'containerlabBin',
+  dockerBin: 'dockerBin',
+  labsRoot: 'labsRoot',
+  isDefault: 'isDefault',
   status: 'status',
   isTemporary: 'isTemporary',
   insecureTls: 'insecureTls',
@@ -381,6 +390,49 @@ export const ApprovalRequestScalarFieldEnum = {
 } as const
 
 export type ApprovalRequestScalarFieldEnum = (typeof ApprovalRequestScalarFieldEnum)[keyof typeof ApprovalRequestScalarFieldEnum]
+
+
+export const McpServerScalarFieldEnum = {
+  id: 'id',
+  slug: 'slug',
+  name: 'name',
+  description: 'description',
+  transport: 'transport',
+  url: 'url',
+  command: 'command',
+  args: 'args',
+  envEncrypted: 'envEncrypted',
+  headersEncrypted: 'headersEncrypted',
+  autoLoad: 'autoLoad',
+  autoApprove: 'autoApprove',
+  enabled: 'enabled',
+  status: 'status',
+  lastError: 'lastError',
+  lastCheckedAt: 'lastCheckedAt',
+  syncedAt: 'syncedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  createdById: 'createdById'
+} as const
+
+export type McpServerScalarFieldEnum = (typeof McpServerScalarFieldEnum)[keyof typeof McpServerScalarFieldEnum]
+
+
+export const McpToolScalarFieldEnum = {
+  id: 'id',
+  mcpServerId: 'mcpServerId',
+  name: 'name',
+  alias: 'alias',
+  description: 'description',
+  inputSchema: 'inputSchema',
+  annotations: 'annotations',
+  readOnlyHint: 'readOnlyHint',
+  destructiveHint: 'destructiveHint',
+  enabled: 'enabled',
+  syncedAt: 'syncedAt'
+} as const
+
+export type McpToolScalarFieldEnum = (typeof McpToolScalarFieldEnum)[keyof typeof McpToolScalarFieldEnum]
 
 
 export const SortOrder = {

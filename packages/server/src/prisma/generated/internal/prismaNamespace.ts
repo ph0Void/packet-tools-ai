@@ -16,10 +16,10 @@
  */
 
 import * as runtime from "@prisma/client/runtime/client"
-import type * as Prisma from "../models"
-import { type PrismaClient } from "./class"
+import type * as Prisma from "../models.js"
+import { type PrismaClient } from "./class.js"
 
-export type * from '../models'
+export type * from '../models.js'
 
 export type DMMF = typeof runtime.DMMF
 
@@ -414,7 +414,9 @@ export const ModelName = {
   CronJob: 'CronJob',
   CronJobDevice: 'CronJobDevice',
   Report: 'Report',
-  ApprovalRequest: 'ApprovalRequest'
+  ApprovalRequest: 'ApprovalRequest',
+  McpServer: 'McpServer',
+  McpTool: 'McpTool'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -430,7 +432,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "configuration" | "modelProvider" | "chat" | "message" | "attachment" | "knowledgeBase" | "skillBase" | "deviceProviders" | "topology" | "clientTopology" | "log" | "alert" | "configTemplate" | "cronJob" | "cronJobDevice" | "report" | "approvalRequest"
+    modelProps: "user" | "configuration" | "modelProvider" | "chat" | "message" | "attachment" | "knowledgeBase" | "skillBase" | "deviceProviders" | "topology" | "clientTopology" | "log" | "alert" | "configTemplate" | "cronJob" | "cronJobDevice" | "report" | "approvalRequest" | "mcpServer" | "mcpTool"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1766,6 +1768,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    McpServer: {
+      payload: Prisma.$McpServerPayload<ExtArgs>
+      fields: Prisma.McpServerFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.McpServerFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpServerPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.McpServerFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpServerPayload>
+        }
+        findFirst: {
+          args: Prisma.McpServerFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpServerPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.McpServerFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpServerPayload>
+        }
+        findMany: {
+          args: Prisma.McpServerFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpServerPayload>[]
+        }
+        create: {
+          args: Prisma.McpServerCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpServerPayload>
+        }
+        createMany: {
+          args: Prisma.McpServerCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.McpServerCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpServerPayload>[]
+        }
+        delete: {
+          args: Prisma.McpServerDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpServerPayload>
+        }
+        update: {
+          args: Prisma.McpServerUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpServerPayload>
+        }
+        deleteMany: {
+          args: Prisma.McpServerDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.McpServerUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.McpServerUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpServerPayload>[]
+        }
+        upsert: {
+          args: Prisma.McpServerUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpServerPayload>
+        }
+        aggregate: {
+          args: Prisma.McpServerAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateMcpServer>
+        }
+        groupBy: {
+          args: Prisma.McpServerGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.McpServerGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.McpServerCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.McpServerCountAggregateOutputType> | number
+        }
+      }
+    }
+    McpTool: {
+      payload: Prisma.$McpToolPayload<ExtArgs>
+      fields: Prisma.McpToolFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.McpToolFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpToolPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.McpToolFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpToolPayload>
+        }
+        findFirst: {
+          args: Prisma.McpToolFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpToolPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.McpToolFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpToolPayload>
+        }
+        findMany: {
+          args: Prisma.McpToolFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpToolPayload>[]
+        }
+        create: {
+          args: Prisma.McpToolCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpToolPayload>
+        }
+        createMany: {
+          args: Prisma.McpToolCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.McpToolCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpToolPayload>[]
+        }
+        delete: {
+          args: Prisma.McpToolDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpToolPayload>
+        }
+        update: {
+          args: Prisma.McpToolUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpToolPayload>
+        }
+        deleteMany: {
+          args: Prisma.McpToolDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.McpToolUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.McpToolUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpToolPayload>[]
+        }
+        upsert: {
+          args: Prisma.McpToolUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$McpToolPayload>
+        }
+        aggregate: {
+          args: Prisma.McpToolAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateMcpTool>
+        }
+        groupBy: {
+          args: Prisma.McpToolGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.McpToolGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.McpToolCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.McpToolCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -1866,6 +2016,7 @@ export const ChatScalarFieldEnum = {
   totalTokens: 'totalTokens',
   lastUsage: 'lastUsage',
   usageUpdatedAt: 'usageUpdatedAt',
+  mcpServerIds: 'mcpServerIds',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt',
   userId: 'userId'
@@ -1948,6 +2099,12 @@ export const DeviceProvidersScalarFieldEnum = {
   serialBaudrate: 'serialBaudrate',
   username: 'username',
   password: 'password',
+  containerlabMode: 'containerlabMode',
+  wslDistro: 'wslDistro',
+  containerlabBin: 'containerlabBin',
+  dockerBin: 'dockerBin',
+  labsRoot: 'labsRoot',
+  isDefault: 'isDefault',
   status: 'status',
   isTemporary: 'isTemporary',
   insecureTls: 'insecureTls',
@@ -2099,6 +2256,49 @@ export const ApprovalRequestScalarFieldEnum = {
 } as const
 
 export type ApprovalRequestScalarFieldEnum = (typeof ApprovalRequestScalarFieldEnum)[keyof typeof ApprovalRequestScalarFieldEnum]
+
+
+export const McpServerScalarFieldEnum = {
+  id: 'id',
+  slug: 'slug',
+  name: 'name',
+  description: 'description',
+  transport: 'transport',
+  url: 'url',
+  command: 'command',
+  args: 'args',
+  envEncrypted: 'envEncrypted',
+  headersEncrypted: 'headersEncrypted',
+  autoLoad: 'autoLoad',
+  autoApprove: 'autoApprove',
+  enabled: 'enabled',
+  status: 'status',
+  lastError: 'lastError',
+  lastCheckedAt: 'lastCheckedAt',
+  syncedAt: 'syncedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  createdById: 'createdById'
+} as const
+
+export type McpServerScalarFieldEnum = (typeof McpServerScalarFieldEnum)[keyof typeof McpServerScalarFieldEnum]
+
+
+export const McpToolScalarFieldEnum = {
+  id: 'id',
+  mcpServerId: 'mcpServerId',
+  name: 'name',
+  alias: 'alias',
+  description: 'description',
+  inputSchema: 'inputSchema',
+  annotations: 'annotations',
+  readOnlyHint: 'readOnlyHint',
+  destructiveHint: 'destructiveHint',
+  enabled: 'enabled',
+  syncedAt: 'syncedAt'
+} as const
+
+export type McpToolScalarFieldEnum = (typeof McpToolScalarFieldEnum)[keyof typeof McpToolScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -2287,6 +2487,13 @@ export type EnumReportFormatFieldRefInput<$PrismaModel> = FieldRefInputType<$Pri
 export type EnumReportStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ReportStatus'>
     
 
+
+/**
+ * Reference to a field of type 'McpTransport'
+ */
+export type EnumMcpTransportFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'McpTransport'>
+    
+
 /**
  * Batch Payload for updateMany & deleteMany & createMany
  */
@@ -2456,6 +2663,8 @@ export type GlobalOmitConfig = {
   cronJobDevice?: Prisma.CronJobDeviceOmit
   report?: Prisma.ReportOmit
   approvalRequest?: Prisma.ApprovalRequestOmit
+  mcpServer?: Prisma.McpServerOmit
+  mcpTool?: Prisma.McpToolOmit
 }
 
 /* Types for Logging */

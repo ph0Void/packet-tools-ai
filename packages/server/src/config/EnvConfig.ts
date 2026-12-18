@@ -178,6 +178,28 @@ export const envConfig = {
   CRON_DEVICE_TIMEOUT_MS:
     Number(process.env.CRON_DEVICE_TIMEOUT_MS) || 120_000,
 
+  // Cliente MCP (módulo /dashboard/mcp). Los límites y timeouts se recortan a valores
+  // positivos para que un valor inválido del entorno nunca desactive el módulo ni
+  // convierta un timeout en una espera infinita.
+  MCP_ENABLED: process.env.MCP_ENABLED !== "false",
+  MCP_ENABLED_IN_CRON: process.env.MCP_ENABLED_IN_CRON === "true",
+  MCP_ALLOW_STDIO: process.env.MCP_ALLOW_STDIO !== "false",
+  MCP_MAX_SERVERS: Math.max(1, Math.floor(Number(process.env.MCP_MAX_SERVERS) || 10)),
+  MCP_MAX_TOOLS_PER_SERVER: Math.max(
+    1,
+    Math.floor(Number(process.env.MCP_MAX_TOOLS_PER_SERVER) || 60),
+  ),
+  MCP_MAX_TOTAL_TOOLS: Math.max(
+    1,
+    Math.floor(Number(process.env.MCP_MAX_TOTAL_TOOLS) || 40),
+  ),
+  MCP_CONNECT_TIMEOUT_MS: Math.max(
+    1,
+    Number(process.env.MCP_CONNECT_TIMEOUT_MS) || 10_000,
+  ),
+  MCP_CALL_TIMEOUT_MS: Math.max(1, Number(process.env.MCP_CALL_TIMEOUT_MS) || 60_000),
+  MCP_IDLE_TTL_MS: Math.max(1, Number(process.env.MCP_IDLE_TTL_MS) || 300_000),
+
   // Laboratorios virtuales (EVE-NG / PNetLab) guardados como conexiones SIMULATION en
   // `DeviceProviders`. `LABS_ENABLED` solo controla el registro del especialista.
   LABS_ENABLED: process.env.LABS_ENABLED !== "false",

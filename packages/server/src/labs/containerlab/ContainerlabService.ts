@@ -12,7 +12,9 @@ import {
   validarComandoTerminal,
   validarNombreContenedor,
   type ContainerlabRunner,
+  type RunnerProfileHint,
 } from "./runner";
+import { getContainerlabProfile } from "./profile";
 import {
   applyPositionsToYaml,
   editTopologyYaml,
@@ -21,12 +23,22 @@ import {
   layoutTopology,
   parseContainerlabTopology,
   resolveLabFile,
+  setNodeStartupConfig,
   topologyTemplates,
   validateLabName,
   withLabName,
   type TopologyChanges,
   type TopologyEditSpec,
 } from "./topology";
+import {
+  construirPlanConfig,
+  construirPlanLectura,
+  construirPlanLecturaComando,
+  resolverModoCli,
+  validarComandosConfig,
+  type NodeCliMode,
+  type NodeCommandPlan,
+} from "./nodeCommands";
 import {
   ContainerlabError,
   mensajeDeError,
@@ -254,6 +266,89 @@ function esNoExiste(error: unknown): boolean {
   return /no such file|not found|no existe/i.test(mensajeDeError(error));
 }
 
+const IMAGEN_REF_RE =
+  /^(?:[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[0-9]+)?\/)?(?:[a-z0-9]+(?:[._-][a-z0-9]+)*\/)*[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[A-Za-z0-9][A-Za-z0-9._-]{0,127})?(?:@sha256:[a-f0-9]{64})?$/;
+const DESTINO_PING_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,252}$/;
+
+/** Referencia de imagen Docker conservadora: sin espacios, flags ni rutas raras. */
+function validarImagen(image: string): string {
+  const limpio = String(image ?? "").trim();
+  if (
+    !limpio ||
+    limpio.length > 255 ||
+    limpio.startsWith("-") ||
+    limpio.includes("..") ||
+    !IMAGEN_REF_RE.test(limpio)
+  ) {
+    throw new ContainerlabError(
+      "INVALID",
+      `Referencia de imagen no válida: '${limpio}'. Usa 'repo/imagen:tag' o 'imagen@sha256:...'.`,
+    );
+  }
+  return limpio;
+}
+
+/** Hostname o IP sin espacios ni metacaracteres de shell. */
+function validarDestinoPing(target: string): string {
+  const limpio = String(target ?? "").trim();
+  if (!limpio || limpio.startsWith("-") || limpio.includes("..") || !DESTINO_PING_RE.test(limpio)) {
+    throw new ContainerlabError(
+      "INVALID",
+      `Destino de ping no válido: '${limpio}'. Usa un hostname o una IP sin espacios.`,
+    );
+  }
+  return limpio;
+}
+
+export interface ApplyNodeConfigInput {
+  commands: string[];
+  mode?: NodeCliMode;
+  verify?: string[];
+  save?: boolean;
+  dryRun?: boolean;
+}
+
+export interface NodeCommandOutput {
+  command: string;
+  output: string;
+}
+
+export type ApplyNodeConfigResult =
+  | { dryRun: true; node: string; kind: string; mode: NodeCliMode; plan: NodeCommandPlan }
+  | {
+      dryRun: false;
+      node: string;
+      kind: string;
+      mode: NodeCliMode;
+      results: NodeCommandOutput[];
+      verify: NodeCommandOutput[];
+      saved: boolean;
+      saveError: string | null;
+    };
+
+export interface NodeConfigReadResult {
+  node: string;
+  kind: string;
+  mode: NodeCliMode;
+  command: string;
+  output: string;
+}
+
+export interface NodeInterfacesEntry {
+  node: string;
+  container: string;
+  state: string;
+  ipv4: string | null;
+  ipv6: string | null;
+  interfaces: RuntimeInterface[];
+}
+
+export interface WaitReadyResult {
+  ready: boolean;
+  waitedMs: number;
+  status: LabRuntimeStatus;
+}
+
 export interface ImpairmentInterfaceData {
   interface: string;
   alias: string | null;
@@ -384,6 +479,9 @@ function credencialesPorKind(kind: string | null): CredencialesNodo {
   }
   if (id.includes("arista_ceos")) return { username: "admin", password: "admin" };
   if (id.includes("juniper_crpd")) return { username: "root", password: null };
+  // Las imágenes IOL y RouterOS CHR de las plantillas arrancan con admin/admin.
+  if (id.includes("cisco_iol")) return { username: "admin", password: "admin" };
+  if (id.includes("mikrotik")) return { username: "admin", password: "admin" };
   if (id.includes("cisco")) return { username: "clab", password: null };
   if (id.includes("linux") || id.includes("frr")) return { username: "root", password: null };
   return { username: "admin", password: null };
@@ -405,11 +503,17 @@ export class ContainerlabService {
   private runnerCache: ContainerlabRunner | null = null;
 
   constructor(
-    private readonly runnerFactory: () => Promise<ContainerlabRunner> = resolveRunner,
+    private readonly runnerFactory?: () => Promise<ContainerlabRunner>,
   ) {}
 
+  /**
+   * Runner efectivo: en producción resuelve el perfil de la conexión `CONTAINERLAB`
+   * guardada (modo/distro WSL) y cae al `.env` cuando no hay; en tests se inyecta una
+   * factoría y no se toca la base de datos.
+   */
   private async runner(): Promise<ContainerlabRunner> {
-    return this.runnerFactory();
+    if (this.runnerFactory) return this.runnerFactory();
+    return resolveRunner((await getContainerlabProfile()) ?? undefined);
   }
 
   private async cliente(): Promise<ContainerlabClient> {
@@ -423,7 +527,7 @@ export class ContainerlabService {
 
   private async raiz(): Promise<{ runner: ContainerlabRunner; root: string }> {
     const runner = await this.runner();
-    return { runner, root: rutaLabsEfectiva(runner.kind) };
+    return { runner, root: rutaLabsEfectiva(runner.kind, runner.labsRoot) };
   }
 
   /**
@@ -475,11 +579,11 @@ export class ContainerlabService {
   }
 
   private rutaHashes(runner: ContainerlabRunner): string {
-    return unirRuta(runner.kind, rutaLabsEfectiva(runner.kind), ARCHIVO_HASHES);
+    return unirRuta(runner.kind, rutaLabsEfectiva(runner.kind, runner.labsRoot), ARCHIVO_HASHES);
   }
 
   private async cargarHashes(runner: ContainerlabRunner): Promise<void> {
-    const root = rutaLabsEfectiva(runner.kind);
+    const root = rutaLabsEfectiva(runner.kind, runner.labsRoot);
     if (this.hashesCargados && this.hashesRoot === root) return;
     if (this.hashesRoot !== root) {
       this.deployedHashes.clear();
@@ -541,6 +645,37 @@ export class ContainerlabService {
         "INVALID_NAME",
         "La ruta real del laboratorio queda fuera de la raíz configurada (posible symlink).",
         file,
+      );
+    }
+  }
+
+  /**
+   * Defensa en profundidad: `configs/<lab>` debe resolver exactamente a una carpeta real
+   * colgando de la raíz `configs`, no a un symlink hacia otro laboratorio. Sin esto,
+   * `verificarContencion(root, …)` aceptaría un `configs/<lab>` enlazado a `configs/otro`.
+   */
+  private async verificarCarpetaDeLab(
+    runner: ContainerlabRunner,
+    root: string,
+    labName: string,
+    carpetaEsperada: string,
+  ): Promise<void> {
+    const configsDir = unirRuta(runner.kind, root, "configs");
+    const realConfigs = await runner.realPath(configsDir);
+    const realCarpeta = await runner.realPath(carpetaEsperada);
+    if (!realConfigs || !realCarpeta) return;
+
+    const normalizar = (valor: string): string =>
+      runner.kind === "ssh"
+        ? valor.replace(/\\/g, "/").replace(/\/+/g, "/")
+        : path.resolve(valor);
+    const esperada = normalizar(unirRuta(runner.kind, realConfigs, labName));
+    if (normalizar(realCarpeta) !== esperada) {
+      throw new ContainerlabError(
+        "INVALID_NAME",
+        `La carpeta 'configs/${labName}' resuelve a '${realCarpeta}' y no a '${esperada}' ` +
+          "(posible symlink). Elige una carpeta real dentro de la raíz del laboratorio.",
+        realCarpeta,
       );
     }
   }
@@ -673,6 +808,20 @@ export class ContainerlabService {
 
   async capabilities(force = false): Promise<ContainerlabCapabilities> {
     return (await this.cliente()).capabilities(force);
+  }
+
+  /**
+   * Capacidades con una distro/modo concreta sin guardarla (prueba desde Conexiones).
+   * Sin override usa el perfil guardado, igual que `capabilities()`.
+   */
+  async capabilitiesFor(
+    force = false,
+    profileOverride?: RunnerProfileHint,
+  ): Promise<ContainerlabCapabilities> {
+    if (!profileOverride) return this.capabilities(force);
+    const guardado = (await getContainerlabProfile()) ?? {};
+    const runner = await resolveRunner({ ...guardado, ...profileOverride });
+    return new ContainerlabClient(runner).capabilities(force);
   }
 
   kinds() {
@@ -967,7 +1116,7 @@ export class ContainerlabService {
       if (Buffer.byteLength(editado.yaml, "utf8") > MAX_YAML_BYTES) {
         throw new ContainerlabError("INVALID", "El YAML supera el máximo de 1 MB.");
       }
-      const root = rutaLabsEfectiva(runner.kind);
+      const root = rutaLabsEfectiva(runner.kind, runner.labsRoot);
       await this.cargarHashes(runner);
       await this.verificarContencion(runner, root, file);
       await this.escribirAtomico(runner, file, editado.yaml);
@@ -1096,6 +1245,23 @@ export class ContainerlabService {
     try {
       await this.cargarHashes(await this.runner());
       datos = await this.leerTopologia(nombre);
+      // Preflight: los errores de topología (p. ej. endpoints como mapa que Containerlab 0.83
+      // rechaza) deben detenerse aquí y no como un `cannot unmarshal !!map into string` del CLI.
+      const errores = datos.topology.issues.filter((issue) => issue.severity === "error");
+      if (errores.length > 0) {
+        throw new ContainerlabError(
+          "INVALID_TOPOLOGY",
+          `No se puede desplegar '${nombre}': ${errores[0].message}`,
+          JSON.stringify(errores.slice(0, 10)),
+        );
+      }
+      // Guardar un borrador con `nodes: {}` es válido; desplegarlo, no.
+      if (datos.topology.nodes.length === 0) {
+        throw new ContainerlabError(
+          "INVALID_TOPOLOGY",
+          `No se puede desplegar '${nombre}': el laboratorio no tiene nodos. Añade al menos uno.`,
+        );
+      }
     } catch (error) {
       this.liberarBloqueo(nombre);
       throw error;
@@ -1337,6 +1503,425 @@ export class ContainerlabService {
         container,
       });
       return { node: nodo, container, command, output };
+    });
+  }
+
+  private async ejecutarEnNodo(
+    nombre: string,
+    topology: ParsedTopology,
+    nodo: string,
+    args: string[],
+    options?: { stdin?: string; timeoutMs?: number },
+  ): Promise<{ container: string; output: string }> {
+    const client = await this.cliente();
+    if (!topology.nodes.some((candidato) => candidato.name === nodo)) {
+      throw new ContainerlabError(
+        "NOT_FOUND",
+        `El nodo '${nodo}' no existe en la topología del laboratorio '${nombre}'.`,
+      );
+    }
+    const { container, runtime } = await this.resolverContenedor(
+      client,
+      topology.name || nombre,
+      nodo,
+    );
+    validarNombreContenedor(container);
+    if (!runtime) {
+      throw new ContainerlabError(
+        "NOT_FOUND",
+        `El nodo '${nodo}' no está desplegado en el laboratorio '${nombre}'. Despliega con clab_deploy y espera con clab_wait_ready.`,
+      );
+    }
+    if (runtime.state !== "running") {
+      throw new ContainerlabError(
+        "CONFLICT",
+        `El nodo '${nodo}' no está en ejecución (estado: ${runtime.state}). Arráncalo y espera con clab_wait_ready antes de operarlo.`,
+      );
+    }
+    const output = await client.execArgv(container, args, options);
+    return { container, output };
+  }
+
+  /** Ejecuta un argv ya validado dentro del nodo (sin shell) y lo audita. */
+  async execNodeArgv(
+    actor: ContainerlabActor,
+    name: string,
+    node: string,
+    args: string[],
+    options?: { stdin?: string; timeoutMs?: number },
+  ): Promise<{ node: string; container: string; output: string }> {
+    this.asegurarActivo();
+    const nodo = this.validarNodo(node);
+    return this.conBloqueo(name, async (nombre) => {
+      const { topology } = await this.leerTopologia(nombre);
+      const { container, output } = await this.ejecutarEnNodo(nombre, topology, nodo, args, options);
+      await this.auditar(actor, "exec-argv", nombre, {
+        node: nodo,
+        container,
+        argv: args.slice(0, 20),
+        stdin: options?.stdin != null,
+      });
+      return { node: nodo, container, output };
+    });
+  }
+
+  /** Lee la configuración en ejecución del nodo con el plan de lectura de su vendor. */
+  async getNodeConfig(
+    actor: ContainerlabActor,
+    name: string,
+    node: string,
+    mode?: NodeCliMode,
+  ): Promise<NodeConfigReadResult> {
+    this.asegurarActivo();
+    const nodo = this.validarNodo(node);
+    const { topology, name: nombre } = await this.leerTopologia(name);
+    const definicion = topology.nodes.find((candidato) => candidato.name === nodo);
+    if (!definicion) {
+      throw new ContainerlabError(
+        "NOT_FOUND",
+        `El nodo '${nodo}' no existe en el laboratorio '${nombre}'.`,
+      );
+    }
+    const kind = definicion.kind ?? null;
+    const plan = construirPlanLectura(kind, mode);
+    const { output } = await this.ejecutarEnNodo(nombre, topology, nodo, plan.args, {
+      stdin: plan.stdin,
+    });
+    await this.auditar(actor, "config:get", nombre, { node: nodo, mode: plan.mode });
+    return {
+      node: nodo,
+      kind: kind ?? "unknown",
+      mode: plan.mode,
+      command: plan.display,
+      output,
+    };
+  }
+
+  /**
+   * Aplica un lote de configuración por CLI (vtysh/cEOS/Junos/SR Linux/shell), verifica con
+   * lecturas y, salvo `save=false`, persiste con `containerlab save` DENTRO del mismo lock:
+   * el guardado nunca puede perderse por un CONFLICT posterior a la aplicación.
+   */
+  async applyNodeConfig(
+    actor: ContainerlabActor,
+    name: string,
+    node: string,
+    input: ApplyNodeConfigInput,
+  ): Promise<ApplyNodeConfigResult> {
+    this.asegurarActivo();
+    const nodo = this.validarNodo(node);
+    return this.conBloqueo(name, async (nombre) => {
+      const { topology, file } = await this.leerTopologia(nombre);
+      const definicion = topology.nodes.find((candidato) => candidato.name === nodo);
+      if (!definicion) {
+        throw new ContainerlabError(
+          "NOT_FOUND",
+          `El nodo '${nodo}' no existe en el laboratorio '${nombre}'.`,
+        );
+      }
+      const kind = definicion.kind ?? null;
+      const modo = resolverModoCli(kind, input.mode);
+      const comandos = validarComandosConfig(input.commands, modo);
+      const plan = construirPlanConfig(kind, comandos, modo);
+
+      if (input.dryRun) {
+        return {
+          dryRun: true as const,
+          node: nodo,
+          kind: kind ?? "unknown",
+          mode: plan.mode,
+          plan,
+        };
+      }
+
+      const client = await this.cliente();
+      const { container, runtime } = await this.resolverContenedor(
+        client,
+        topology.name || nombre,
+        nodo,
+      );
+      validarNombreContenedor(container);
+      if (!runtime) {
+        throw new ContainerlabError(
+          "NOT_FOUND",
+          `El nodo '${nodo}' no está desplegado en el laboratorio '${nombre}'. Despliega con clab_deploy y espera con clab_wait_ready.`,
+        );
+      }
+      if (runtime.state !== "running") {
+        throw new ContainerlabError(
+          "CONFLICT",
+          `El nodo '${nodo}' no está en ejecución (estado: ${runtime.state}). Arráncalo y espera con clab_wait_ready antes de configurarlo.`,
+        );
+      }
+
+      const output = await client.execArgv(container, plan.args, { stdin: plan.stdin });
+      const results: NodeCommandOutput[] = [{ command: plan.display, output }];
+
+      const verify: NodeCommandOutput[] = [];
+      if (input.verify && input.verify.length > 0) {
+        const lecturas = validarComandosConfig(input.verify, modo);
+        for (const lectura of lecturas) {
+          const planLectura = construirPlanLecturaComando(kind, lectura, modo);
+          const salida = await client.execArgv(container, planLectura.args, {
+            stdin: planLectura.stdin,
+          });
+          verify.push({ command: planLectura.display, output: salida });
+        }
+      } else {
+        const planLectura = construirPlanLectura(kind, modo);
+        const salida = await client.execArgv(container, planLectura.args, {
+          stdin: planLectura.stdin,
+        });
+        verify.push({ command: planLectura.display, output: salida });
+      }
+
+      let saved = false;
+      let saveError: string | null = null;
+      if (input.save !== false) {
+        try {
+          await client.saveConfig(file, nodo);
+          saved = true;
+        } catch (error) {
+          // La configuración ya está aplicada: nunca se pierde el resultado por el guardado.
+          saveError = mensajeDeError(error);
+          Logger.warning({
+            message: "[CONTAINERLAB] La configuración se aplicó pero 'containerlab save' falló.",
+            data: { lab: nombre, node: nodo, error: saveError },
+          });
+        }
+      }
+
+      await this.auditar(actor, "apply-config", nombre, {
+        node: nodo,
+        container,
+        mode: plan.mode,
+        commandsCount: comandos.length,
+        commands: comandos.join("\n").slice(0, 4_000),
+        verified: verify.length,
+        saved,
+        saveError,
+      });
+
+      return {
+        dryRun: false as const,
+        node: nodo,
+        kind: kind ?? "unknown",
+        mode: plan.mode,
+        results,
+        verify,
+        saved,
+        saveError,
+      };
+    });
+  }
+
+  /** Espera a que todos los nodos del laboratorio estén `running` (sondeo cada 2 s). */
+  async waitReady(
+    actor: ContainerlabActor,
+    name: string,
+    timeoutSeconds = 60,
+  ): Promise<WaitReadyResult> {
+    this.asegurarActivo();
+    void actor;
+    const nombre = validateLabName(name);
+    const { topology } = await this.leerTopologia(nombre);
+    const client = await this.cliente();
+    const clave = topology.name || nombre;
+    const limite = Math.min(300, Math.max(5, Math.floor(Number(timeoutSeconds)) || 60));
+    const timeoutMs = limite * 1_000;
+    const inicio = Date.now();
+
+    let status = await client.inspectLab(clave);
+    while (true) {
+      // Sin despliegue no hay nada que esperar: devolverlo al instante evita bloquear el turno.
+      if (!status.deployed || status.nodes.length === 0) {
+        return { ready: false, waitedMs: Date.now() - inicio, status };
+      }
+      const listo = status.nodes.every((nodoEstado) => nodoEstado.state === "running");
+      if (listo) return { ready: true, waitedMs: Date.now() - inicio, status };
+      if (Date.now() - inicio >= timeoutMs) {
+        return { ready: false, waitedMs: Date.now() - inicio, status };
+      }
+      await delay(2_000);
+      status = await client.inspectLab(clave);
+    }
+  }
+
+  /** Ping desde dentro de un nodo (read-only). */
+  async pingNode(
+    actor: ContainerlabActor,
+    name: string,
+    node: string,
+    target: string,
+    count = 4,
+  ): Promise<{ node: string; container: string; target: string; count: number; output: string }> {
+    const destino = validarDestinoPing(target);
+    const cantidad = Math.min(10, Math.max(1, Math.floor(Number(count)) || 4));
+    const resultado = await this.execNodeArgv(actor, name, node, [
+      "sh",
+      "-lc",
+      `ping -c ${cantidad} -W 2 ${destino}`,
+    ]);
+    return {
+      node: resultado.node,
+      container: resultado.container,
+      target: destino,
+      count: cantidad,
+      output: resultado.output,
+    };
+  }
+
+  /** Interfaces reales por nodo (o solo el indicado) a partir de `inspect`. */
+  async nodeInterfaces(
+    actor: ContainerlabActor,
+    name: string,
+    node?: string | null,
+  ): Promise<NodeInterfacesEntry[]> {
+    this.asegurarActivo();
+    void actor;
+    const nodo = node ? this.validarNodo(node) : null;
+    const { topology, file, name: nombre } = await this.leerTopologia(name);
+    if (nodo && !topology.nodes.some((candidato) => candidato.name === nodo)) {
+      throw new ContainerlabError(
+        "NOT_FOUND",
+        `El nodo '${nodo}' no existe en la topología del laboratorio '${nombre}'.`,
+      );
+    }
+    const client = await this.cliente();
+    const status = await client.inspectLab(topology.name || nombre);
+    const seleccion = nodo
+      ? status.nodes.filter(
+          (candidato) => candidato.name === nodo || candidato.container === nodo,
+        )
+      : status.nodes;
+    if (nodo && seleccion.length === 0) {
+      throw new ContainerlabError(
+        "NOT_FOUND",
+        `El nodo '${nodo}' no está desplegado en el laboratorio '${nombre}'.`,
+      );
+    }
+
+    // Tandas de 4: `inspect interfaces` lanza un proceso por nodo y no queremos 100 a la vez.
+    const resultados: NodeInterfacesEntry[] = [];
+    const TANDA = 4;
+    for (let indice = 0; indice < seleccion.length; indice += TANDA) {
+      const tanda = seleccion.slice(indice, indice + TANDA);
+      const parcial = await Promise.all(
+        tanda.map(async (candidato) => ({
+          node: candidato.name,
+          container: candidato.container,
+          state: candidato.state,
+          ipv4: candidato.ipv4,
+          ipv6: candidato.ipv6,
+          interfaces: await client.inspectInterfaces(file, candidato.container).catch(() => []),
+        })),
+      );
+      resultados.push(...parcial);
+    }
+    return resultados;
+  }
+
+  /** Descarga una imagen Docker. Nunca borra imágenes. */
+  async pullImage(
+    actor: ContainerlabActor,
+    image: string,
+  ): Promise<{ image: string; output: string }> {
+    this.asegurarActivo();
+    const referencia = validarImagen(image);
+    const runner = await this.runner();
+    const salida = await runner.run(
+      runner.dockerBin,
+      ["pull", referencia],
+      { timeoutMs: 300_000 },
+    );
+    if (salida.code !== 0) {
+      throw new ContainerlabError(
+        "RUNNER",
+        `No se pudo descargar la imagen '${referencia}'.`,
+        (salida.stderr || salida.stdout).slice(-4_000) || null,
+      );
+    }
+    await this.auditar(actor, "image:pull", referencia, { image: referencia });
+    return {
+      image: referencia,
+      output: `${salida.stdout}${salida.stderr ? `\n${salida.stderr}` : ""}`.trim(),
+    };
+  }
+
+  /**
+   * Escribe un startup-config y fija `startup-config` del nodo en el YAML. No despliega:
+   * los cambios aplican en el siguiente redeploy.
+   */
+  async setStartupConfig(
+    actor: ContainerlabActor,
+    name: string,
+    node: string,
+    content: string,
+    configPath?: string,
+  ): Promise<{ node: string; configPath: string; yaml: string; topology: ParsedTopology }> {
+    this.asegurarActivo();
+    const nodo = this.validarNodo(node);
+    const contenido = String(content ?? "");
+    if (!contenido.trim()) {
+      throw new ContainerlabError("INVALID", "El contenido del startup-config está vacío.");
+    }
+    if (Buffer.byteLength(contenido, "utf8") > 300 * 1024) {
+      throw new ContainerlabError("INVALID", "El startup-config supera los 300 KB.");
+    }
+
+    return this.conBloqueo(name, async (nombre) => {
+      const { runner, file, yaml, topology } = await this.leerTopologia(nombre);
+      const definicion = topology.nodes.find((candidato) => candidato.name === nodo);
+      if (!definicion) {
+        throw new ContainerlabError(
+          "NOT_FOUND",
+          `El nodo '${nodo}' no existe en el laboratorio '${nombre}'.`,
+        );
+      }
+
+      const root = rutaLabsEfectiva(runner.kind, runner.labsRoot);
+      // Cada laboratorio tiene SU carpeta: pisar configs de otro lab es imposible.
+      const nombreLab = validateLabName(nombre);
+      const prefijo = `configs/${nombreLab}/`;
+      const cruda = String(configPath ?? "").trim() || `${prefijo}${nodo}.cfg`;
+      const relativa = cruda.replace(/\\/g, "/");
+      // La función pura valida prefijo, traversal, extensiones y dotfiles antes de escribir.
+      const actualizado = setNodeStartupConfig(yaml, nodo, relativa, {
+        prefix: prefijo,
+        maxNodes: envConfig.CONTAINERLAB_MAX_NODES,
+      });
+      const partes = relativa.split("/");
+      const carpeta = unirRuta(runner.kind, root, ...partes.slice(0, -1));
+      const carpetaEsperada = unirRuta(runner.kind, root, "configs", nombreLab);
+      const destino = unirRuta(runner.kind, root, ...partes);
+      if (partes.length > 1) {
+        await runner.ensureDir(carpeta);
+        await this.verificarCarpetaDeLab(runner, root, nombreLab, carpetaEsperada);
+        // Contención de la CARPETA antes de escribir: impide seguir un symlink fuera de la raíz.
+        await this.verificarContencion(runner, root, carpeta);
+      }
+      await this.escribirAtomico(runner, destino, contenido);
+      await this.verificarContencion(runner, root, destino);
+      // Defensa en profundidad: el destino también debe quedar dentro de configs/<lab>.
+      await this.verificarContencion(runner, carpetaEsperada, destino);
+
+      if (Buffer.byteLength(actualizado.yaml, "utf8") > MAX_YAML_BYTES) {
+        throw new ContainerlabError("INVALID", "El YAML supera el máximo de 1 MB.");
+      }
+      await this.escribirAtomico(runner, file, actualizado.yaml);
+      await this.verificarContencion(runner, root, file);
+
+      await this.auditar(actor, "startup-config", nombre, {
+        node: nodo,
+        configPath: relativa,
+        file,
+      });
+      return {
+        node: nodo,
+        configPath: relativa,
+        yaml: actualizado.yaml,
+        topology: actualizado.topology,
+      };
     });
   }
 
@@ -1710,7 +2295,7 @@ export class ContainerlabService {
 
     const runner = await this.runner();
     const handle = runner.spawnInteractive(
-      envConfig.CONTAINERLAB_DOCKER_BIN,
+      runner.dockerBin,
       ["exec", "-it", container, command],
       {
         cols: input.cols,

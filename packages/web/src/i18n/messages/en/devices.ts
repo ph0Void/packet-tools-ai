@@ -44,6 +44,8 @@ const devices = {
       serialPortRequired:
         "Enter the serial port (COM / device) before testing.",
       hostRequired: "Enter the host or IP address before testing.",
+      containerlabSshRequired:
+        "Enter the host, port and credentials of the SSH profile before testing.",
     },
   },
   form: {
@@ -56,6 +58,8 @@ const devices = {
       serial: "Physical connection through a serial port (COM / tty).",
       simulation: "Simulation or API Bridge HTTP endpoint.",
       lab: "EVE-NG/PNetLab server: API URL, username, password and TLS.",
+      containerlab:
+        "Containerlab locally, on WSL or over SSH: choose the mode, distro and labs root; no URL is required.",
     },
     name: "Identifier name",
     namePlaceholder: "e.g. SW-Core-Floor1, Edge-Router",
@@ -70,6 +74,29 @@ const devices = {
     host: "Host / IP address",
     hostOrUrl: "Host / IP address or URL",
     labUrl: "Server URL (http:// or https://)",
+    containerlabMode: "Mode",
+    containerlabModeAuto: "Auto",
+    containerlabModeLocal: "Local",
+    containerlabModeWsl: "WSL",
+    containerlabModeSsh: "SSH",
+    containerlabModeHint:
+      "Auto detects WSL on Windows and uses local Docker elsewhere.",
+    containerlabDistro: "WSL distro",
+    containerlabDistroPlaceholder: "Containerlab",
+    containerlabDistroHint:
+      "WSL distro with containerlab and Docker installed; empty = autodetect.",
+    containerlabLabsRoot: "Labs root",
+    containerlabLabsRootPlaceholder: "uploads/labs",
+    containerlabLabsRootHint:
+      "Directory for .clab.yml files; empty = default value.",
+    containerlabBin: "containerlab binary",
+    containerlabBinPlaceholder: "containerlab",
+    dockerBin: "Docker binary",
+    dockerBinPlaceholder: "docker",
+    containerlabBinHint: "Path to the executable; empty = use the default.",
+    containerlabIsDefault: "Default",
+    containerlabIsDefaultHint:
+      "Use this profile as the active Containerlab connection.",
     insecureTls: "Accept self-signed TLS certificate",
     insecureTlsHint:
       "Enable only if the EVE-NG/PNetLab server uses a trusted self-signed certificate.",

@@ -1,4 +1,12 @@
-export type IconName = "router" | "server" | "network" | "monitor" | "boxes" | "cloud";
+export type IconName =
+  | "router"
+  | "server"
+  | "network"
+  | "monitor"
+  | "boxes"
+  | "cloud"
+  | "firewall"
+  | "terminal";
 
 export interface KindStyle {
   label: string;
@@ -20,6 +28,7 @@ export const FAMILIA_COLOR: Record<string, string> = {
   switch: "var(--success)",
   host: "var(--info)",
   external: "var(--warning)",
+  security: "var(--destructive)",
   otro: "var(--muted-foreground)",
 };
 
@@ -34,6 +43,7 @@ const ESTILOS: Record<string, KindStyle> = {
   cisco: estilo({ label: "Cisco", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "bash" }),
   cisco_iol: estilo({ label: "Cisco IOL", labelKey: "ciscoIol", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "bash" }),
   cisco_xrd: estilo({ label: "Cisco XRd", labelKey: "ciscoXrd", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "bash" }),
+  mikrotik_chr: estilo({ label: "MikroTik", labelKey: "mikrotik", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "sh" }),
   nokia_srlinux: estilo({ label: "Nokia SR Linux", labelKey: "nokiaSrlinux", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "bash" }),
   srlinux: estilo({ label: "Nokia SR Linux", labelKey: "nokiaSrlinux", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "bash" }),
   nokia_srsim: estilo({ label: "Nokia SR SIM", labelKey: "nokiaSrsim", family: "router", icon: "router", color: "text-sky-400", consoleCommand: "bash" }),
@@ -50,9 +60,18 @@ const ESTILOS: Record<string, KindStyle> = {
   ubuntu: estilo({ label: "Ubuntu", family: "host", icon: "server", color: "text-violet-400", consoleCommand: "bash" }),
   generic_vm: estilo({ label: "Virtual machine", labelKey: "genericVm", family: "host", icon: "monitor", color: "text-violet-400", consoleCommand: "bash" }),
   host: estilo({ label: "Host", family: "host", icon: "monitor", color: "text-teal-400", consoleCommand: "bash" }),
+  client: estilo({ label: "Client", family: "host", icon: "terminal", color: "text-teal-400", consoleCommand: "sh" }),
+  pc: estilo({ label: "PC", family: "host", icon: "terminal", color: "text-teal-400", consoleCommand: "sh" }),
+  terminal: estilo({ label: "Terminal", family: "host", icon: "terminal", color: "text-teal-400", consoleCommand: "sh" }),
   bridge: estilo({ label: "Bridge", family: "switch", icon: "network", color: "text-emerald-400", consoleCommand: "bash" }),
   "ovs-bridge": estilo({ label: "OVS Bridge", labelKey: "ovs", family: "switch", icon: "network", color: "text-emerald-400", consoleCommand: "bash" }),
   myref: estilo({ label: "Reflector", labelKey: "reflector", family: "switch", icon: "network", color: "text-emerald-400", consoleCommand: "bash" }),
+  firewall: estilo({ label: "Firewall", family: "security", icon: "firewall", color: "text-orange-400", consoleCommand: "cli" }),
+  paloalto: estilo({ label: "Palo Alto", labelKey: "paloAlto", family: "security", icon: "firewall", color: "text-orange-400", consoleCommand: "cli" }),
+  palo_alto: estilo({ label: "Palo Alto", labelKey: "paloAlto", family: "security", icon: "firewall", color: "text-orange-400", consoleCommand: "cli" }),
+  panos: estilo({ label: "Palo Alto", labelKey: "paloAlto", family: "security", icon: "firewall", color: "text-orange-400", consoleCommand: "cli" }),
+  fortinet: estilo({ label: "Fortinet", family: "security", icon: "firewall", color: "text-orange-400", consoleCommand: "cli" }),
+  fortigate: estilo({ label: "Fortinet", family: "security", icon: "firewall", color: "text-orange-400", consoleCommand: "cli" }),
   "ext-container": estilo({ label: "External", labelKey: "external", family: "external", icon: "cloud", color: "text-amber-400", consoleCommand: "sh" }),
   external: estilo({ label: "External", labelKey: "external", family: "external", icon: "cloud", color: "text-amber-400", consoleCommand: "sh" }),
 };
@@ -62,6 +81,7 @@ const POR_FAMILIA: Record<string, KindStyle> = {
   host: estilo({ label: "Host", family: "host", icon: "server", color: "text-violet-400", consoleCommand: "bash" }),
   switch: estilo({ label: "Switch", family: "switch", icon: "network", color: "text-emerald-400", consoleCommand: "bash" }),
   external: estilo({ label: "External", labelKey: "external", family: "external", icon: "cloud", color: "text-amber-400", consoleCommand: "sh" }),
+  security: estilo({ label: "Firewall", family: "security", icon: "firewall", color: "text-orange-400", consoleCommand: "cli" }),
 };
 
 export function kindStyle(kind?: string | null): KindStyle {

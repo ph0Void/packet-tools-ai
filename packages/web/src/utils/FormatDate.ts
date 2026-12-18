@@ -9,6 +9,6 @@ export const formatDate = (
     try {
         return new Intl.DateTimeFormat(locale, options).format(date);
     } catch {
-        return date.toLocaleString(locale);
+        return date.toLocaleString(locale, options);
     }
 };

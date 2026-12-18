@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Loader2, TriangleAlert } from "lucide-react";
 import { useT } from "@/hooks/useT";
 import {
@@ -12,8 +12,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { interp } from "@/i18n/interp";
 import { useContainerlabStore } from "@/store/containerlabStore";
 
 interface DestroyLabDialogProps {
@@ -23,46 +23,34 @@ interface DestroyLabDialogProps {
 
 export default function DestroyLabDialog({ open, onOpenChange }: DestroyLabDialogProps) {
   const t = useT();
-  const [confirmacion, setConfirmacion] = useState("");
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const [cleanup, setCleanup] = useState(true);
   const [deleteFile, setDeleteFile] = useState(false);
   const activeLab = useContainerlabStore((s) => s.activeLab);
   const nodos = useContainerlabStore((s) => s.nodes);
   const destroy = useContainerlabStore((s) => s.destroy);
   const busy = useContainerlabStore((s) => s.busy) === "destroy";
-  const coincide = activeLab !== null && confirmacion === activeLab;
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(valor) => {
-        onOpenChange(valor);
-        if (!valor) setConfirmacion("");
-      }}
-    >
-      <DialogContent className="max-w-md">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="max-w-md"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          cancelRef.current?.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-destructive">
             <TriangleAlert className="size-4" />
             {t.containerlab.destroyDialog.title}
           </DialogTitle>
-          <DialogDescription>{t.containerlab.destroyDialog.description}</DialogDescription>
+          <DialogDescription>
+            {interp(t.containerlab.destroyDialog.description, { name: activeLab ?? "" })}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-muted-foreground">
-              {t.containerlab.destroyDialog.typeName}
-            </span>
-            <Input
-              value={confirmacion}
-              onChange={(evento) => setConfirmacion(evento.currentTarget.value)}
-              placeholder={activeLab ?? ""}
-              autoComplete="off"
-              className="font-mono"
-            />
-          </label>
-
           {nodos.length > 0 && (
             <div>
               <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -94,16 +82,15 @@ export default function DestroyLabDialog({ open, onOpenChange }: DestroyLabDialo
         </div>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button ref={cancelRef} variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
             {t.containerlab.inspector.cancel}
           </Button>
           <Button
             variant="destructive"
-            disabled={!coincide || busy}
+            disabled={busy}
             onClick={async () => {
               await destroy({ cleanup, deleteFile }, t.containerlab.toasts.destroyed);
               onOpenChange(false);
-              setConfirmacion("");
             }}
           >
             {busy && <Loader2 className="mr-2 size-3.5 animate-spin" />}

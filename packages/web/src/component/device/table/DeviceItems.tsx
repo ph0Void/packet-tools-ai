@@ -50,6 +50,18 @@ function getEndpoint(device: DeviceProvider): string {
   return "—";
 }
 
+function getDetalleContainerlab(device: DeviceProvider): string | null {
+  if (device.typeDevice !== "CONTAINERLAB") return null;
+  const partes = [
+    device.containerlabMode ?? "auto",
+    device.wslDistro,
+    device.labsRoot,
+    device.host,
+    device.isDefault ? "default" : null,
+  ].filter((valor): valor is string => Boolean(valor?.trim()));
+  return partes.join(" · ") || null;
+}
+
 export default function DeviceItems({
   device,
   canManage,
@@ -60,6 +72,7 @@ export default function DeviceItems({
   onKeep,
 }: DeviceItemsProps) {
   const t = useT();
+  const detalleContainerlab = getDetalleContainerlab(device);
   const handleLaunchTerminal = () => {
     sessionStorage.setItem("pt-selected-device", device.id);
   };
@@ -96,8 +109,11 @@ export default function DeviceItems({
         </Badge>
       </td>
 
-      <td className="py-3.5 px-6 text-sm text-muted-foreground font-mono whitespace-nowrap max-w-[220px] truncate">
-        {getEndpoint(device)}
+      <td
+        className="py-3.5 px-6 text-sm text-muted-foreground font-mono whitespace-nowrap max-w-[220px] truncate"
+        title={detalleContainerlab ?? undefined}
+      >
+        {detalleContainerlab ?? getEndpoint(device)}
       </td>
 
       <td className="py-3.5 px-6 text-xs font-medium uppercase tracking-wider whitespace-nowrap">
@@ -114,14 +130,16 @@ export default function DeviceItems({
 
       <td className="py-3.5 px-6 text-sm whitespace-nowrap">
         <div className="flex justify-end gap-1.5">
-          {device.typeDevice !== "EVE_NG" && device.typeDevice !== "PNETLAB" && (
-            <Button asChild variant="outline" size="sm" className="h-7 gap-1 text-xs cursor-pointer">
-              <Link href="/dashboard/terminal" onClick={handleLaunchTerminal}>
-                <Terminal />
-                {t.devices.list.terminal}
-              </Link>
-            </Button>
-          )}
+          {device.typeDevice !== "EVE_NG" &&
+            device.typeDevice !== "PNETLAB" &&
+            device.typeDevice !== "CONTAINERLAB" && (
+              <Button asChild variant="outline" size="sm" className="h-7 gap-1 text-xs cursor-pointer">
+                <Link href="/dashboard/terminal" onClick={handleLaunchTerminal}>
+                  <Terminal />
+                  {t.devices.list.terminal}
+                </Link>
+              </Button>
+            )}
 
           {canManage && (
             <>

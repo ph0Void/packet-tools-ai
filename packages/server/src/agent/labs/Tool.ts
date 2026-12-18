@@ -107,13 +107,26 @@ async function resolverLab(
   });
 }
 
+function validarNodeId(valor: string | undefined | null, campo = "nodeId"): string | null {
+  if (valor === undefined || valor === null) return null;
+  const texto = valor.trim();
+  if (!texto) return null;
+  if (!/^\d+$/.test(texto)) {
+    throw new Error(
+      `El ${campo} '${texto}' no es válido: usa el id numérico devuelto por lab_nodes_list / lab_node_add.`,
+    );
+  }
+  return texto;
+}
+
 async function resolverNodo(
   providerId: string | null | undefined,
   labPath: string,
   input: { nodeId?: string; nodeName?: string },
 ): Promise<LabNodeDto> {
   const nodos = await virtualLabService.listNodes(actorActual(), providerId, labPath);
-  const idBuscado = input.nodeId?.trim();
+  const idValidado = validarNodeId(input.nodeId);
+  const idBuscado = idValidado;
   if (idBuscado) {
     const encontrado = nodos.find((nodo) => nodo.externalId === idBuscado);
     if (!encontrado) {
@@ -204,6 +217,36 @@ async function resolverBootConfig(
   const encontrado = configs.find((config) => config.name.toLowerCase() === nombreBuscado);
   if (!encontrado) throw new Error(`No se encontró la configuración '${input.configName}'.`);
   return encontrado;
+}
+
+async function resolverNodoReferencia(
+  providerId: string | null | undefined,
+  labPath: string,
+  referencia: string,
+  etiqueta: string,
+): Promise<LabNodeDto> {
+  const buscado = String(referencia ?? "").trim();
+  if (!buscado) throw new Error(`Indica el nodo ${etiqueta} por id o por nombre.`);
+  const nodos = await virtualLabService.listNodes(actorActual(), providerId, labPath);
+  const porId = nodos.find((nodo) => nodo.externalId === buscado);
+  if (porId) return porId;
+  const nombreBuscado = buscado.toLowerCase();
+  const exactos = nodos.filter((nodo) => nodo.name.toLowerCase() === nombreBuscado);
+  const candidatos =
+    exactos.length > 0
+      ? exactos
+      : nodos.filter((nodo) => nodo.name.toLowerCase().includes(nombreBuscado));
+  if (candidatos.length === 1) return candidatos[0];
+  if (candidatos.length === 0) {
+    throw new Error(
+      `No se encontró el nodo ${etiqueta} '${buscado}'. Usa lab_nodes_list para ver los nodos reales.`,
+    );
+  }
+  throw new Error(
+    `Ambigüedad al elegir el nodo ${etiqueta} '${buscado}': ${candidatos
+      .map((nodo) => `"${nodo.name}" (${nodo.externalId})`)
+      .join(", ")}. Repite con el id del nodo.`,
+  );
 }
 
 function json(valor: unknown): string {
@@ -935,6 +978,588 @@ export const labBootConfigSelectTool = tool(
   },
 );
 
+export const labImagesListTool = tool(
+  async ({ providerId }) => {
+    const actor = actorActual();
+    const resultado = await virtualLabService.listarPlantillas(actor, providerDelTurno(providerId));
+    return json({
+      success: true,
+      connection: resumenConexion(resultado.connection),
+      templates: resultado.templates.map((plantilla) => ({
+        template: plantilla.template,
+        name: plantilla.name,
+      })),
+      message:
+        resultado.templates.length === 0
+          ? "El servidor no devolvió plantillas instaladas (o usa la API clásica). No inventes nombres de imagen."
+          : "Usa 'template' en lab_template_options para ver sus campos y luego en lab_node_add.",
+    });
+  },
+  {
+    name: "lab_images_list",
+    description:
+      "Lista las plantillas/imágenes de nodo instaladas en PNetLab (las entradas *.missing se filtran). Úsala ANTES de lab_node_add para elegir una plantilla real; nunca inventes nombres de imagen.",
+    schema: z.object({ ...connectionRefSchema }),
+  },
+);
+
+export const labTemplateOptionsTool = tool(
+  async ({ providerId, template }) => {
+    const actor = actorActual();
+    const resultado = await virtualLabService.opcionesPlantilla(actor, {
+      providerId: providerDelTurno(providerId),
+      template,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(resultado.connection),
+      template: resultado.template,
+      options: resultado.options,
+      message:
+        "Son los valores por defecto/válidos de esa plantilla (ram, ethernet, image, nvram...). Pásalos a lab_node_add.",
+    });
+  },
+  {
+    name: "lab_template_options",
+    description:
+      "Devuelve el esquema de opciones de una plantilla de PNetLab (valores por defecto de ram, cpu, ethernet, image, nvram...). Obtén la clave con lab_images_list y pásala a lab_node_add.",
+    schema: z.object({
+      ...connectionRefSchema,
+      template: z.string().describe("Clave de plantilla, por ejemplo vpcs, i86bi_linux_l3 o c3725"),
+    }),
+  },
+);
+
+export const labRunningListTool = tool(
+  async ({ providerId }) => {
+    const actor = actorActual();
+    const resultado = await virtualLabService.listarLabsEnEjecucion(
+      actor,
+      providerDelTurno(providerId),
+    );
+    return json({
+      success: true,
+      connection: resumenConexion(resultado.connection),
+      labs: resultado.labs.map((lab) => ({
+        sessionId: lab.sessionId,
+        labPath: lab.labPath,
+        pod: lab.pod,
+        runningNodes: lab.runningNodes,
+      })),
+      message:
+        "Un laboratorio aparece aquí mientras tenga una sesión/pod abierta, aunque tenga 0 nodos encendidos. lab_stop lo cierra por completo.",
+    });
+  },
+  {
+    name: "lab_running_list",
+    description:
+      "Lista las sesiones de laboratorio en ejecución en PNetLab (labPath, session_id, pod y nodos encendidos). Úsala antes de lab_stop o cuando el servidor diga que un laboratorio está en ejecución.",
+    schema: z.object({ ...connectionRefSchema }),
+  },
+);
+
+export const labNodeAddTool = tool(
+  async (input) => {
+    const actor = actorActual();
+    const { connection, lab } = await resolverLab(providerDelTurno(input.providerId), input);
+    const resultado = await virtualLabService.anadirNodo(actor, {
+      providerId: connection.id,
+      labPath: lab.path,
+      node: {
+        template: input.template,
+        name: input.name ?? null,
+        nodeType: input.nodeType ?? null,
+        ram: input.ram ?? null,
+        cpu: input.cpu ?? null,
+        ethernet: input.ethernet ?? null,
+        serial: input.serial ?? null,
+        image: input.image ?? null,
+        icon: input.icon ?? null,
+        nvram: input.nvram ?? null,
+        left: input.left ?? null,
+        top: input.top ?? null,
+        delay: input.delay ?? null,
+      },
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(connection),
+      lab: resumenLab(resultado.lab),
+      node: {
+        nodeId: resultado.nodeId,
+        name: resultado.name,
+        type: resultado.type,
+        template: resultado.template,
+        consolePort: resultado.consolePort,
+        interfaces: resultado.interfaces,
+      },
+      interfaces: resultado.interfaces,
+      message:
+        "Nodo creado con startup-config activada. Cablea ahora con lab_link_connect y NO edites el nodo después (nodes/edit rompe los enlaces). VPCS ignora la startup-config: su IP se pone en la consola.",
+    });
+  },
+  {
+    name: "lab_node_add",
+    description:
+      "Añade un nodo a un laboratorio PNetLab. Antes consulta lab_images_list y lab_template_options. IOL usa nvram y sus interfaces se indexan 0/16/32/48. El nodo se crea con config=1 y config_script=embedded; cablea después y no uses nodes/edit tras conectar. VPCS ignora la startup-config.",
+    schema: z.object({
+      ...connectionRefSchema,
+      ...labRefSchema,
+      template: z.string().describe("Clave de plantilla instalada (lab_images_list)"),
+      name: z.string().optional().describe("Nombre visible del nodo; por defecto la plantilla en mayúsculas"),
+      nodeType: z
+        .enum(["iol", "vpcs", "qemu", "dynamips", "docker"])
+        .optional()
+        .describe("Tipo de virtualización; por defecto iol"),
+      ram: z.number().int().positive().optional().describe("RAM en MB (por defecto 1024)"),
+      cpu: z.number().int().positive().optional().describe("vCPU (por defecto 1)"),
+      ethernet: z.number().int().min(0).optional().describe("Grupos Ethernet; en IOL 1 grupo = e0/0..e0/3"),
+      serial: z.number().int().min(0).optional().describe("Interfaces serie"),
+      image: z.string().optional().describe("Imagen concreta; si se omite se usa la de la plantilla"),
+      icon: z.string().optional().describe("Icono del lienzo (Router.png, Switch.png, Desktop.png...)"),
+      nvram: z.number().int().positive().optional().describe("NVRAM en KB para IOL/dynamips"),
+      left: z.number().int().min(0).optional().describe("Posición X del lienzo"),
+      top: z.number().int().min(0).optional().describe("Posición Y del lienzo"),
+      delay: z.number().int().min(0).optional().describe("Retardo de arranque en segundos"),
+    }),
+  },
+);
+
+export const labNodeDeleteTool = tool(
+  async (input) => {
+    const actor = actorActual();
+    const { connection, lab } = await resolverLab(providerDelTurno(input.providerId), input);
+    const nodo = await resolverNodo(connection.id, lab.path, input);
+    const resultado = await virtualLabService.eliminarNodo(actor, {
+      providerId: connection.id,
+      labPath: lab.path,
+      nodeId: nodo.externalId,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(connection),
+      lab: resumenLab(resultado.lab),
+      node: resumenNodo(resultado.node),
+      message:
+        "Nodo y sus enlaces eliminados. Si vas a reconectar sus vecinos, hazlo ahora; no edites nodos ya cableados.",
+    });
+  },
+  {
+    name: "lab_node_delete",
+    description:
+      "Elimina un nodo y sus enlaces de un laboratorio PNetLab (irreversible). Identifícalo con nodeId o nodeName de lab_nodes_list. Prefiere borrar antes de recablear vecinos: editar nodos ya cableados puede perder sus interfaces.",
+    schema: z.object({ ...connectionRefSchema, ...labRefSchema, ...nodeRefSchema }),
+  },
+);
+
+export const labLinkConnectTool = tool(
+  async (input) => {
+    const actor = actorActual();
+    const { connection, lab } = await resolverLab(providerDelTurno(input.providerId), input);
+    const origen = await resolverNodoReferencia(
+      connection.id,
+      lab.path,
+      input.sourceNode,
+      "origen",
+    );
+    const destino = await resolverNodoReferencia(
+      connection.id,
+      lab.path,
+      input.targetNode,
+      "destino",
+    );
+    const resultado = await virtualLabService.conectarNodos(actor, {
+      providerId: connection.id,
+      labPath: lab.path,
+      sourceNodeId: origen.externalId,
+      sourceInterface: input.sourceInterface,
+      targetNodeId: destino.externalId,
+      targetInterface: input.targetInterface,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(connection),
+      lab: resumenLab(resultado.lab),
+      link: {
+        source: `${resultado.source.name} (${input.sourceInterface})`,
+        target: `${resultado.target.name} (${input.targetInterface})`,
+      },
+      message:
+        "Enlace punto a punto creado (red bridge automática). No edites los nodos después de cablear y arranca el laboratorio para probar.",
+    });
+  },
+  {
+    name: "lab_link_connect",
+    description:
+      "Crea un enlace punto a punto entre dos nodos PNetLab. Acepta el id o un nombre único de nodo en 'sourceNode'/'targetNode' y la interfaz por nombre o índice. IOL se indexa 0/16/32/48 (e0/0=0, e0/1=16, e0/2=32, e0/3=48); VPCS usa 0. Cablea después de crear los nodos y no los edites después.",
+    schema: z.object({
+      ...connectionRefSchema,
+      ...labRefSchema,
+      sourceNode: z.string().describe("Id o nombre único del nodo origen"),
+      sourceInterface: z.string().describe("Interfaz origen: 'e0/1' o su índice IOL (16)"),
+      targetNode: z.string().describe("Id o nombre único del nodo destino"),
+      targetInterface: z.string().describe("Interfaz destino: 'e0/0' o su índice IOL (0)"),
+    }),
+  },
+);
+
+export const labLinkDisconnectTool = tool(
+  async (input) => {
+    const actor = actorActual();
+    const { connection, lab } = await resolverLab(providerDelTurno(input.providerId), input);
+    const nodo = await resolverNodo(connection.id, lab.path, input);
+    const resultado = await virtualLabService.desconectarNodo(actor, {
+      providerId: connection.id,
+      labPath: lab.path,
+      nodeId: nodo.externalId,
+      interface: input.interface,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(connection),
+      lab: resumenLab(resultado.lab),
+      node: resumenNodo(resultado.node),
+      interface: resultado.interfaceName,
+      message:
+        "Red del enlace eliminada: un enlace punto a punto desconecta AMBOS extremos. Verifica la topología con lab_nodes_list.",
+    });
+  },
+  {
+    name: "lab_link_disconnect",
+    description:
+      "Quita el enlace de una interfaz de un nodo PNetLab borrando su red (un p2p libera los dos extremos, por eso solo se indica un lado). Interfaz por nombre 'e0/1' o índice IOL 0/16/32/48. Si no está conectada devuelve un error claro; revisa lab_nodes_list.",
+    schema: z.object({
+      ...connectionRefSchema,
+      ...labRefSchema,
+      ...nodeRefSchema,
+      interface: z.string().describe("Interfaz conectada: 'e0/1' o su índice IOL (16)"),
+    }),
+  },
+);
+
+export const labFolderCreateTool = tool(
+  async ({ providerId, path, name }) => {
+    const actor = actorActual();
+    const resultado = await virtualLabService.crearCarpeta(actor, {
+      providerId: providerDelTurno(providerId),
+      path,
+      name,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(resultado.connection),
+      folder: { path: resultado.path, name: resultado.name },
+      message: "Carpeta creada. Muévelos laboratorios con lab_move.",
+    });
+  },
+  {
+    name: "lab_folder_create",
+    description:
+      "Crea una carpeta de trabajo en PNetLab para organizar laboratorios. 'path' es la carpeta padre (por defecto '/') y debe existir.",
+    schema: z.object({
+      ...connectionRefSchema,
+      path: z.string().optional().describe("Carpeta padre, por defecto /"),
+      name: z.string().describe("Nombre de la carpeta nueva (sin barras ni '..')"),
+    }),
+  },
+);
+
+export const labFolderDeleteTool = tool(
+  async ({ providerId, path }) => {
+    const actor = actorActual();
+    const resultado = await virtualLabService.eliminarCarpeta(actor, {
+      providerId: providerDelTurno(providerId),
+      path,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(resultado.connection),
+      folder: resultado.path,
+      message:
+        "Carpeta eliminada con todo su contenido. PNetLab la bloquea si algún laboratorio dentro está en ejecución: páralo antes con lab_stop.",
+    });
+  },
+  {
+    name: "lab_folder_delete",
+    description:
+      "Elimina una carpeta de PNetLab y TODO su contenido (irreversible). No permite la raíz. Si hay un laboratorio en ejecución dentro, PNetLab lo bloquea: usa antes lab_running_list + lab_stop.",
+    schema: z.object({
+      ...connectionRefSchema,
+      path: z.string().describe("Ruta de la carpeta, por ejemplo /User/labs"),
+    }),
+  },
+);
+
+export const labCloneTool = tool(
+  async (input) => {
+    const actor = actorActual();
+    const { connection, lab } = await resolverLab(providerDelTurno(input.providerId), input);
+    const resultado = await virtualLabService.clonarLab(actor, {
+      providerId: connection.id,
+      labPath: lab.path,
+      name: input.name,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(connection),
+      lab: resumenLab(resultado.lab),
+      clone: { name: resultado.name, path: resultado.newPath },
+      message:
+        "Laboratorio clonado con topología y configuraciones. Si el origen estaba abierto en la sesión, se cerró: vuelve a elegirlo con lab_list.",
+    });
+  },
+  {
+    name: "lab_clone",
+    description:
+      "Clona un laboratorio PNetLab completo (topología y configuraciones) en la misma carpeta con un nombre nuevo (sin .unl). Ideal para plantillas base.",
+    schema: z.object({
+      ...connectionRefSchema,
+      ...labRefSchema,
+      name: z.string().describe("Nombre del clon (sin .unl, sin barras)"),
+    }),
+  },
+);
+
+export const labMoveTool = tool(
+  async (input) => {
+    const actor = actorActual();
+    const { connection, lab } = await resolverLab(providerDelTurno(input.providerId), input);
+    const resultado = await virtualLabService.moverLab(actor, {
+      providerId: connection.id,
+      labPath: lab.path,
+      folder: input.folder,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(connection),
+      lab: resumenLab(resultado.lab),
+      folder: resultado.folder,
+      message:
+        "Laboratorio movido. La carpeta destino debe existir (lab_folder_create). Si estaba abierto en la sesión, se cerró.",
+    });
+  },
+  {
+    name: "lab_move",
+    description:
+      "Mueve un laboratorio PNetLab a otra carpeta de trabajo que ya debe existir. Usa '/' para la raíz. Cierra el laboratorio abierto en la sesión.",
+    schema: z.object({
+      ...connectionRefSchema,
+      ...labRefSchema,
+      folder: z.string().describe("Carpeta destino existente, por ejemplo /User/ofertas"),
+    }),
+  },
+);
+
+export const labRenameTool = tool(
+  async (input) => {
+    const actor = actorActual();
+    const { connection, lab } = await resolverLab(providerDelTurno(input.providerId), input);
+    const resultado = await virtualLabService.renombrarLab(actor, {
+      providerId: connection.id,
+      labPath: lab.path,
+      newName: input.newName,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(connection),
+      lab: resumenLab(resultado.lab),
+      newName: resultado.newName,
+      message:
+        "Laboratorio renombrado (cambia el nombre del archivo .unl). PNetLab limpia los caracteres especiales; confirma después con lab_list.",
+    });
+  },
+  {
+    name: "lab_rename",
+    description:
+      "Renombra un laboratorio PNetLab (cambia el .unl). Pasa el nombre nuevo sin extensión y sin barras. Cierra el laboratorio abierto en la sesión.",
+    schema: z.object({
+      ...connectionRefSchema,
+      ...labRefSchema,
+      newName: z.string().describe("Nombre nuevo sin .unl"),
+    }),
+  },
+);
+
+export const labBackupDownloadTool = tool(
+  async (input) => {
+    const actor = actorActual();
+    const { connection, lab } = await resolverLab(providerDelTurno(input.providerId), input);
+    const resultado = await virtualLabService.descargarLab(actor, {
+      providerId: connection.id,
+      labPath: lab.path,
+      fileName: input.fileName ?? null,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(connection),
+      lab: resumenLab(resultado.lab),
+      backup: {
+        fileName: resultado.fileName,
+        filePath: resultado.filePath,
+        sizeBytes: resultado.sizeBytes,
+      },
+      message:
+        "Copia .zip exportada y guardada en uploads/labs del servidor (ruta confinada). Se puede reimportar con lab_backup_upload.",
+    });
+  },
+  {
+    name: "lab_backup_download",
+    description:
+      "Exporta un laboratorio PNetLab a .zip y lo guarda en uploads/labs del servidor (nombre saneado, nunca sale de esa carpeta). Round-trip con lab_backup_upload.",
+    schema: z.object({
+      ...connectionRefSchema,
+      ...labRefSchema,
+      fileName: z.string().optional().describe("Nombre del .zip; por defecto el que devuelve PNetLab"),
+    }),
+  },
+);
+
+export const labBackupUploadTool = tool(
+  async ({ providerId, folder, fileName, zipBase64, sourcePath }) => {
+    const actor = actorActual();
+    const resultado = await virtualLabService.subirLab(actor, {
+      providerId: providerDelTurno(providerId),
+      folder,
+      fileName,
+      zipBase64,
+      sourcePath,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(resultado.connection),
+      folder: resultado.folder,
+      fileName: resultado.fileName,
+      sizeBytes: resultado.sizeBytes,
+      message:
+        "Copia importada. PNetLab la descomprime como laboratorio; confírmalo con lab_list. La carpeta destino debe existir.",
+    });
+  },
+  {
+    name: "lab_backup_upload",
+    description:
+      "Importa en PNetLab un .zip exportado antes. Acepta el contenido en 'zipBase64' (data URL o base64) o 'sourcePath' dentro de uploads/labs; nunca rutas arbitrarias. La carpeta destino debe existir.",
+    schema: z.object({
+      ...connectionRefSchema,
+      folder: z.string().optional().describe("Carpeta destino existente, por defecto /"),
+      fileName: z.string().optional().describe("Nombre del .zip al importar"),
+      zipBase64: z.string().optional().describe("Contenido del .zip en base64 (o data URL)"),
+      sourcePath: z
+        .string()
+        .optional()
+        .describe("Ruta del .zip dentro de uploads/labs (relativa o absoluta confinada)"),
+    }),
+  },
+);
+
+export const labStopTool = tool(
+  async (input) => {
+    const actor = actorActual();
+    const { connection, lab } = await resolverLab(providerDelTurno(input.providerId), input);
+    const resultado = await virtualLabService.pararLab(actor, {
+      providerId: connection.id,
+      labPath: lab.path,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(connection),
+      lab: resumenLab(resultado.lab),
+      stoppedSessions: resultado.stoppedSessions,
+      message:
+        resultado.stoppedSessions.length === 0
+          ? "El laboratorio no tenía sesiones en ejecución: no había nada que parar."
+          : "Sesiones/pods parados y destruidos en todas las cuentas que lo tenían abierto. Ahora el .unl se puede borrar sin error_lab_running.",
+    });
+  },
+  {
+    name: "lab_stop",
+    description:
+      "Para por completo un laboratorio PNetLab en TODAS sus sesiones abiertas (stopNodes + destroy del pod), incluso las de otras cuentas. Úsalo para liberar error_lab_running antes de borrar el laboratorio. Irreversible para lo que estuviera en ejecución.",
+    schema: z.object({ ...connectionRefSchema, ...labRefSchema }),
+  },
+);
+
+export const labConsoleSendTool = tool(
+  async (input) => {
+    const actor = actorActual();
+    const { connection, lab } = await resolverLab(providerDelTurno(input.providerId), input);
+    const nodo = await resolverNodo(connection.id, lab.path, input);
+    const resultado = await virtualLabService.enviarConsolaGuacamole(actor, {
+      providerId: connection.id,
+      labPath: lab.path,
+      nodeId: nodo.externalId,
+      commands: input.commands,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(connection),
+      lab: resumenLab(resultado.lab),
+      node: resumenNodo(resultado.node),
+      linesSent: resultado.linesSent,
+      attempts: resultado.attempts,
+      message:
+        "Comandos escritos en la consola Guacamole del nodo. La escritura no devuelve texto: verifica el efecto con lab_console_read, lab_node_config_export o lab_node_config_get.",
+    });
+  },
+  {
+    name: "lab_console_send",
+    description:
+      "Escribe 1-40 líneas (cada una con Enter) en la consola viva de un nodo PNetLab en ejecución mediante el túnel Guacamole. No devuelve la salida: verifica con lab_console_read o exportando la configuración. Una consola admite un solo cliente: cierra la pestaña del navegador o la llamada reintentará. Requiere aprobación.",
+    schema: z.object({
+      ...connectionRefSchema,
+      ...labRefSchema,
+      ...nodeRefSchema,
+      commands: z
+        .array(z.string().min(1).max(240))
+        .min(1)
+        .max(40)
+        .describe("Líneas a escribir en orden (1-40)"),
+    }),
+  },
+);
+
+export const labConsoleReadTool = tool(
+  async (input) => {
+    const actor = actorActual();
+    const { connection, lab } = await resolverLab(providerDelTurno(input.providerId), input);
+    const nodo = await resolverNodo(connection.id, lab.path, input);
+    const resultado = await virtualLabService.leerConsolaGuacamole(actor, {
+      providerId: connection.id,
+      labPath: lab.path,
+      nodeId: nodo.externalId,
+      commands: input.commands ?? null,
+    });
+    return json({
+      success: true,
+      connection: resumenConexion(connection),
+      lab: resumenLab(resultado.lab),
+      node: resumenNodo(resultado.node),
+      format: resultado.png ? "png" : null,
+      bytes: resultado.sizeBytes,
+      screenshotPath: resultado.filePath,
+      message:
+        resultado.message +
+        (resultado.png
+          ? " El PNG queda en screenshotPath del servidor; este canal no transporta imágenes al modelo, así que no prometas haber leído la pantalla: usa lab_console_send + lab_node_config_export para verificar por texto."
+          : ""),
+    });
+  },
+  {
+    name: "lab_console_read",
+    description:
+      "Captura la consola viva de un nodo PNetLab en ejecución como PNG reconstruido (teselas Guacamole) y deja el archivo en uploads/labs/consola. Puede escribir antes 0-40 líneas (type-then-read) para provocar la salida; por eso requiere aprobación. La respuesta trae la ruta y el tamaño, NO la imagen: este canal no entrega PNG al modelo, así que verifica por texto con lab_node_config_export/lab_node_config_get. El scroll (opcode copy) no se reconstruye: la imagen puede quedar desfasada en terminales con mucho desplazamiento.",
+    schema: z.object({
+      ...connectionRefSchema,
+      ...labRefSchema,
+      ...nodeRefSchema,
+      commands: z
+        .array(z.string().min(1).max(240))
+        .max(40)
+        .optional()
+        .describe("Líneas opcionales a escribir antes de capturar"),
+    }),
+  },
+);
+
 export const LABS_TOOLS = [
   labConnectionsListTool,
   labHealthTool,
@@ -958,5 +1583,22 @@ export const LABS_TOOLS = [
   labSnapshotDeleteTool,
   labBootConfigsListTool,
   labBootConfigSelectTool,
+  labImagesListTool,
+  labTemplateOptionsTool,
+  labRunningListTool,
+  labNodeAddTool,
+  labNodeDeleteTool,
+  labLinkConnectTool,
+  labLinkDisconnectTool,
+  labFolderCreateTool,
+  labFolderDeleteTool,
+  labCloneTool,
+  labMoveTool,
+  labRenameTool,
+  labBackupDownloadTool,
+  labBackupUploadTool,
+  labStopTool,
+  labConsoleSendTool,
+  labConsoleReadTool,
   ...CONTAINERLAB_TOOLS,
 ];

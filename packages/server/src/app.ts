@@ -15,6 +15,7 @@ import { Logger } from "./utils/Logger";
 import { detenerProgramador, iniciarProgramador } from "./service/JobScheduler";
 import { limpiarExpirados } from "./service/ReportService";
 import { expirarAprobacionesDeArranque } from "./service/ApprovalRequestService";
+import { mcpClientPool } from "./mcp/McpClientPool";
 
 export const app = express();
 
@@ -107,6 +108,41 @@ function detenerTareasProgramadas(): void {
   }
 }
 
+const SHUTDOWN_MCP_TIMEOUT_MS = 5000;
+
+/**
+ * Cierra los clientes MCP (los stdio tienen procesos hijos) con un plazo acotado: después
+ * del `await` ya no corre nada más, así que si `closeAll()` no termina el proceso sale
+ * igualmente y queda registrado. Nunca lanza.
+ */
+async function cerrarClientesMcp(motivo: string): Promise<void> {
+  let temporizador: NodeJS.Timeout | null = null;
+  const plazo = new Promise<"timeout">((resolve) => {
+    temporizador = setTimeout(() => resolve("timeout"), SHUTDOWN_MCP_TIMEOUT_MS);
+    temporizador.unref?.();
+  });
+
+  try {
+    const resultado = await Promise.race([
+      mcpClientPool.closeAll().then(() => "ok" as const),
+      plazo,
+    ]);
+    if (resultado === "timeout") {
+      Logger.warning({
+        message: `[APP] closeAll() de MCP no terminó en ${SHUTDOWN_MCP_TIMEOUT_MS} ms; se sale igualmente (${motivo}).`,
+        data: { motivo, timeoutMs: SHUTDOWN_MCP_TIMEOUT_MS },
+      });
+    }
+  } catch (error) {
+    Logger.error({
+      message: `[APP] Error cerrando los clientes MCP (${motivo}).`,
+      data: error instanceof Error ? error.message : String(error),
+    });
+  } finally {
+    if (temporizador) clearTimeout(temporizador);
+  }
+}
+
 // Red de seguridad del proceso. Las automatizaciones (sobre todo las INTELLIGENT, que
 // ejecutan el supervisor del agente) corren FUERA de una petición HTTP: nadie espera su
 // promesa salvo `JobScheduler`, y cualquier rechazo suelto en un `setImmediate`,
@@ -179,15 +215,22 @@ if (process.env.NODE_ENV !== "test") {
   protegerProceso();
 
   for (const señal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(señal, () => {
-      detenerTareasProgramadas();
-      detenerLimpiezaInformes();
-      process.exit(0);
+    process.on(señal, async () => {
+      try {
+        detenerTareasProgramadas();
+        detenerLimpiezaInformes();
+        // Los clientes MCP pueden tener procesos hijos (stdio): `await` acotado antes de
+        // salir, si no el `process.exit(0)` mataría el cierre y los dejaría huérfanos.
+        await cerrarClientesMcp(señal);
+      } finally {
+        process.exit(0);
+      }
     });
   }
   server.on("close", () => {
     detenerTareasProgramadas();
     detenerLimpiezaInformes();
+    void cerrarClientesMcp("server-close");
   });
 }
 

@@ -9,8 +9,8 @@
  * 🟢 You can import this file directly.
  */
 import type * as runtime from "@prisma/client/runtime/client"
-import type * as $Enums from "../enums"
-import type * as Prisma from "../internal/prismaNamespace"
+import type * as $Enums from "../enums.js"
+import type * as Prisma from "../internal/prismaNamespace.js"
 
 /**
  * Model Chat
@@ -94,6 +94,7 @@ export type ChatCountAggregateOutputType = {
   totalTokens: number
   lastUsage: number
   usageUpdatedAt: number
+  mcpServerIds: number
   createdAt: number
   updatedAt: number
   userId: number
@@ -169,6 +170,7 @@ export type ChatCountAggregateInputType = {
   totalTokens?: true
   lastUsage?: true
   usageUpdatedAt?: true
+  mcpServerIds?: true
   createdAt?: true
   updatedAt?: true
   userId?: true
@@ -275,6 +277,7 @@ export type ChatGroupByOutputType = {
   totalTokens: number
   lastUsage: runtime.JsonValue | null
   usageUpdatedAt: Date | null
+  mcpServerIds: runtime.JsonValue | null
   createdAt: Date
   updatedAt: Date
   userId: string
@@ -317,6 +320,7 @@ export type ChatWhereInput = {
   totalTokens?: Prisma.IntFilter<"Chat"> | number
   lastUsage?: Prisma.JsonNullableFilter<"Chat">
   usageUpdatedAt?: Prisma.DateTimeNullableFilter<"Chat"> | Date | string | null
+  mcpServerIds?: Prisma.JsonNullableFilter<"Chat">
   createdAt?: Prisma.DateTimeFilter<"Chat"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Chat"> | Date | string
   userId?: Prisma.StringFilter<"Chat"> | string
@@ -340,6 +344,7 @@ export type ChatOrderByWithRelationInput = {
   totalTokens?: Prisma.SortOrder
   lastUsage?: Prisma.SortOrderInput | Prisma.SortOrder
   usageUpdatedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  mcpServerIds?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   userId?: Prisma.SortOrder
@@ -366,6 +371,7 @@ export type ChatWhereUniqueInput = Prisma.AtLeast<{
   totalTokens?: Prisma.IntFilter<"Chat"> | number
   lastUsage?: Prisma.JsonNullableFilter<"Chat">
   usageUpdatedAt?: Prisma.DateTimeNullableFilter<"Chat"> | Date | string | null
+  mcpServerIds?: Prisma.JsonNullableFilter<"Chat">
   createdAt?: Prisma.DateTimeFilter<"Chat"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Chat"> | Date | string
   userId?: Prisma.StringFilter<"Chat"> | string
@@ -389,6 +395,7 @@ export type ChatOrderByWithAggregationInput = {
   totalTokens?: Prisma.SortOrder
   lastUsage?: Prisma.SortOrderInput | Prisma.SortOrder
   usageUpdatedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  mcpServerIds?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   userId?: Prisma.SortOrder
@@ -416,6 +423,7 @@ export type ChatScalarWhereWithAggregatesInput = {
   totalTokens?: Prisma.IntWithAggregatesFilter<"Chat"> | number
   lastUsage?: Prisma.JsonNullableWithAggregatesFilter<"Chat">
   usageUpdatedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Chat"> | Date | string | null
+  mcpServerIds?: Prisma.JsonNullableWithAggregatesFilter<"Chat">
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Chat"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Chat"> | Date | string
   userId?: Prisma.StringWithAggregatesFilter<"Chat"> | string
@@ -435,6 +443,7 @@ export type ChatCreateInput = {
   totalTokens?: number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   user: Prisma.UserCreateNestedOneWithoutChatsInput
@@ -457,6 +466,7 @@ export type ChatUncheckedCreateInput = {
   totalTokens?: number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   userId: string
@@ -479,6 +489,7 @@ export type ChatUpdateInput = {
   totalTokens?: Prisma.IntFieldUpdateOperationsInput | number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneRequiredWithoutChatsNestedInput
@@ -501,6 +512,7 @@ export type ChatUncheckedUpdateInput = {
   totalTokens?: Prisma.IntFieldUpdateOperationsInput | number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   userId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -523,6 +535,7 @@ export type ChatCreateManyInput = {
   totalTokens?: number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   userId: string
@@ -542,6 +555,7 @@ export type ChatUpdateManyMutationInput = {
   totalTokens?: Prisma.IntFieldUpdateOperationsInput | number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -560,6 +574,7 @@ export type ChatUncheckedUpdateManyInput = {
   totalTokens?: Prisma.IntFieldUpdateOperationsInput | number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   userId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -589,6 +604,7 @@ export type ChatCountOrderByAggregateInput = {
   totalTokens?: Prisma.SortOrder
   lastUsage?: Prisma.SortOrder
   usageUpdatedAt?: Prisma.SortOrder
+  mcpServerIds?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   userId?: Prisma.SortOrder
@@ -762,6 +778,7 @@ export type ChatCreateWithoutUserInput = {
   totalTokens?: number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   messages?: Prisma.MessageCreateNestedManyWithoutChatInput
@@ -783,6 +800,7 @@ export type ChatUncheckedCreateWithoutUserInput = {
   totalTokens?: number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   messages?: Prisma.MessageUncheckedCreateNestedManyWithoutChatInput
@@ -832,6 +850,7 @@ export type ChatScalarWhereInput = {
   totalTokens?: Prisma.IntFilter<"Chat"> | number
   lastUsage?: Prisma.JsonNullableFilter<"Chat">
   usageUpdatedAt?: Prisma.DateTimeNullableFilter<"Chat"> | Date | string | null
+  mcpServerIds?: Prisma.JsonNullableFilter<"Chat">
   createdAt?: Prisma.DateTimeFilter<"Chat"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Chat"> | Date | string
   userId?: Prisma.StringFilter<"Chat"> | string
@@ -851,6 +870,7 @@ export type ChatCreateWithoutMessagesInput = {
   totalTokens?: number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   user: Prisma.UserCreateNestedOneWithoutChatsInput
@@ -872,6 +892,7 @@ export type ChatUncheckedCreateWithoutMessagesInput = {
   totalTokens?: number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   userId: string
@@ -909,6 +930,7 @@ export type ChatUpdateWithoutMessagesInput = {
   totalTokens?: Prisma.IntFieldUpdateOperationsInput | number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneRequiredWithoutChatsNestedInput
@@ -930,6 +952,7 @@ export type ChatUncheckedUpdateWithoutMessagesInput = {
   totalTokens?: Prisma.IntFieldUpdateOperationsInput | number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   userId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -951,6 +974,7 @@ export type ChatCreateWithoutReportsInput = {
   totalTokens?: number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   user: Prisma.UserCreateNestedOneWithoutChatsInput
@@ -972,6 +996,7 @@ export type ChatUncheckedCreateWithoutReportsInput = {
   totalTokens?: number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   userId: string
@@ -1009,6 +1034,7 @@ export type ChatUpdateWithoutReportsInput = {
   totalTokens?: Prisma.IntFieldUpdateOperationsInput | number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneRequiredWithoutChatsNestedInput
@@ -1030,6 +1056,7 @@ export type ChatUncheckedUpdateWithoutReportsInput = {
   totalTokens?: Prisma.IntFieldUpdateOperationsInput | number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   userId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1051,6 +1078,7 @@ export type ChatCreateWithoutApprovalRequestsInput = {
   totalTokens?: number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   user: Prisma.UserCreateNestedOneWithoutChatsInput
@@ -1072,6 +1100,7 @@ export type ChatUncheckedCreateWithoutApprovalRequestsInput = {
   totalTokens?: number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   userId: string
@@ -1109,6 +1138,7 @@ export type ChatUpdateWithoutApprovalRequestsInput = {
   totalTokens?: Prisma.IntFieldUpdateOperationsInput | number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneRequiredWithoutChatsNestedInput
@@ -1130,6 +1160,7 @@ export type ChatUncheckedUpdateWithoutApprovalRequestsInput = {
   totalTokens?: Prisma.IntFieldUpdateOperationsInput | number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   userId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1151,6 +1182,7 @@ export type ChatCreateManyUserInput = {
   totalTokens?: number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -1169,6 +1201,7 @@ export type ChatUpdateWithoutUserInput = {
   totalTokens?: Prisma.IntFieldUpdateOperationsInput | number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   messages?: Prisma.MessageUpdateManyWithoutChatNestedInput
@@ -1190,6 +1223,7 @@ export type ChatUncheckedUpdateWithoutUserInput = {
   totalTokens?: Prisma.IntFieldUpdateOperationsInput | number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   messages?: Prisma.MessageUncheckedUpdateManyWithoutChatNestedInput
@@ -1211,6 +1245,7 @@ export type ChatUncheckedUpdateManyWithoutUserInput = {
   totalTokens?: Prisma.IntFieldUpdateOperationsInput | number
   lastUsage?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   usageUpdatedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  mcpServerIds?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1278,6 +1313,7 @@ export type ChatSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   totalTokens?: boolean
   lastUsage?: boolean
   usageUpdatedAt?: boolean
+  mcpServerIds?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   userId?: boolean
@@ -1302,6 +1338,7 @@ export type ChatSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   totalTokens?: boolean
   lastUsage?: boolean
   usageUpdatedAt?: boolean
+  mcpServerIds?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   userId?: boolean
@@ -1322,6 +1359,7 @@ export type ChatSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensio
   totalTokens?: boolean
   lastUsage?: boolean
   usageUpdatedAt?: boolean
+  mcpServerIds?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   userId?: boolean
@@ -1342,12 +1380,13 @@ export type ChatSelectScalar = {
   totalTokens?: boolean
   lastUsage?: boolean
   usageUpdatedAt?: boolean
+  mcpServerIds?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   userId?: boolean
 }
 
-export type ChatOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "title" | "modelProviderId" | "connectionId" | "gns3ProjectId" | "contextTokens" | "contextWindow" | "totalInputTokens" | "totalOutputTokens" | "totalCachedInputTokens" | "totalTokens" | "lastUsage" | "usageUpdatedAt" | "createdAt" | "updatedAt" | "userId", ExtArgs["result"]["chat"]>
+export type ChatOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "title" | "modelProviderId" | "connectionId" | "gns3ProjectId" | "contextTokens" | "contextWindow" | "totalInputTokens" | "totalOutputTokens" | "totalCachedInputTokens" | "totalTokens" | "lastUsage" | "usageUpdatedAt" | "mcpServerIds" | "createdAt" | "updatedAt" | "userId", ExtArgs["result"]["chat"]>
 export type ChatInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
   messages?: boolean | Prisma.Chat$messagesArgs<ExtArgs>
@@ -1384,6 +1423,7 @@ export type $ChatPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     totalTokens: number
     lastUsage: runtime.JsonValue | null
     usageUpdatedAt: Date | null
+    mcpServerIds: runtime.JsonValue | null
     createdAt: Date
     updatedAt: Date
     userId: string
@@ -1827,6 +1867,7 @@ export interface ChatFieldRefs {
   readonly totalTokens: Prisma.FieldRef<"Chat", 'Int'>
   readonly lastUsage: Prisma.FieldRef<"Chat", 'Json'>
   readonly usageUpdatedAt: Prisma.FieldRef<"Chat", 'DateTime'>
+  readonly mcpServerIds: Prisma.FieldRef<"Chat", 'Json'>
   readonly createdAt: Prisma.FieldRef<"Chat", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Chat", 'DateTime'>
   readonly userId: Prisma.FieldRef<"Chat", 'String'>

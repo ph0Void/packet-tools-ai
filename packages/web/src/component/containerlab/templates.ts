@@ -1,5 +1,5 @@
 export interface Plantilla {
-  id: "blank" | "frr-pair" | "linux-pair" | "spine-leaf";
+  id: "blank" | "frr-pair" | "linux-pair" | "spine-leaf" | "cisco-iol-pc" | "mikrotik-pc";
   yaml: string;
 }
 
@@ -29,13 +29,7 @@ topology:
         graph-posX: "520"
         graph-posY: "160"
   links:
-    - endpoints:
-        - node: r1
-          iface: eth1
-          ipv4: 10.0.0.1/30
-        - node: r2
-          iface: eth1
-          ipv4: 10.0.0.2/30
+    - endpoints: ["r1:eth1", "r2:eth1"]
 `,
   },
   {
@@ -103,6 +97,53 @@ topology:
     - endpoints: ["spine2:eth1", "leaf1:eth2"]
     - endpoints: ["spine2:eth2", "leaf2:eth2"]
     - endpoints: ["spine2:eth3", "leaf3:eth2"]
+`,
+  },
+  {
+    id: "cisco-iol-pc",
+    yaml: `# Requiere una imagen Cisco IOL construida con vrnetlab (no es pública).
+name: cisco-iol-pc
+topology:
+  nodes:
+    r1:
+      kind: cisco_iol
+      image: vrnetlab/cisco_iol:17.12.01
+      labels:
+        graph-posX: "160"
+        graph-posY: "160"
+    pc1:
+      kind: linux
+      image: alpine:3.20
+      cmd: 'sh -c "until ip link show eth1 >/dev/null 2>&1; do sleep 1; done; ip addr add 192.168.1.10/24 dev eth1; ip link set eth1 up; while true; do sleep 3600; done"'
+      labels:
+        graph-posX: "560"
+        graph-posY: "160"
+  links:
+    - endpoints: ["r1:Ethernet0/1", "pc1:eth1"]
+      ipv4: ["192.168.1.1/24"]
+`,
+  },
+  {
+    id: "mikrotik-pc",
+    yaml: `name: mikrotik-pc
+topology:
+  nodes:
+    # RouterOS: /ip address add address=192.168.88.1/24 interface=ether2
+    r1:
+      kind: mikrotik_chr
+      image: mikrotik/chr:7.24.5
+      labels:
+        graph-posX: "160"
+        graph-posY: "160"
+    pc1:
+      kind: linux
+      image: alpine:3.20
+      cmd: 'sh -c "until ip link show eth1 >/dev/null 2>&1; do sleep 1; done; ip addr add 192.168.88.10/24 dev eth1; ip link set eth1 up; while true; do sleep 3600; done"'
+      labels:
+        graph-posX: "560"
+        graph-posY: "160"
+  links:
+    - endpoints: ["r1:ether2", "pc1:eth1"]
 `,
   },
 ];

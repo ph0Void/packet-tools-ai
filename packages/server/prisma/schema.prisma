@@ -48,6 +48,7 @@ enum TypeDevice {
   GNS3
   EVE_NG
   PNETLAB
+  CONTAINERLAB
   CISCO
   HUAWEI
   JUNIPER
@@ -102,6 +103,14 @@ enum ReportStatus {
   FAILED
 }
 
+// Transporte del servidor MCP externo. Enum de Prisma => TEXT sin CHECK en SQLite, así que
+// la escritura lo valida en `src/mcp/jsonConfig.ts` y no se confía en la base.
+enum McpTransport {
+  STDIO
+  HTTP
+  SSE
+}
+
 //  USUARIO 
 model User {
   id       String  @id @default(cuid())
@@ -123,6 +132,7 @@ model User {
   attachments      Attachment[]
   reports          Report[]
   approvalRequests ApprovalRequest[]
+  mcpServers       McpServer[]
 }
 
 model Configuration {
@@ -182,6 +192,10 @@ model Chat {
   totalTokens           Int      @default(0)
   lastUsage             Json?
   usageUpdatedAt        DateTime?
+
+  // Slugs de `McpServer` fijados en el composer del chat. El turno los resuelve junto con
+  // los servidores con `autoLoad` y las menciones `@mcp:<slug>`.
+  mcpServerIds Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -302,6 +316,15 @@ model DeviceProviders {
 
   username String?
   password String?
+
+  // Perfil de Containerlab (varias conexiones: local, WSL o SSH remoto). El `.env` queda
+  // solo como fallback de instalaciones antiguas.
+  containerlabMode String? // "auto" | "local" | "wsl" | "ssh"
+  wslDistro        String?
+  containerlabBin  String?
+  dockerBin        String?
+  labsRoot         String?
+  isDefault        Boolean @default(false)
 
   status String @default("OFFLINE") // "ONLINE", "OFFLINE", "UNREACHABLE"
 
@@ -526,4 +549,68 @@ model ApprovalRequest {
 
   @@index([chatId, status])
   @@index([expiresAt])
+}
+
+// Servidor MCP externo administrado desde `/dashboard/mcp`. `slug` es el token estable de
+// `@mcp:<slug>` (se asigna una vez, nunca cambia al renombrar) y los secretos viven
+// cifrados con `src/llm/secrets.ts`: `envEncrypted` (stdio) y `headersEncrypted` (HTTP/SSE)
+// guardan JSON {K:V} cifrado, jamás texto plano.
+model McpServer {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  description String?
+
+  transport McpTransport @default(HTTP)
+
+  url              String?
+  command          String?
+  args             Json?
+  envEncrypted     String?
+  headersEncrypted String?
+
+  autoLoad    Boolean @default(false)
+  autoApprove Boolean @default(false)
+  enabled     Boolean @default(true)
+
+  status        String    @default("UNKNOWN") // ONLINE | OFFLINE | ERROR | UNKNOWN
+  lastError     String?
+  lastCheckedAt DateTime?
+  syncedAt      DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  createdById String?
+  createdBy   User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  tools McpTool[]
+
+  @@index([enabled, autoLoad])
+}
+
+// Catálogo de tools por servidor MCP, capturado en *sync*. El turno construye el toolset
+// leyendo esta tabla (sin abrir conexión) y `alias` se persiste para que el historial y las
+// cards sigan resolviendo aunque el servidor cambie de nombre después.
+model McpTool {
+  id String @id @default(cuid())
+
+  mcpServerId String
+  mcpServer   McpServer @relation(fields: [mcpServerId], references: [id], onDelete: Cascade)
+
+  name        String
+  alias       String
+  description String?
+  inputSchema Json?
+  annotations Json?
+
+  readOnlyHint    Boolean @default(false)
+  destructiveHint Boolean @default(false)
+
+  enabled  Boolean  @default(true)
+  syncedAt DateTime @default(now())
+
+  @@unique([mcpServerId, name])
+  @@unique([mcpServerId, alias])
+  @@index([mcpServerId, enabled])
 }

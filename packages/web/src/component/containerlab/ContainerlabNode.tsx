@@ -1,7 +1,17 @@
 "use client";
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Boxes, Cloud, Monitor, Network, Router, Server, type LucideIcon } from "lucide-react";
+import {
+  Boxes,
+  Cloud,
+  Monitor,
+  Network,
+  Router,
+  Server,
+  Shield,
+  Terminal,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useT } from "@/hooks/useT";
 import { familiaColor, kindStyle, type IconName } from "./kindStyles";
@@ -15,15 +25,17 @@ const ICONOS: Record<IconName, LucideIcon> = {
   monitor: Monitor,
   boxes: Boxes,
   cloud: Cloud,
+  firewall: Shield,
+  terminal: Terminal,
 };
 
 const LED: Record<NodeLed, string> = {
-  undeployed: "bg-muted-foreground/50 border border-dashed border-muted-foreground/70",
+  undeployed: "border border-dashed border-muted-foreground/80 bg-muted-foreground/40",
   deploying: "bg-warning animate-pulse",
-  running: "bg-success shadow-[0_0_9px_color-mix(in_oklch,var(--success)_65%,transparent)]",
+  running: "bg-success shadow-[0_0_8px_color-mix(in_oklch,var(--success)_65%,transparent)]",
   stopped: "bg-destructive/80",
   paused: "bg-warning",
-  error: "bg-destructive shadow-[0_0_9px_color-mix(in_oklch,var(--destructive)_60%,transparent)]",
+  error: "bg-destructive shadow-[0_0_8px_color-mix(in_oklch,var(--destructive)_60%,transparent)]",
 };
 
 interface DatosNodo {
@@ -45,80 +57,60 @@ export default function ContainerlabNode({ data, selected }: NodeProps) {
     estilo.labelKey === "unknown"
       ? info.kind || etiquetas.unknown
       : (etiquetas[estilo.labelKey] ?? info.kind);
-  const familias = t.containerlab.families as unknown as Record<string, string>;
   const etiquetaEstado = t.containerlab.nodeStatus[led];
+  const tooltip = [info.name, `${nombreKind} · ${etiquetaEstado}`, `IP ${ip}`, info.group ?? info.type ?? ""]
+    .filter(Boolean)
+    .join("\n");
 
   return (
     <div
-      style={{ width: 200, minHeight: 96 }}
+      style={{ width: 150, height: 68 }}
       className={cn(
-        "clab-node-card group relative flex flex-col justify-between gap-1.5 overflow-hidden rounded-xl border bg-gradient-to-br from-card via-card to-muted/35 px-3 py-2.5 shadow-md transition-all duration-150",
-        "hover:-translate-y-px hover:shadow-lg",
+        "clab-node-card group relative flex items-center gap-2 overflow-hidden rounded-xl border bg-card px-2.5 transition-all duration-150",
+        "hover:-translate-y-px",
         selected
           ? "border-primary ring-2 ring-primary/45"
           : "border-border/80 hover:border-primary/50",
       )}
+      title={tooltip}
     >
-      <span
-        aria-hidden="true"
-        className="absolute inset-y-0 left-0 w-1"
-        style={{ background: colorFamilia }}
-      />
       <Handle
         type="target"
         position={Position.Left}
-        className="!size-2.5 !border-2 !border-card !bg-muted-foreground/60"
+        className="!size-2 !border-2 !border-card !bg-muted-foreground/70"
       />
       <Handle
         type="source"
         position={Position.Right}
-        className="!size-2.5 !border-2 !border-card !bg-primary/70"
+        className="!size-2 !border-2 !border-card !bg-primary/80"
       />
 
-      <div className="flex min-w-0 items-center gap-2 pl-1">
-        <span
-          className={cn(
-            "flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/60 shadow-inner",
-            estilo.color,
-          )}
-        >
-          <Icono className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-semibold leading-tight text-foreground">
-            {info.name}
-          </p>
-          <span className="inline-flex max-w-full truncate rounded bg-muted/70 px-1 py-px text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
-            {nombreKind}
-          </span>
-        </div>
-        <span
-          className={cn("size-2 shrink-0 rounded-full", LED[led])}
-          title={etiquetaEstado}
-          aria-label={etiquetaEstado}
-        />
-      </div>
+      <span
+        aria-hidden="true"
+        className="flex size-9 shrink-0 items-center justify-center rounded-lg border"
+        style={{
+          color: colorFamilia,
+          borderColor: `color-mix(in oklch, ${colorFamilia} 28%, var(--border))`,
+          background: `color-mix(in oklch, ${colorFamilia} 16%, var(--card))`,
+        }}
+      >
+        <Icono className="size-[18px]" strokeWidth={1.9} />
+      </span>
 
-      <div className="flex items-center justify-between gap-2 pl-1">
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <span className={cn("size-1.5 shrink-0 rounded-full", LED[led])} aria-hidden="true" />
-          <span className="truncate text-[9.5px] font-medium text-muted-foreground">
-            {etiquetaEstado}
-          </span>
-        </span>
-        <span className="shrink-0 rounded-md border border-border/60 bg-background/70 px-1.5 py-px font-mono text-[10px] text-foreground/75">
-          {ip}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="truncate text-[12px] font-semibold leading-tight text-foreground">
+          {info.name}
+        </p>
+        <span className="truncate text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
+          {nombreKind}
         </span>
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-border/60 pl-1 pt-1">
-        <span className="truncate text-[9px] uppercase tracking-wide text-muted-foreground/80">
-          {info.group ?? info.type ?? "—"}
-        </span>
-        <span className="shrink-0 text-[9px] font-medium" style={{ color: colorFamilia }}>
-          {familias[estilo.family] ?? nombreKind}
-        </span>
-      </div>
+      <span
+        className={cn("absolute right-2.5 top-2.5 size-2 rounded-full", LED[led])}
+        title={etiquetaEstado}
+        aria-label={etiquetaEstado}
+      />
     </div>
   );
 }

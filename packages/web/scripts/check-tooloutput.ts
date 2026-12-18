@@ -451,6 +451,21 @@ section("errores cortos y accionables");
   check("sin_marker no inventa la causa", generic.que === "La herramienta no pudo completar la operación.", generic.que);
   check("apunta a detalles técnicos", generic.accion.includes("Detalles técnicos"), generic.accion);
 
+  const invalidType = resumirError("AI_InvalidToolInputError: Invalid input for tool task: Type validation failed: Value: ...");
+  check("tool calling inválido (validación de tipos) traducido", invalidType.que === "El modelo generó una llamada a herramienta con argumentos inválidos.", invalidType.que);
+  check("tool calling inválido (validación de tipos) no reintentable", invalidType.reintentable === false);
+  check("tool calling inválido (validación de tipos) no es el genérico", invalidType.que !== "La herramienta no pudo completar la operación.", invalidType.que);
+
+  const invalidJson = resumirError("AI_InvalidToolInputError: Invalid input for tool task: JSON parsing failed: Text: ...");
+  check("tool calling inválido (JSON) traducido", invalidJson.que === "El modelo generó una llamada a herramienta con argumentos inválidos.", invalidJson.que);
+  check("tool calling inválido (JSON) no reintentable", invalidJson.reintentable === false);
+  check("tool calling inválido (JSON) no es el genérico", invalidJson.que !== "La herramienta no pudo completar la operación.", invalidJson.que);
+
+  const noSuchTool = resumirError("AI_NoSuchToolError: Model tried to call unavailable tool 'x'");
+  check("tool no disponible traducida", noSuchTool.que === "El modelo generó una llamada a herramienta con argumentos inválidos.", noSuchTool.que);
+  check("tool no disponible no reintentable", noSuchTool.reintentable === false);
+  check("tool no disponible no es el genérico", noSuchTool.que !== "La herramienta no pudo completar la operación.", noSuchTool.que);
+
   check("error sin salida no rompe", resumirError(undefined).que.length > 0);
   check("cancelación con marcador", explicacionCancelacion("[APROBACION_RECHAZADA] no").includes("Cancelaste"), explicacionCancelacion("[APROBACION_RECHAZADA] no"));
   check("cancelación sin marcador no inventa", explicacionCancelacion("").includes("canceló"), explicacionCancelacion(""));
@@ -545,6 +560,24 @@ section("esquemas Containerlab en el chat");
     "etiqueta legible de la edición",
     etiquetaHerramienta("clab_edit_topology") === "Edición de topología",
   );
+  check(
+    "clab_generate_clos pinta tarjeta de esquema",
+    parseClabTopology("clab_generate_clos", json({ yaml: "name: clos", topology: disenio }))?.nodes === 2,
+  );
+  const etiquetasNuevas: Record<string, string> = {
+    clab_generate_clos: "Generación de topología CLOS",
+    clab_node_config_get: "Lectura de configuración",
+    clab_apply_config: "Aplicación de configuración",
+    clab_set_startup_config: "Configuración de arranque",
+    clab_wait_ready: "Espera a que el lab esté listo",
+    clab_ping: "Prueba de conectividad",
+    clab_list_images: "Listado de imágenes",
+    clab_pull_image: "Descarga de imagen",
+    clab_node_interfaces: "Interfaces del nodo",
+  };
+  for (const [tool, etiqueta] of Object.entries(etiquetasNuevas)) {
+    check(`etiqueta legible de ${tool}`, etiquetaHerramienta(tool) === etiqueta, etiquetaHerramienta(tool));
+  }
 }
 
 console.log(

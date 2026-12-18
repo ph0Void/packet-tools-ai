@@ -17,6 +17,7 @@ export const TIPOS_DE_DISPOSITIVO = [
   "GNS3",
   "EVE_NG",
   "PNETLAB",
+  "CONTAINERLAB",
   "CISCO",
   "HUAWEI",
   "JUNIPER",

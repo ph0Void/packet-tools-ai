@@ -1,8 +1,9 @@
 import { tool as aiTool, type Tool } from "ai";
 import type { AgentTool } from "@/agent/tools/defineTool";
-import { getToolPolicy } from "@/agent/security/ToolPolicy";
+import { getToolPolicy, type ToolPolicyEntry } from "@/agent/security/ToolPolicy";
 import {
   bloquearToolDeCron,
+  bloquearToolMcp,
   bloquearToolPorAlcance,
 } from "@/agent/security/TurnScope";
 import { withApproval } from "./approval";
@@ -16,6 +17,11 @@ export interface ToolBuildOptions {
   readCache?: boolean;
   /** Override de AGENT_DUPLICATE_TOOL_GUARD; los tests lo usan para probar ambos modos. */
   duplicateGuard?: boolean;
+  /**
+   * Políticas que no viven en `TOOL_POLICIES` porque su nombre se conoce en tiempo de
+   * ejecución (tools MCP: `mcp__<slug>__<tool>`). Se consultan antes del fail-closed.
+   */
+  policies?: Record<string, ToolPolicyEntry>;
   lazy?: {
     eager: ReadonlySet<string>;
     deferred: ReadonlySet<string>;
@@ -95,7 +101,7 @@ export function buildTools(
     tools[name] = aiTool({
       description: definition.description,
       inputSchema: definition.schema,
-      execute: async (input, execution) => {
+      execute: async (input: unknown, execution) => {
         const state = runtime;
 
         if (options.lazy?.deferred.has(name) && !state.activated.has(name)) {
@@ -116,6 +122,9 @@ export function buildTools(
         const cronBlock = bloquearToolDeCron(name);
         if (cronBlock) return cronBlock;
 
+        const mcpBlock = bloquearToolMcp(name);
+        if (mcpBlock) return mcpBlock;
+
         const scopeBlock = await bloquearToolPorAlcance(
           name,
           (input ?? {}) as Record<string, unknown>,
@@ -132,11 +141,12 @@ export function buildTools(
                   (input ?? {}) as Record<string, unknown>,
                   execution.toolCallId,
                   run,
+                  options.policies,
                 );
           return truncateOutput(result);
         } catch (error) {
           if (isAbort(error)) throw error;
-          const policy = getToolPolicy(name);
+          const policy = options.policies?.[name] ?? getToolPolicy(name);
           if (policy.access === "readonly" && name === "search_knowledge_base") {
             Logger.warning({
               message: `[TOOL] '${name}' falló; se devuelve el error al modelo.`,

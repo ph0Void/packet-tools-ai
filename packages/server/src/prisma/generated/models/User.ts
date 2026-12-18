@@ -9,8 +9,8 @@
  * 🟢 You can import this file directly.
  */
 import type * as runtime from "@prisma/client/runtime/client"
-import type * as $Enums from "../enums"
-import type * as Prisma from "../internal/prismaNamespace"
+import type * as $Enums from "../enums.js"
+import type * as Prisma from "../internal/prismaNamespace.js"
 
 /**
  * Model User
@@ -208,6 +208,7 @@ export type UserWhereInput = {
   attachments?: Prisma.AttachmentListRelationFilter
   reports?: Prisma.ReportListRelationFilter
   approvalRequests?: Prisma.ApprovalRequestListRelationFilter
+  mcpServers?: Prisma.McpServerListRelationFilter
 }
 
 export type UserOrderByWithRelationInput = {
@@ -228,6 +229,7 @@ export type UserOrderByWithRelationInput = {
   attachments?: Prisma.AttachmentOrderByRelationAggregateInput
   reports?: Prisma.ReportOrderByRelationAggregateInput
   approvalRequests?: Prisma.ApprovalRequestOrderByRelationAggregateInput
+  mcpServers?: Prisma.McpServerOrderByRelationAggregateInput
 }
 
 export type UserWhereUniqueInput = Prisma.AtLeast<{
@@ -251,6 +253,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   attachments?: Prisma.AttachmentListRelationFilter
   reports?: Prisma.ReportListRelationFilter
   approvalRequests?: Prisma.ApprovalRequestListRelationFilter
+  mcpServers?: Prisma.McpServerListRelationFilter
 }, "id" | "username" | "token">
 
 export type UserOrderByWithAggregationInput = {
@@ -297,6 +300,7 @@ export type UserCreateInput = {
   attachments?: Prisma.AttachmentCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserUncheckedCreateInput = {
@@ -317,6 +321,7 @@ export type UserUncheckedCreateInput = {
   attachments?: Prisma.AttachmentUncheckedCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportUncheckedCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerUncheckedCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserUpdateInput = {
@@ -337,6 +342,7 @@ export type UserUpdateInput = {
   attachments?: Prisma.AttachmentUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserUncheckedUpdateInput = {
@@ -357,6 +363,7 @@ export type UserUncheckedUpdateInput = {
   attachments?: Prisma.AttachmentUncheckedUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUncheckedUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUncheckedUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserCreateManyInput = {
@@ -597,6 +604,22 @@ export type UserUpdateOneRequiredWithoutApprovalRequestsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutApprovalRequestsInput, Prisma.UserUpdateWithoutApprovalRequestsInput>, Prisma.UserUncheckedUpdateWithoutApprovalRequestsInput>
 }
 
+export type UserCreateNestedOneWithoutMcpServersInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutMcpServersInput, Prisma.UserUncheckedCreateWithoutMcpServersInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutMcpServersInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneWithoutMcpServersNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutMcpServersInput, Prisma.UserUncheckedCreateWithoutMcpServersInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutMcpServersInput
+  upsert?: Prisma.UserUpsertWithoutMcpServersInput
+  disconnect?: Prisma.UserWhereInput | boolean
+  delete?: Prisma.UserWhereInput | boolean
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutMcpServersInput, Prisma.UserUpdateWithoutMcpServersInput>, Prisma.UserUncheckedUpdateWithoutMcpServersInput>
+}
+
 export type UserCreateWithoutChatsInput = {
   id?: string
   username: string
@@ -614,6 +637,7 @@ export type UserCreateWithoutChatsInput = {
   attachments?: Prisma.AttachmentCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserUncheckedCreateWithoutChatsInput = {
@@ -633,6 +657,7 @@ export type UserUncheckedCreateWithoutChatsInput = {
   attachments?: Prisma.AttachmentUncheckedCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportUncheckedCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerUncheckedCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserCreateOrConnectWithoutChatsInput = {
@@ -668,6 +693,7 @@ export type UserUpdateWithoutChatsInput = {
   attachments?: Prisma.AttachmentUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserUncheckedUpdateWithoutChatsInput = {
@@ -687,6 +713,7 @@ export type UserUncheckedUpdateWithoutChatsInput = {
   attachments?: Prisma.AttachmentUncheckedUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUncheckedUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUncheckedUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserCreateWithoutAttachmentsInput = {
@@ -706,6 +733,7 @@ export type UserCreateWithoutAttachmentsInput = {
   cronJobs?: Prisma.CronJobCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserUncheckedCreateWithoutAttachmentsInput = {
@@ -725,6 +753,7 @@ export type UserUncheckedCreateWithoutAttachmentsInput = {
   cronJobs?: Prisma.CronJobUncheckedCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportUncheckedCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerUncheckedCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserCreateOrConnectWithoutAttachmentsInput = {
@@ -760,6 +789,7 @@ export type UserUpdateWithoutAttachmentsInput = {
   cronJobs?: Prisma.CronJobUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserUncheckedUpdateWithoutAttachmentsInput = {
@@ -779,6 +809,7 @@ export type UserUncheckedUpdateWithoutAttachmentsInput = {
   cronJobs?: Prisma.CronJobUncheckedUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUncheckedUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUncheckedUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserCreateWithoutKnowledgeBasesInput = {
@@ -798,6 +829,7 @@ export type UserCreateWithoutKnowledgeBasesInput = {
   attachments?: Prisma.AttachmentCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserUncheckedCreateWithoutKnowledgeBasesInput = {
@@ -817,6 +849,7 @@ export type UserUncheckedCreateWithoutKnowledgeBasesInput = {
   attachments?: Prisma.AttachmentUncheckedCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportUncheckedCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerUncheckedCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserCreateOrConnectWithoutKnowledgeBasesInput = {
@@ -852,6 +885,7 @@ export type UserUpdateWithoutKnowledgeBasesInput = {
   attachments?: Prisma.AttachmentUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserUncheckedUpdateWithoutKnowledgeBasesInput = {
@@ -871,6 +905,7 @@ export type UserUncheckedUpdateWithoutKnowledgeBasesInput = {
   attachments?: Prisma.AttachmentUncheckedUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUncheckedUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUncheckedUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserCreateWithoutSkillsInput = {
@@ -890,6 +925,7 @@ export type UserCreateWithoutSkillsInput = {
   attachments?: Prisma.AttachmentCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserUncheckedCreateWithoutSkillsInput = {
@@ -909,6 +945,7 @@ export type UserUncheckedCreateWithoutSkillsInput = {
   attachments?: Prisma.AttachmentUncheckedCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportUncheckedCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerUncheckedCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserCreateOrConnectWithoutSkillsInput = {
@@ -944,6 +981,7 @@ export type UserUpdateWithoutSkillsInput = {
   attachments?: Prisma.AttachmentUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserUncheckedUpdateWithoutSkillsInput = {
@@ -963,6 +1001,7 @@ export type UserUncheckedUpdateWithoutSkillsInput = {
   attachments?: Prisma.AttachmentUncheckedUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUncheckedUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUncheckedUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserCreateWithoutTopologiesInput = {
@@ -982,6 +1021,7 @@ export type UserCreateWithoutTopologiesInput = {
   attachments?: Prisma.AttachmentCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserUncheckedCreateWithoutTopologiesInput = {
@@ -1001,6 +1041,7 @@ export type UserUncheckedCreateWithoutTopologiesInput = {
   attachments?: Prisma.AttachmentUncheckedCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportUncheckedCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerUncheckedCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserCreateOrConnectWithoutTopologiesInput = {
@@ -1036,6 +1077,7 @@ export type UserUpdateWithoutTopologiesInput = {
   attachments?: Prisma.AttachmentUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserUncheckedUpdateWithoutTopologiesInput = {
@@ -1055,6 +1097,7 @@ export type UserUncheckedUpdateWithoutTopologiesInput = {
   attachments?: Prisma.AttachmentUncheckedUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUncheckedUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUncheckedUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserCreateWithoutClientTopologiesInput = {
@@ -1074,6 +1117,7 @@ export type UserCreateWithoutClientTopologiesInput = {
   attachments?: Prisma.AttachmentCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserUncheckedCreateWithoutClientTopologiesInput = {
@@ -1093,6 +1137,7 @@ export type UserUncheckedCreateWithoutClientTopologiesInput = {
   attachments?: Prisma.AttachmentUncheckedCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportUncheckedCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerUncheckedCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserCreateOrConnectWithoutClientTopologiesInput = {
@@ -1128,6 +1173,7 @@ export type UserUpdateWithoutClientTopologiesInput = {
   attachments?: Prisma.AttachmentUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserUncheckedUpdateWithoutClientTopologiesInput = {
@@ -1147,6 +1193,7 @@ export type UserUncheckedUpdateWithoutClientTopologiesInput = {
   attachments?: Prisma.AttachmentUncheckedUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUncheckedUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUncheckedUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserCreateWithoutAlertsInput = {
@@ -1166,6 +1213,7 @@ export type UserCreateWithoutAlertsInput = {
   attachments?: Prisma.AttachmentCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserUncheckedCreateWithoutAlertsInput = {
@@ -1185,6 +1233,7 @@ export type UserUncheckedCreateWithoutAlertsInput = {
   attachments?: Prisma.AttachmentUncheckedCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportUncheckedCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerUncheckedCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserCreateOrConnectWithoutAlertsInput = {
@@ -1220,6 +1269,7 @@ export type UserUpdateWithoutAlertsInput = {
   attachments?: Prisma.AttachmentUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserUncheckedUpdateWithoutAlertsInput = {
@@ -1239,6 +1289,7 @@ export type UserUncheckedUpdateWithoutAlertsInput = {
   attachments?: Prisma.AttachmentUncheckedUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUncheckedUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUncheckedUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserCreateWithoutCronJobsInput = {
@@ -1258,6 +1309,7 @@ export type UserCreateWithoutCronJobsInput = {
   attachments?: Prisma.AttachmentCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserUncheckedCreateWithoutCronJobsInput = {
@@ -1277,6 +1329,7 @@ export type UserUncheckedCreateWithoutCronJobsInput = {
   attachments?: Prisma.AttachmentUncheckedCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportUncheckedCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerUncheckedCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserCreateOrConnectWithoutCronJobsInput = {
@@ -1312,6 +1365,7 @@ export type UserUpdateWithoutCronJobsInput = {
   attachments?: Prisma.AttachmentUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserUncheckedUpdateWithoutCronJobsInput = {
@@ -1331,6 +1385,7 @@ export type UserUncheckedUpdateWithoutCronJobsInput = {
   attachments?: Prisma.AttachmentUncheckedUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUncheckedUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUncheckedUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserCreateWithoutReportsInput = {
@@ -1350,6 +1405,7 @@ export type UserCreateWithoutReportsInput = {
   cronJobs?: Prisma.CronJobCreateNestedManyWithoutUserInput
   attachments?: Prisma.AttachmentCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserUncheckedCreateWithoutReportsInput = {
@@ -1369,6 +1425,7 @@ export type UserUncheckedCreateWithoutReportsInput = {
   cronJobs?: Prisma.CronJobUncheckedCreateNestedManyWithoutUserInput
   attachments?: Prisma.AttachmentUncheckedCreateNestedManyWithoutUserInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerUncheckedCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserCreateOrConnectWithoutReportsInput = {
@@ -1404,6 +1461,7 @@ export type UserUpdateWithoutReportsInput = {
   cronJobs?: Prisma.CronJobUpdateManyWithoutUserNestedInput
   attachments?: Prisma.AttachmentUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserUncheckedUpdateWithoutReportsInput = {
@@ -1423,6 +1481,7 @@ export type UserUncheckedUpdateWithoutReportsInput = {
   cronJobs?: Prisma.CronJobUncheckedUpdateManyWithoutUserNestedInput
   attachments?: Prisma.AttachmentUncheckedUpdateManyWithoutUserNestedInput
   approvalRequests?: Prisma.ApprovalRequestUncheckedUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUncheckedUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserCreateWithoutApprovalRequestsInput = {
@@ -1442,6 +1501,7 @@ export type UserCreateWithoutApprovalRequestsInput = {
   cronJobs?: Prisma.CronJobCreateNestedManyWithoutUserInput
   attachments?: Prisma.AttachmentCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserUncheckedCreateWithoutApprovalRequestsInput = {
@@ -1461,6 +1521,7 @@ export type UserUncheckedCreateWithoutApprovalRequestsInput = {
   cronJobs?: Prisma.CronJobUncheckedCreateNestedManyWithoutUserInput
   attachments?: Prisma.AttachmentUncheckedCreateNestedManyWithoutUserInput
   reports?: Prisma.ReportUncheckedCreateNestedManyWithoutUserInput
+  mcpServers?: Prisma.McpServerUncheckedCreateNestedManyWithoutCreatedByInput
 }
 
 export type UserCreateOrConnectWithoutApprovalRequestsInput = {
@@ -1496,6 +1557,7 @@ export type UserUpdateWithoutApprovalRequestsInput = {
   cronJobs?: Prisma.CronJobUpdateManyWithoutUserNestedInput
   attachments?: Prisma.AttachmentUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUpdateManyWithoutCreatedByNestedInput
 }
 
 export type UserUncheckedUpdateWithoutApprovalRequestsInput = {
@@ -1515,6 +1577,103 @@ export type UserUncheckedUpdateWithoutApprovalRequestsInput = {
   cronJobs?: Prisma.CronJobUncheckedUpdateManyWithoutUserNestedInput
   attachments?: Prisma.AttachmentUncheckedUpdateManyWithoutUserNestedInput
   reports?: Prisma.ReportUncheckedUpdateManyWithoutUserNestedInput
+  mcpServers?: Prisma.McpServerUncheckedUpdateManyWithoutCreatedByNestedInput
+}
+
+export type UserCreateWithoutMcpServersInput = {
+  id?: string
+  username: string
+  password: string
+  role?: $Enums.Role
+  token?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  chats?: Prisma.ChatCreateNestedManyWithoutUserInput
+  topologies?: Prisma.TopologyCreateNestedManyWithoutOwnerInput
+  alerts?: Prisma.AlertCreateNestedManyWithoutUserInput
+  clientTopologies?: Prisma.ClientTopologyCreateNestedManyWithoutUserInput
+  knowledgeBases?: Prisma.KnowledgeBaseCreateNestedManyWithoutCreatedByInput
+  skills?: Prisma.SkillBaseCreateNestedManyWithoutCreatedByInput
+  cronJobs?: Prisma.CronJobCreateNestedManyWithoutUserInput
+  attachments?: Prisma.AttachmentCreateNestedManyWithoutUserInput
+  reports?: Prisma.ReportCreateNestedManyWithoutUserInput
+  approvalRequests?: Prisma.ApprovalRequestCreateNestedManyWithoutUserInput
+}
+
+export type UserUncheckedCreateWithoutMcpServersInput = {
+  id?: string
+  username: string
+  password: string
+  role?: $Enums.Role
+  token?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  chats?: Prisma.ChatUncheckedCreateNestedManyWithoutUserInput
+  topologies?: Prisma.TopologyUncheckedCreateNestedManyWithoutOwnerInput
+  alerts?: Prisma.AlertUncheckedCreateNestedManyWithoutUserInput
+  clientTopologies?: Prisma.ClientTopologyUncheckedCreateNestedManyWithoutUserInput
+  knowledgeBases?: Prisma.KnowledgeBaseUncheckedCreateNestedManyWithoutCreatedByInput
+  skills?: Prisma.SkillBaseUncheckedCreateNestedManyWithoutCreatedByInput
+  cronJobs?: Prisma.CronJobUncheckedCreateNestedManyWithoutUserInput
+  attachments?: Prisma.AttachmentUncheckedCreateNestedManyWithoutUserInput
+  reports?: Prisma.ReportUncheckedCreateNestedManyWithoutUserInput
+  approvalRequests?: Prisma.ApprovalRequestUncheckedCreateNestedManyWithoutUserInput
+}
+
+export type UserCreateOrConnectWithoutMcpServersInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutMcpServersInput, Prisma.UserUncheckedCreateWithoutMcpServersInput>
+}
+
+export type UserUpsertWithoutMcpServersInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutMcpServersInput, Prisma.UserUncheckedUpdateWithoutMcpServersInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutMcpServersInput, Prisma.UserUncheckedCreateWithoutMcpServersInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutMcpServersInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutMcpServersInput, Prisma.UserUncheckedUpdateWithoutMcpServersInput>
+}
+
+export type UserUpdateWithoutMcpServersInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  password?: Prisma.StringFieldUpdateOperationsInput | string
+  role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
+  token?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  chats?: Prisma.ChatUpdateManyWithoutUserNestedInput
+  topologies?: Prisma.TopologyUpdateManyWithoutOwnerNestedInput
+  alerts?: Prisma.AlertUpdateManyWithoutUserNestedInput
+  clientTopologies?: Prisma.ClientTopologyUpdateManyWithoutUserNestedInput
+  knowledgeBases?: Prisma.KnowledgeBaseUpdateManyWithoutCreatedByNestedInput
+  skills?: Prisma.SkillBaseUpdateManyWithoutCreatedByNestedInput
+  cronJobs?: Prisma.CronJobUpdateManyWithoutUserNestedInput
+  attachments?: Prisma.AttachmentUpdateManyWithoutUserNestedInput
+  reports?: Prisma.ReportUpdateManyWithoutUserNestedInput
+  approvalRequests?: Prisma.ApprovalRequestUpdateManyWithoutUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutMcpServersInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  password?: Prisma.StringFieldUpdateOperationsInput | string
+  role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
+  token?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  chats?: Prisma.ChatUncheckedUpdateManyWithoutUserNestedInput
+  topologies?: Prisma.TopologyUncheckedUpdateManyWithoutOwnerNestedInput
+  alerts?: Prisma.AlertUncheckedUpdateManyWithoutUserNestedInput
+  clientTopologies?: Prisma.ClientTopologyUncheckedUpdateManyWithoutUserNestedInput
+  knowledgeBases?: Prisma.KnowledgeBaseUncheckedUpdateManyWithoutCreatedByNestedInput
+  skills?: Prisma.SkillBaseUncheckedUpdateManyWithoutCreatedByNestedInput
+  cronJobs?: Prisma.CronJobUncheckedUpdateManyWithoutUserNestedInput
+  attachments?: Prisma.AttachmentUncheckedUpdateManyWithoutUserNestedInput
+  reports?: Prisma.ReportUncheckedUpdateManyWithoutUserNestedInput
+  approvalRequests?: Prisma.ApprovalRequestUncheckedUpdateManyWithoutUserNestedInput
 }
 
 
@@ -1533,6 +1692,7 @@ export type UserCountOutputType = {
   attachments: number
   reports: number
   approvalRequests: number
+  mcpServers: number
 }
 
 export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1546,6 +1706,7 @@ export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.I
   attachments?: boolean | UserCountOutputTypeCountAttachmentsArgs
   reports?: boolean | UserCountOutputTypeCountReportsArgs
   approvalRequests?: boolean | UserCountOutputTypeCountApprovalRequestsArgs
+  mcpServers?: boolean | UserCountOutputTypeCountMcpServersArgs
 }
 
 /**
@@ -1628,6 +1789,13 @@ export type UserCountOutputTypeCountApprovalRequestsArgs<ExtArgs extends runtime
   where?: Prisma.ApprovalRequestWhereInput
 }
 
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountMcpServersArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.McpServerWhereInput
+}
+
 
 export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1647,6 +1815,7 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   attachments?: boolean | Prisma.User$attachmentsArgs<ExtArgs>
   reports?: boolean | Prisma.User$reportsArgs<ExtArgs>
   approvalRequests?: boolean | Prisma.User$approvalRequestsArgs<ExtArgs>
+  mcpServers?: boolean | Prisma.User$mcpServersArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["user"]>
 
@@ -1692,6 +1861,7 @@ export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
   attachments?: boolean | Prisma.User$attachmentsArgs<ExtArgs>
   reports?: boolean | Prisma.User$reportsArgs<ExtArgs>
   approvalRequests?: boolean | Prisma.User$approvalRequestsArgs<ExtArgs>
+  mcpServers?: boolean | Prisma.User$mcpServersArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type UserIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -1710,6 +1880,7 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     attachments: Prisma.$AttachmentPayload<ExtArgs>[]
     reports: Prisma.$ReportPayload<ExtArgs>[]
     approvalRequests: Prisma.$ApprovalRequestPayload<ExtArgs>[]
+    mcpServers: Prisma.$McpServerPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -2123,6 +2294,7 @@ export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Typ
   attachments<T extends Prisma.User$attachmentsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$attachmentsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AttachmentPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   reports<T extends Prisma.User$reportsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$reportsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ReportPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   approvalRequests<T extends Prisma.User$approvalRequestsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$approvalRequestsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ApprovalRequestPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  mcpServers<T extends Prisma.User$mcpServersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$mcpServersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$McpServerPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2787,6 +2959,30 @@ export type User$approvalRequestsArgs<ExtArgs extends runtime.Types.Extensions.I
   take?: number
   skip?: number
   distinct?: Prisma.ApprovalRequestScalarFieldEnum | Prisma.ApprovalRequestScalarFieldEnum[]
+}
+
+/**
+ * User.mcpServers
+ */
+export type User$mcpServersArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the McpServer
+   */
+  select?: Prisma.McpServerSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the McpServer
+   */
+  omit?: Prisma.McpServerOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.McpServerInclude<ExtArgs> | null
+  where?: Prisma.McpServerWhereInput
+  orderBy?: Prisma.McpServerOrderByWithRelationInput | Prisma.McpServerOrderByWithRelationInput[]
+  cursor?: Prisma.McpServerWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.McpServerScalarFieldEnum | Prisma.McpServerScalarFieldEnum[]
 }
 
 /**

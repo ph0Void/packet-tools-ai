@@ -135,25 +135,34 @@ export async function resolveContainerlabConfig(
 
   const remote = Boolean(connection?.host?.trim());
   const envMode = envConfig.MCP_CONTAINERLAB_MODE;
+  const profileMode = connection?.containerlabMode ?? null;
+  const platformMode: ContainerlabMode =
+    process.platform === "win32" ? "wsl" : "local";
   const mode: ContainerlabMode = remote
     ? "ssh"
-    : envMode === "auto"
-      ? process.platform === "win32"
-        ? "wsl"
-        : "local"
-      : envMode;
+    : profileMode === "local" || profileMode === "wsl" || profileMode === "ssh"
+      ? profileMode
+      : profileMode === "auto"
+        ? platformMode
+        : envMode === "auto"
+          ? platformMode
+          : envMode;
 
   const explicitLabsDir = (process.env.MCP_CONTAINERLAB_LABS_DIR ?? "").trim();
-  const labsDir = remote
-    ? connection?.defaultTarget?.trim() || explicitLabsDir || "~/packet-tools/labs"
-    : envConfig.MCP_CONTAINERLAB_LABS_DIR;
+  const profileLabsDir =
+    connection?.labsRoot?.trim() || connection?.defaultTarget?.trim();
+  const labsDir =
+    profileLabsDir ||
+    (remote && !explicitLabsDir
+      ? "~/packet-tools/labs"
+      : envConfig.MCP_CONTAINERLAB_LABS_DIR);
 
   return {
     enabled: envConfig.MCP_CONTAINERLAB_ENABLED,
-    bin: envConfig.MCP_CONTAINERLAB_BIN,
-    dockerBin: envConfig.MCP_CONTAINERLAB_DOCKER_BIN,
+    bin: connection?.containerlabBin?.trim() || envConfig.MCP_CONTAINERLAB_BIN,
+    dockerBin: connection?.dockerBin?.trim() || envConfig.MCP_CONTAINERLAB_DOCKER_BIN,
     mode,
-    wslDistro: envConfig.MCP_CONTAINERLAB_WSL_DISTRO,
+    wslDistro: connection?.wslDistro?.trim() || envConfig.MCP_CONTAINERLAB_WSL_DISTRO,
     labsDir,
     connection,
     timeoutMs: envConfig.MCP_CONTAINERLAB_TIMEOUT_MS,

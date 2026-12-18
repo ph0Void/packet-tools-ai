@@ -21,8 +21,9 @@ const labPathSchema = zod_1.z
     .describe("Lab path returned by labs_list (for example /User/lab.unl)");
 const nodeIdSchema = zod_1.z
     .string()
+    .regex(/^\d+$/, "Usa el id numérico que devuelve labs_list_nodes")
     .optional()
-    .describe("Node id returned by labs_list_nodes");
+    .describe("Id numérico del nodo devuelto por labs_list_nodes");
 const nodeNameSchema = zod_1.z
     .string()
     .optional()
@@ -34,6 +35,9 @@ async function clientFor(providerId, provider) {
 async function resolveNode(client, lab, nodeId, nodeName) {
     const nodes = await client.listNodes(lab);
     if (nodeId?.trim()) {
+        if (!/^\d+$/.test(nodeId.trim())) {
+            throw (0, errors_1.validationError)(`El id de nodo '${nodeId}' no es numérico.`, "Usa el id numérico que devuelve labs_list_nodes.");
+        }
         const found = nodes.find((node) => node.id === nodeId.trim());
         if (!found) {
             throw new errors_1.McpToolError("NOT_FOUND", `There is no node with id '${nodeId}' in the lab.`, {
@@ -578,11 +582,379 @@ const tools = [
             return { success: true, config, message: "Boot configuration selected for the next boot." };
         },
     }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_images_list",
+        description: "Lista las plantillas e imágenes instaladas en el servidor de laboratorio (excluye las que están en estado .missing). Úsalo antes de labs_node_add para elegir un 'template' que exista de verdad.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+        },
+        handler: async ({ providerId, provider }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const images = await client.listImages();
+            return {
+                success: true,
+                total: images.length,
+                images,
+                message: images.length === 0
+                    ? "El servidor no devolvió plantillas instaladas. Revisa las imágenes en la interfaz web del laboratorio."
+                    : "Usa el campo 'name' como 'template' en labs_node_add y en labs_template_options.",
+            };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_template_options",
+        description: "Devuelve los valores válidos y por defecto (RAM, CPU, interfaces ethernet, nvram, imagen) de una plantilla concreta. Consúltalo antes de labs_node_add para no inventar parámetros; obtén el nombre de la plantilla con labs_images_list.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            template: zod_1.z.string().min(1).max(120).describe("Clave de plantilla devuelta por labs_images_list"),
+        },
+        handler: async ({ providerId, provider, template }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const options = await client.templateOptions(template);
+            return { success: true, template, defaults: options };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_running_list",
+        description: "Lista los laboratorios en ejecución en todo el servidor PNetLab: ruta del laboratorio, id de sesión, pod y nodos encendidos. Un laboratorio aparece aquí mientras tenga un pod abierto, aunque no tenga nodos encendidos, y eso es lo que bloquea borrarlo (error_lab_running).",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+        },
+        handler: async ({ providerId, provider }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const running = await client.listRunningLabs();
+            return {
+                success: true,
+                total: running.length,
+                running,
+                message: running.length === 0
+                    ? "No hay laboratorios en ejecución en el servidor."
+                    : "Usa labs_stop con la ruta del laboratorio si necesitas liberarlo antes de borrarlo.",
+            };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_node_add",
+        description: "Añade un nodo a un laboratorio de PNetLab. Plantillas habituales: 'vpcs' (type vpcs), 'i86bi_linux_l3' (router IOL, type iol), 'i86bi_linux_l2' (switch IOL, type iol), 'c3725' (type dynamips). El nodo se crea con startup-config activada para que labs_node_config_push cargue al arrancar. VPCS ignora el startup-config: configura su IP en la consola en vivo con labs_console_send. Añade todos los nodos ANTES de cablear: editar un nodo después de conectarlo puede perder sus enlaces.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            lab: labPathSchema,
+            template: zod_1.z.string().min(1).max(120).describe("Plantilla instalada (ver labs_images_list)"),
+            name: zod_1.z.string().max(80).optional().describe("Nombre visible del nodo; si se omite se usa la plantilla en mayúsculas"),
+            type: zod_1.z
+                .enum(["iol", "qemu", "dynamips", "docker", "vpcs"])
+                .optional()
+                .describe("Tipo de virtualización; por defecto iol"),
+            ram: zod_1.z.number().int().min(64).max(65536).optional().describe("RAM en MB; por defecto 1024"),
+            cpu: zod_1.z.number().int().min(1).max(64).optional().describe("vCPU; por defecto 1"),
+            ethernet: zod_1.z
+                .number()
+                .int()
+                .min(0)
+                .max(16)
+                .optional()
+                .describe("Grupos de interfaces ethernet; en IOL 1 grupo son e0/0..e0/3"),
+            serial: zod_1.z.number().int().min(0).max(16).optional().describe("Interfaces serie; por defecto 0"),
+            nvram: zod_1.z.number().int().min(1).max(65536).optional().describe("NVRAM en KB para IOL/dynamips"),
+            image: zod_1.z.string().max(200).optional().describe("Imagen concreta; si se omite se usa la de la plantilla"),
+            icon: zod_1.z.string().max(120).optional().describe("Icono del lienzo (Router.png, Switch.png, Desktop.png)"),
+            left: zod_1.z.number().int().min(0).max(100000).optional().describe("Posición X en el lienzo; por defecto 100"),
+            top: zod_1.z.number().int().min(0).max(100000).optional().describe("Posición Y en el lienzo; por defecto 200"),
+            delay: zod_1.z.number().int().min(0).max(3600).optional().describe("Retardo de arranque en segundos"),
+        },
+        handler: async ({ providerId, provider, lab, ...node }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const added = await client.addNode(lab, node);
+            return {
+                success: true,
+                lab,
+                node: added,
+                message: `Nodo añadido (id ${String(added.id ?? "?")}). Añade el resto de nodos y después conéctalos con labs_link_connect; ` +
+                    "no vuelvas a editar los nodos después de cablear. Recuerda que en IOL los índices de interfaz son 0, 16, 32 y 48 (e0/0=0, e0/1=16, e0/2=32, e0/3=48).",
+            };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_node_delete",
+        description: "Elimina un nodo de la topología de PNetLab y sus enlaces. Es irreversible: requiere 'confirmation'='delete' y aprobación explícita del usuario. Borra el nodo ANTES de recablear sus vecinos para no perder sus enlaces.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            lab: labPathSchema,
+            nodeId: nodeIdSchema,
+            nodeName: nodeNameSchema,
+            confirmation: zod_1.z.literal("delete").describe("Debe ser exactamente 'delete' para confirmar"),
+        },
+        handler: async ({ providerId, provider, lab, nodeId, nodeName }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const node = await resolveNode(client, lab, nodeId, nodeName);
+            await client.deleteNode(lab, node.id);
+            return { success: true, node: { id: node.id, name: node.name }, message: `Nodo '${node.name}' eliminado con sus enlaces.` };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_link_connect",
+        description: "Crea un enlace punto a punto entre dos interfaces de nodos del laboratorio. Acepta el índice o el nombre ('e0/1'). IMPORTANTE en IOL los índices son 0, 16, 32 y 48 (e0/0=0, e0/1=16, e0/2=32, e0/3=48); VPCS usa 0. Consulta labs_list_nodes para ver el mapa de interfaces de cada nodo. No edites nodos después de cablear.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            lab: labPathSchema,
+            node1Id: zod_1.z.string().regex(/^\d+$/, "Usa el id numérico de labs_list_nodes").describe("Id numérico del primer nodo"),
+            node1Interface: zod_1.z.string().min(1).max(24).describe("Interfaz del primer nodo: 'e0/1' o índice (16)"),
+            node2Id: zod_1.z.string().regex(/^\d+$/, "Usa el id numérico de labs_list_nodes").describe("Id numérico del segundo nodo"),
+            node2Interface: zod_1.z.string().min(1).max(24).describe("Interfaz del segundo nodo: 'e0/0' o índice (0)"),
+        },
+        handler: async ({ providerId, provider, lab, node1Id, node1Interface, node2Id, node2Interface }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const index1 = (0, LabsMcpClient_1.iolInterfaceIndex)(node1Interface);
+            const index2 = (0, LabsMcpClient_1.iolInterfaceIndex)(node2Interface);
+            await client.connectNodes(lab, node1Id, index1, node2Id, index2);
+            return {
+                success: true,
+                link: {
+                    from: { nodeId: node1Id, interface: node1Interface, index: index1 },
+                    to: { nodeId: node2Id, interface: node2Interface, index: index2 },
+                },
+                message: `Conectado ${node1Id} (${node1Interface}→${index1}) con ${node2Id} (${node2Interface}→${index2}). No edites los nodos después de cablear.`,
+            };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_link_disconnect",
+        description: "Desconecta la interfaz de un nodo eliminando la red asociada. En un enlace punto a punto se liberan AMBOS extremos, así que basta con indicar un lado. Acepta el nombre ('e0/1') o el índice (IOL 0/16/32/48). Requiere 'confirmation'='disconnect'.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            lab: labPathSchema,
+            nodeId: zod_1.z.string().regex(/^\d+$/, "Usa el id numérico de labs_list_nodes").describe("Id numérico del nodo"),
+            nodeInterface: zod_1.z.string().min(1).max(24).describe("Interfaz a desconectar: 'e0/1' o índice (16)"),
+            confirmation: zod_1.z.literal("disconnect").describe("Debe ser exactamente 'disconnect'"),
+        },
+        handler: async ({ providerId, provider, lab, nodeId, nodeInterface }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const index = (0, LabsMcpClient_1.iolInterfaceIndex)(nodeInterface);
+            const networkId = await client.disconnectNodes(lab, nodeId, index);
+            return {
+                success: true,
+                nodeId,
+                interface: nodeInterface,
+                index,
+                networkId,
+                message: `Interfaz ${nodeInterface} (${index}) del nodo ${nodeId} desconectada (red ${networkId}).`,
+            };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_folder_create",
+        description: "Crea una carpeta de trabajo para organizar laboratorios. 'path' es la carpeta padre (por defecto '/') y 'name' el nombre nuevo, sin barras.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            path: zod_1.z.string().max(300).optional().describe("Carpeta padre, por ejemplo /User; por defecto /"),
+            name: zod_1.z.string().min(1).max(80).describe("Nombre de la carpeta nueva, sin barras"),
+        },
+        handler: async ({ providerId, provider, path: parent, name }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            await client.createFolder(parent ?? "/", name);
+            const folderPath = `${(parent ?? "/").replace(/\/+$/, "")}/${name}`.replace(/\/{2,}/g, "/");
+            return { success: true, path: folderPath, message: `Carpeta '${name}' creada.` };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_folder_delete",
+        description: "Elimina una carpeta de trabajo y TODO su contenido (laboratorios incluidos). Es irreversible y PNetLab la bloquea con error_folder_running si algún laboratorio de dentro está en ejecución: páralo antes con labs_stop. Requiere 'confirmation'='delete'.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            folderPath: zod_1.z.string().min(1).max(300).describe("Ruta completa de la carpeta, por ejemplo /User/laboratorios"),
+            confirmation: zod_1.z.literal("delete").describe("Debe ser exactamente 'delete'"),
+        },
+        handler: async ({ providerId, provider, folderPath }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            await client.deleteFolder(folderPath);
+            return { success: true, folderPath, message: `Carpeta '${folderPath}' eliminada.` };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_clone",
+        description: "Clona un laboratorio completo (topología y configuraciones) en la MISMA carpeta con un nombre nuevo. Útil para replicar un laboratorio base varias veces. 'name' es el nombre del clon sin .unl.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            lab: labPathSchema,
+            name: zod_1.z.string().min(1).max(80).describe("Nombre del laboratorio clonado, sin .unl ni barras"),
+        },
+        handler: async ({ providerId, provider, lab, name }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const created = await client.cloneLab(lab, name);
+            return { success: true, source: lab, name: created, message: `Laboratorio clonado como '${created}'.` };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_move",
+        description: "Mueve un laboratorio a otra carpeta de trabajo. La carpeta destino debe existir antes (labs_folder_create). Usa '/' para la raíz.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            lab: labPathSchema,
+            folder: zod_1.z.string().min(1).max(300).describe("Carpeta destino, por ejemplo /User o /"),
+        },
+        handler: async ({ providerId, provider, lab, folder }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            await client.moveLab(lab, folder);
+            return { success: true, lab, folder, message: `Laboratorio movido a '${folder}'.` };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_rename",
+        description: "Renombra un laboratorio (cambia el nombre del archivo .unl). PNetLab limpia los caracteres especiales. Indica el nombre nuevo sin .unl.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            lab: labPathSchema,
+            newName: zod_1.z.string().min(1).max(80).describe("Nombre nuevo sin .unl ni barras"),
+        },
+        handler: async ({ providerId, provider, lab, newName }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const name = await client.renameLab(lab, newName);
+            return { success: true, lab, name, message: `Laboratorio renombrado a '${name}'.` };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_backup_download",
+        description: "Exporta un laboratorio a un .zip y lo guarda en el directorio de datos del MCP (subcarpeta labs). Devuelve la ruta local y el tamaño. Sirve de copia de seguridad y hace ida y vuelta con labs_backup_upload.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            lab: labPathSchema,
+        },
+        handler: async ({ providerId, provider, lab }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const backup = await client.downloadLab(lab);
+            return {
+                success: true,
+                lab,
+                ...backup,
+                message: `Respaldo guardado en ${backup.filePath} (${backup.sizeBytes} bytes).`,
+            };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_backup_upload",
+        description: "Importa un laboratorio desde un .zip guardado en el directorio de datos del MCP (subcarpeta labs). La carpeta destino debe existir. Hace ida y vuelta con labs_backup_download. Requiere 'confirmation'='import'.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            file: zod_1.z.string().min(1).max(140).describe("Nombre del .zip dentro del directorio de respaldos (sin rutas)"),
+            folder: zod_1.z.string().max(300).optional().describe("Carpeta destino en el servidor; por defecto /"),
+            confirmation: zod_1.z.literal("import").describe("Debe ser exactamente 'import'"),
+        },
+        handler: async ({ providerId, provider, file, folder }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const imported = await client.uploadLab(file, folder ?? "/");
+            return {
+                success: true,
+                ...imported,
+                message: `Respaldo '${imported.filename}' importado en '${imported.folder}' (${imported.sizeBytes} bytes).`,
+            };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_stop",
+        description: "Detiene por completo un laboratorio en TODAS sus sesiones/pods abiertos: apaga sus nodos y destruye los pods, incluso los abiertos por otro usuario. Úsalo para liberar el error_lab_running antes de borrar; localízalo con labs_running_list. Requiere 'confirmation'='stop'.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            lab: labPathSchema,
+            confirmation: zod_1.z.literal("stop").describe("Debe ser exactamente 'stop'"),
+        },
+        handler: async ({ providerId, provider, lab }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const result = await client.stopLab(lab);
+            return {
+                success: true,
+                ...result,
+                message: result.stoppedSessions.length === 0
+                    ? `El laboratorio '${result.labPath}' no estaba en ejecución.`
+                    : `Laboratorio '${result.labPath}' detenido (${result.stoppedSessions.length} sesión(es)).`,
+            };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_console_send",
+        description: "Escribe comandos en la consola EN VIVO de un nodo mediante el túnel Guacamole (solo escritura, no devuelve la salida). Úsalo para lo que el startup-config no puede: IPs de VPCS, subinterfaces dot1Q de IOL, 'write memory'. El nodo debe estar en ejecución y su consola admite UNA sola conexión: cierra cualquier pestaña de consola del navegador. Verifica el resultado con labs_console_read o labs_node_config_export.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            lab: labPathSchema,
+            nodeId: nodeIdSchema,
+            nodeName: nodeNameSchema,
+            commands: zod_1.z
+                .array(zod_1.z.string().max(400))
+                .min(1)
+                .max(40)
+                .describe("Líneas a escribir en orden; cada una se envía con Enter"),
+            settleMs: zod_1.z.number().int().min(0).max(30000).optional().describe("Espera inicial en ms; por defecto 2500"),
+            perLineMs: zod_1.z.number().int().min(0).max(10000).optional().describe("Espera tras cada línea en ms; por defecto 700"),
+        },
+        handler: async ({ providerId, provider, lab, nodeId, nodeName, commands, settleMs, perLineMs }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const node = await resolveNode(client, lab, nodeId, nodeName);
+            if (node.statusText !== "running") {
+                throw new errors_1.McpToolError("OPERATION_FAILED", `El nodo '${node.name}' está ${node.statusText}; enciéndelo antes de usar su consola.`);
+            }
+            const result = await client.consoleSend(lab, node.id, commands, { settleMs, perLineMs });
+            return {
+                success: true,
+                node: { id: node.id, name: node.name },
+                ...result,
+                message: `Enviadas ${result.linesSent} línea(s) a la consola de '${node.name}'. Verifica con labs_console_read o labs_node_config_export.`,
+            };
+        },
+    }),
+    (0, ToolRegistry_1.defineTool)({
+        name: "labs_console_read",
+        description: "Lee la consola EN VIVO de un nodo y devuelve una captura PNG de la pantalla del terminal. Opcionalmente escribe primero 'commands' y captura la salida, en una sola conexión (evita el conflicto de consola única). El nodo debe estar en ejecución y sin otra consola abierta. Ideal para verificar 'show', pings y el estado de arranque. AVISO: la captura no reconstruye el historial de scroll; si el terminal se ha desplazado, limpia la pantalla (por ejemplo 'clear' o un salto de línea) antes de leer para evitar una imagen desfasada.",
+        inputSchema: {
+            providerId: providerIdSchema,
+            provider: providerSchema,
+            lab: labPathSchema,
+            nodeId: nodeIdSchema,
+            nodeName: nodeNameSchema,
+            commands: zod_1.z
+                .array(zod_1.z.string().max(400))
+                .max(40)
+                .optional()
+                .describe("Líneas a escribir antes de capturar; si se omiten solo se captura la pantalla actual"),
+            settleMs: zod_1.z.number().int().min(0).max(30000).optional().describe("Espera inicial en ms; por defecto 2500"),
+            captureMs: zod_1.z.number().int().min(200).max(30000).optional().describe("Tiempo de captura en ms; por defecto 3000"),
+        },
+        handler: async ({ providerId, provider, lab, nodeId, nodeName, commands, settleMs, captureMs }) => {
+            const client = await clientFor(providerId, provider ?? null);
+            const node = await resolveNode(client, lab, nodeId, nodeName);
+            if (node.statusText !== "running") {
+                throw new errors_1.McpToolError("OPERATION_FAILED", `El nodo '${node.name}' está ${node.statusText}; enciéndelo antes de leer su consola.`);
+            }
+            const png = await client.consoleRead(lab, node.id, commands ?? [], { settleMs, captureMs });
+            const binary = {
+                __mcpBinary: true,
+                data: png,
+                mimeType: "image/png",
+                filename: `labs-console-${node.id}.png`,
+                uri: `urn:packet-tools:labs-console:${encodeURIComponent(node.id)}`,
+            };
+            return binary;
+        },
+    }),
 ];
 exports.labsModule = {
     id: "labs",
     prefix: "labs_",
-    description: "EVE-NG and PNetLab lab servers: labs, nodes, power, consoles, startup configs, snapshots and boot config sets.",
+    description: "Servidores EVE-NG y PNetLab: laboratorios, nodos, alimentación, consolas, configuraciones de arranque, snapshots, plantillas, edición de topología, carpetas y respaldos .zip.",
     tools,
 };
 //# sourceMappingURL=index.js.map

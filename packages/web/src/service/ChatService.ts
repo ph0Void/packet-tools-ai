@@ -44,6 +44,8 @@ export interface ChatListMeta {
 export interface ChatSelectionPayload {
   modelProviderId?: string | null;
   connectionId?: string | null;
+  /** Slugs de servidores MCP fijados al chat. */
+  mcpServerIds?: string[] | null;
 }
 
 export function getChats(opciones: {

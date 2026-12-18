@@ -10,8 +10,8 @@
  */
 
 import type * as runtime from "@prisma/client/runtime/client"
-import * as $Enums from "./enums"
-import type * as Prisma from "./internal/prismaNamespace"
+import * as $Enums from "./enums.js"
+import type * as Prisma from "./internal/prismaNamespace.js"
 
 
 export type StringFilter<$PrismaModel = never> = {
@@ -511,6 +511,23 @@ export type EnumReportStatusWithAggregatesFilter<$PrismaModel = never> = {
   _max?: Prisma.NestedEnumReportStatusFilter<$PrismaModel>
 }
 
+export type EnumMcpTransportFilter<$PrismaModel = never> = {
+  equals?: $Enums.McpTransport | Prisma.EnumMcpTransportFieldRefInput<$PrismaModel>
+  in?: $Enums.McpTransport[]
+  notIn?: $Enums.McpTransport[]
+  not?: Prisma.NestedEnumMcpTransportFilter<$PrismaModel> | $Enums.McpTransport
+}
+
+export type EnumMcpTransportWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.McpTransport | Prisma.EnumMcpTransportFieldRefInput<$PrismaModel>
+  in?: $Enums.McpTransport[]
+  notIn?: $Enums.McpTransport[]
+  not?: Prisma.NestedEnumMcpTransportWithAggregatesFilter<$PrismaModel> | $Enums.McpTransport
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumMcpTransportFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumMcpTransportFilter<$PrismaModel>
+}
+
 export type NestedStringFilter<$PrismaModel = never> = {
   equals?: string | Prisma.StringFieldRefInput<$PrismaModel>
   in?: string[]
@@ -968,6 +985,23 @@ export type NestedEnumReportStatusWithAggregatesFilter<$PrismaModel = never> = {
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumReportStatusFilter<$PrismaModel>
   _max?: Prisma.NestedEnumReportStatusFilter<$PrismaModel>
+}
+
+export type NestedEnumMcpTransportFilter<$PrismaModel = never> = {
+  equals?: $Enums.McpTransport | Prisma.EnumMcpTransportFieldRefInput<$PrismaModel>
+  in?: $Enums.McpTransport[]
+  notIn?: $Enums.McpTransport[]
+  not?: Prisma.NestedEnumMcpTransportFilter<$PrismaModel> | $Enums.McpTransport
+}
+
+export type NestedEnumMcpTransportWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.McpTransport | Prisma.EnumMcpTransportFieldRefInput<$PrismaModel>
+  in?: $Enums.McpTransport[]
+  notIn?: $Enums.McpTransport[]
+  not?: Prisma.NestedEnumMcpTransportWithAggregatesFilter<$PrismaModel> | $Enums.McpTransport
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumMcpTransportFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumMcpTransportFilter<$PrismaModel>
 }
 
 

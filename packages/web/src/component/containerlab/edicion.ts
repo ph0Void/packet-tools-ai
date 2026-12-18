@@ -68,7 +68,7 @@ export interface AgregarEnlaceInput {
 }
 
 export interface EnlaceAgregado {
-  endpoints: Array<string | { node: string }>;
+  endpoints: string[];
   index: number;
 }
 
@@ -214,6 +214,36 @@ function validarInterfaz(valor: string): string {
   return iface;
 }
 
+export function siguienteInterfaz(yamlTexto: string, nodo: string): string {
+  const documento = parseDocument(yamlTexto);
+  const referencia = nodo.trim();
+  const clave = claveNodo(documento, referencia) ?? referencia;
+  const topologia = parseTopology(yamlTexto);
+  const info = topologia.nodes.find(
+    (candidato) =>
+      candidato.id === clave ||
+      candidato.name === referencia ||
+      candidato.name === clave,
+  );
+  const srlinux = /srlinux|srsim|nokia/i.test(info?.kind ?? "");
+  const prefijo = srlinux ? "e1-" : "eth";
+  const usadas = new Set<string>();
+  for (const extremos of extremosDelDocumento(documento)) {
+    for (const extremo of extremos) {
+      if (
+        extremo.iface &&
+        (claveDeExtremo(documento, extremo) === clave ||
+          extremo.node === referencia)
+      ) {
+        usadas.add(extremo.iface);
+      }
+    }
+  }
+  let numero = 1;
+  while (usadas.has(`${prefijo}${numero}`)) numero += 1;
+  return `${prefijo}${numero}`;
+}
+
 export function agregarNodo(
   yamlTexto: string,
   entrada: AgregarNodoInput,
@@ -328,8 +358,8 @@ export function agregarEnlace(
   const nombreOrigen = nombreNodo(topologia, claveOrigen);
   const nombreDestino = nombreNodo(topologia, claveDestino);
   const endpoints: EnlaceAgregado["endpoints"] = [
-    ifaceOrigen ? `${nombreOrigen}:${ifaceOrigen}` : { node: nombreOrigen },
-    ifaceDestino ? `${nombreDestino}:${ifaceDestino}` : { node: nombreDestino },
+    `${nombreOrigen}:${ifaceOrigen || siguienteInterfaz(yamlTexto, claveOrigen)}`,
+    `${nombreDestino}:${ifaceDestino || siguienteInterfaz(yamlTexto, claveDestino)}`,
   ];
   const enlaces = asegurarSecuencia(documento, ["topology", "links"]);
   enlaces.add(documento.createNode({ endpoints }));

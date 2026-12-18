@@ -129,9 +129,17 @@ function leerPosicion(labels: Record<string, string>): ClabPosition | null {
   return { x, y };
 }
 
+interface OpcionesEndpoint {
+  /** El endpoint viene de la lista `links[].endpoints`, que Containerlab solo admite como cadena. */
+  enLista?: boolean;
+  /** Número del enlace (1-based) para el mensaje del issue. */
+  enlace?: number | null;
+}
+
 function parsearEndpoint(
   bruto: unknown,
   issues: TopologyIssue[],
+  opciones: OpcionesEndpoint = {},
 ): ClabEndpoint | null {
   if (typeof bruto === "string") {
     const indice = bruto.indexOf(":");
@@ -155,11 +163,26 @@ function parsearEndpoint(
   }
   if (!esObjeto(bruto)) return null;
   const node = texto(bruto.node) ?? texto(bruto.nodo);
+  const contexto = opciones.enlace != null ? `El enlace #${opciones.enlace} declara` : "El endpoint declara";
   if (!node) {
     issues.push(
-      issue("warning", "Endpoint de enlace sin 'node'; se omite el extremo."),
+      issue(
+        opciones.enLista ? "error" : "warning",
+        `${contexto} un endpoint sin 'node'; se omite el extremo.`,
+      ),
     );
     return null;
+  }
+  // Containerlab 0.83 falla al desplegar con `cannot unmarshal !!map into string`: la lista
+  // `links.endpoints` solo acepta cadenas "nodo:interfaz". El singular `endpoint` (macvlan,
+  // host-interface) sí admite mapa, así que solo se marca error dentro de la lista.
+  if (opciones.enLista) {
+    issues.push(
+      issue(
+        "error",
+        `${contexto} el endpoint de '${node}' como mapa. Containerlab 0.83 solo acepta cadenas "nodo:interfaz" en 'links.endpoints' (por ejemplo endpoints: ["r1:eth1", "r2:eth1"]); el formato con node/iface/ipv4 no es válido y el despliegue falla.`,
+      ),
+    );
   }
   const iface = texto(bruto.interface) ?? texto(bruto.iface) ?? texto(bruto.interfaz);
   return {
@@ -313,8 +336,11 @@ export function parseContainerlabTopology(
   }
 
   if (nodos.length === 0) {
+    // Un `nodes: {}` es un borrador válido para editar después; solo el despliegue lo rechaza.
     if (nodosBrutos) {
-      issues.push(issue("error", "El laboratorio no tiene nodos."));
+      issues.push(
+        issue("warning", "El laboratorio no tiene nodos todavía; añade al menos uno antes de desplegar."),
+      );
     }
   } else if (nodos.length > maxNodos) {
     issues.push(
@@ -342,7 +368,10 @@ export function parseContainerlabTopology(
       const lista = Array.isArray(bruto.endpoints) ? bruto.endpoints : null;
       if (lista) {
         for (const candidato of lista) {
-          const endpoint = parsearEndpoint(candidato, issues);
+          const endpoint = parsearEndpoint(candidato, issues, {
+            enLista: true,
+            enlace: indice + 1,
+          });
           if (endpoint) endpoints.push(endpoint);
         }
       } else if (bruto.endpoint != null) {
@@ -841,8 +870,61 @@ function endpointDesdeSpec(valor: string, campo: "from" | "to"): SpecEndpoint {
   return { node: nodo, iface: iface || null };
 }
 
-function objetoEndpoint(endpoint: SpecEndpoint): Record<string, unknown> {
-  return endpoint.iface ? { node: endpoint.node, interface: endpoint.iface } : { node: endpoint.node };
+const INTERFAZ_AUTO_MAX = 128;
+
+function registrarInterfazUsada(
+  usadas: Map<string, Set<string>>,
+  nodo: string,
+  iface: string,
+): void {
+  const lista = usadas.get(nodo) ?? new Set<string>();
+  lista.add(iface);
+  usadas.set(nodo, lista);
+}
+
+/** Registra las interfaces declaradas explícitamente en los extremos `nodo:iface`. */
+function registrarInterfacesDeclaradas(
+  links: TopologyLinkSpec[] | undefined,
+  usadas: Map<string, Set<string>>,
+): void {
+  for (const link of links ?? []) {
+    for (const valor of [link?.from, link?.to]) {
+      const limpio = String(valor ?? "").trim();
+      const indice = limpio.indexOf(":");
+      if (indice <= 0) continue;
+      const nodo = limpio.slice(0, indice).trim();
+      const iface = limpio.slice(indice + 1).trim();
+      if (nodo && iface) registrarInterfazUsada(usadas, nodo, iface);
+    }
+  }
+}
+
+/**
+ * Asigna la primera interfaz libre del nodo (`ethN` o `e1-N` para Nokia SR Linux/SR-SIM)
+ * cuando el extremo no la declara. Containerlab necesita siempre `nodo:interfaz`.
+ */
+function asignarInterfaz(
+  endpoint: SpecEndpoint,
+  kinds: Map<string, string>,
+  usadas: Map<string, Set<string>>,
+): SpecEndpoint {
+  if (endpoint.iface) {
+    registrarInterfazUsada(usadas, endpoint.node, endpoint.iface);
+    return endpoint;
+  }
+  const estilo = estiloInterfazKind(kinds.get(endpoint.node) ?? "");
+  const lista = usadas.get(endpoint.node) ?? new Set<string>();
+  usadas.set(endpoint.node, lista);
+  for (let indice = 1; indice <= INTERFAZ_AUTO_MAX; indice += 1) {
+    const nombre = nombreInterfaz(estilo, indice);
+    if (lista.has(nombre)) continue;
+    lista.add(nombre);
+    return { node: endpoint.node, iface: nombre };
+  }
+  throw new ContainerlabError(
+    "INVALID_TOPOLOGY",
+    `El nodo '${endpoint.node}' agota las ${INTERFAZ_AUTO_MAX} interfaces disponibles; indica la interfaz explícitamente.`,
+  );
 }
 
 function claveEndpoint(endpoint: SpecEndpoint): string {
@@ -857,6 +939,12 @@ function enlaceParaYaml(
   link: TopologyLinkSpec,
   nodos: Set<string>,
   existentes: Set<string>,
+  contexto: {
+    /** Kind por nodo: decide el estilo de la interfaz autoasignada (ethN vs e1-N). */
+    kinds?: Map<string, string>;
+    /** Interfaces ya usadas por nodo; se completa con las autoasignadas. */
+    usadas?: Map<string, Set<string>>;
+  } = {},
 ): Record<string, unknown> {
   const desde = endpointDesdeSpec(link?.from, "from");
   const hasta = endpointDesdeSpec(link?.to, "to");
@@ -897,11 +985,18 @@ function enlaceParaYaml(
   }
   existentes.add(clave);
 
+  // El duplicado se decide con los extremos declarados; después la interfaz se completa para
+  // que Containerlab reciba siempre cadenas "nodo:interfaz" (nunca objetos).
+  const kinds = contexto.kinds ?? new Map<string, string>();
+  const usadas = contexto.usadas ?? new Map<string, Set<string>>();
+  const desdeFinal = asignarInterfaz(desde, kinds, usadas);
+  const hastaFinal = asignarInterfaz(hasta, kinds, usadas);
+
   const salida: Record<string, unknown> = {};
-  salida.endpoints =
-    desde.iface && hasta.iface
-      ? [`${desde.node}:${desde.iface}`, `${hasta.node}:${hasta.iface}`]
-      : [objetoEndpoint(desde), objetoEndpoint(hasta)];
+  salida.endpoints = [
+    `${desdeFinal.node}:${String(desdeFinal.iface)}`,
+    `${hastaFinal.node}:${String(hastaFinal.iface)}`,
+  ];
   if (type) salida.type = type;
   return salida;
 }
@@ -1023,6 +1118,7 @@ export function buildTopologyFromSpec(
   const grupos = normalizarGrupos(spec.groups, catalogo);
   const nodos: Record<string, unknown> = Object.create(null);
   const usados = new Set<string>();
+  const kinds = new Map<string, string>();
   for (const nodoSpec of nodosSpec) {
     const { nombre: nombreNodo, definicion } = nodoParaYaml(
       nodoSpec,
@@ -1038,12 +1134,17 @@ export function buildTopologyFromSpec(
     }
     usados.add(nombreNodo);
     nodos[nombreNodo] = definicion;
+    kinds.set(nombreNodo, String(definicion.kind ?? ""));
   }
 
   const enlaces: Record<string, unknown>[] = [];
   const clavesEnlace = new Set<string>();
+  const interfacesUsadas = new Map<string, Set<string>>();
+  registrarInterfacesDeclaradas(spec.links, interfacesUsadas);
   for (const link of spec.links ?? []) {
-    enlaces.push(enlaceParaYaml(link, usados, clavesEnlace));
+    enlaces.push(
+      enlaceParaYaml(link, usados, clavesEnlace, { kinds, usadas: interfacesUsadas }),
+    );
   }
 
   const cuerpo: Record<string, unknown> = {
@@ -1108,6 +1209,8 @@ export function editTopologyYaml(
     });
   }
   const nombres = new Set(inicial.nodes.map((nodo) => nodo.name));
+  const kinds = new Map<string, string>();
+  for (const nodo of inicial.nodes) kinds.set(nodo.name, nodo.kind ?? "");
 
   const secuenciaBruta = doc.getIn(["topology", "links"]);
   const items: unknown[] = isSeq(secuenciaBruta) ? secuenciaBruta.items : [];
@@ -1189,6 +1292,7 @@ export function editTopologyYaml(
     }
     doc.setIn(["topology", "nodes", nombre], definicion);
     nombres.add(nombre);
+    kinds.set(nombre, String(definicion.kind ?? ""));
     nodosAgregados.push(nombre);
   }
 
@@ -1202,8 +1306,20 @@ export function editTopologyYaml(
     const existente = doc.getIn(["topology", "links"]);
     if (!isSeq(existente)) doc.setIn(["topology", "links"], doc.createNode([]));
     const secuencia = doc.getIn(["topology", "links"]);
+    const interfacesUsadas = new Map<string, Set<string>>();
+    for (const item of items) {
+      for (const endpoint of endpointsDeEnlaceBruto(item)) {
+        if (endpoint.iface) {
+          registrarInterfazUsada(interfacesUsadas, endpoint.node, endpoint.iface);
+        }
+      }
+    }
+    registrarInterfacesDeclaradas(enlacesAgregados, interfacesUsadas);
     for (const link of enlacesAgregados) {
-      const enlace = enlaceParaYaml(link, nombres, clavesEnlace);
+      const enlace = enlaceParaYaml(link, nombres, clavesEnlace, {
+        kinds,
+        usadas: interfacesUsadas,
+      });
       if (isSeq(secuencia)) secuencia.add(enlace);
     }
   }
@@ -1476,7 +1592,7 @@ export function kindCatalog(): KindInfo[] {
       family: "Cisco",
       icon: "cisco",
       color: "#1d4ed8",
-      defaultImage: "cisco_iol:latest",
+      defaultImage: "vrnetlab/cisco_iol:17.12.01",
       consoleCommand: "bash",
       description: "IOS on Linux; imagen Cisco de laboratorio.",
     },
@@ -1501,6 +1617,16 @@ export function kindCatalog(): KindInfo[] {
       description: "Router VyOS; CLI de configuración propia.",
     },
     {
+      id: "mikrotik_chr",
+      label: "MikroTik CHR",
+      family: "MikroTik",
+      icon: "router",
+      color: "#0ea5e9",
+      defaultImage: "mikrotik/chr:7.24.5",
+      consoleCommand: "sh",
+      description: "RouterOS CHR con la imagen oficial de MikroTik.",
+    },
+    {
       id: "generic_vm",
       label: "VM genérica",
       family: "Virtual",
@@ -1511,6 +1637,344 @@ export function kindCatalog(): KindInfo[] {
       description: "Máquina virtual genérica vía vrnetlab.",
     },
   ];
+}
+
+const RUTA_CONFIG_RE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
+const EXTENSION_RESERVADA_RE = /\.(?:clab\.ya?ml|ya?ml|json)$/i;
+
+function validarRutaConfig(configPath: string, prefix?: string): string {
+  const limpio = String(configPath ?? "").trim().replace(/\\/g, "/");
+  if (!limpio) {
+    throw new ContainerlabError("INVALID", "La ruta del startup-config está vacía.");
+  }
+  if (limpio.length > 255) {
+    throw new ContainerlabError("INVALID", "La ruta del startup-config supera 255 caracteres.");
+  }
+  if (limpio.startsWith("/") || /^[A-Za-z]:/.test(limpio)) {
+    throw new ContainerlabError(
+      "INVALID",
+      "La ruta del startup-config debe ser relativa a la raíz del laboratorio (sin '/' inicial).",
+    );
+  }
+  const partes = limpio.split("/");
+  if (partes.some((parte) => !parte || parte === "." || parte === "..")) {
+    throw new ContainerlabError(
+      "INVALID",
+      "La ruta del startup-config no puede contener '..', '.' ni segmentos vacíos.",
+    );
+  }
+  if (!RUTA_CONFIG_RE.test(limpio)) {
+    throw new ContainerlabError(
+      "INVALID",
+      "La ruta del startup-config solo admite letras, números, '.', '_', '-' y '/'.",
+    );
+  }
+  if (partes.some((parte) => parte.startsWith("."))) {
+    throw new ContainerlabError(
+      "INVALID",
+      "La ruta del startup-config no puede incluir segmentos ocultos (que empiezan por '.').",
+    );
+  }
+  if (EXTENSION_RESERVADA_RE.test(limpio)) {
+    throw new ContainerlabError(
+      "INVALID",
+      "La ruta del startup-config no puede usar extensiones .clab.yml, .yml, .yaml ni .json.",
+    );
+  }
+  if (prefix) {
+    const base = String(prefix).trim().replace(/\\/g, "/").replace(/\/+$/, "");
+    if (!base || base.includes("..") || base.startsWith("/")) {
+      throw new ContainerlabError("INVALID", "El prefijo del startup-config no es válido.");
+    }
+    if (!limpio.startsWith(`${base}/`)) {
+      throw new ContainerlabError(
+        "INVALID",
+        `El startup-config debe vivir dentro de '${base}/'; recibido: '${limpio}'.`,
+      );
+    }
+  }
+  return limpio;
+}
+
+export interface ClosTopologyInput {
+  name: string;
+  superSpines?: number;
+  spines: number;
+  leaves: number;
+  kind?: string;
+  image?: string;
+  hostsPerLeaf?: number;
+  groupPrefix?: string;
+}
+
+export interface ClosTopologySummary {
+  superSpines: number;
+  spines: number;
+  leaves: number;
+  hosts: number;
+  nodes: number;
+  links: number;
+  groups: string[];
+  kind: string;
+  interfaceStyle: "eth" | "srl";
+}
+
+function enteroEnRango(
+  valor: unknown,
+  campo: string,
+  minimo: number,
+  maximo: number,
+): number {
+  if (valor === undefined || valor === null) {
+    if (minimo === 0) return 0;
+    throw new ContainerlabError(
+      "INVALID_TOPOLOGY",
+      `Falta '${campo}': usa un valor entre ${minimo} y ${maximo}.`,
+    );
+  }
+  const numero = Number(valor);
+  if (!Number.isInteger(numero) || numero < minimo || numero > maximo) {
+    throw new ContainerlabError(
+      "INVALID_TOPOLOGY",
+      `'${campo}' debe ser un entero entre ${minimo} y ${maximo} (recibido: ${String(valor)}).`,
+    );
+  }
+  return numero;
+}
+
+function estiloInterfazKind(kind: string): "eth" | "srl" {
+  const id = kind.trim().toLowerCase();
+  return id.includes("srlinux") || id.includes("srsim") ? "srl" : "eth";
+}
+
+function nombreInterfaz(estilo: "eth" | "srl", indice: number): string {
+  return estilo === "srl" ? `e1-${indice}` : `eth${indice}`;
+}
+
+/**
+ * Genera un laboratorio CLOS (super-spine -> spine -> leaf -> hosts) como especificación
+ * estructurada y lo compila con `buildTopologyFromSpec`. PURA: no escribe en disco.
+ */
+export function generateClosTopologySpec(
+  input: ClosTopologyInput,
+  options?: { maxNodes?: number },
+): {
+  name: string;
+  yaml: string;
+  topology: ParsedTopology;
+  summary: ClosTopologySummary;
+} {
+  const superSpines = enteroEnRango(input?.superSpines, "superSpines", 0, 8);
+  const spines = enteroEnRango(input?.spines, "spines", 1, 16);
+  const leaves = enteroEnRango(input?.leaves, "leaves", 1, 32);
+  const hostsPerLeaf = enteroEnRango(input?.hostsPerLeaf, "hostsPerLeaf", 0, 8);
+
+  const kind = String(input?.kind ?? "").trim() || "frr";
+  if (!KIND_SPEC_RE.test(kind)) {
+    throw new ContainerlabError(
+      "INVALID_TOPOLOGY",
+      `El kind '${kind}' no es válido: usa letras, números, punto, guion y guion bajo.`,
+    );
+  }
+  const image = texto(input?.image) ?? undefined;
+  const prefijo = texto(input?.groupPrefix);
+  if (prefijo && !NOMBRE_GRUPO_SPEC_RE.test(prefijo)) {
+    throw new ContainerlabError(
+      "INVALID_TOPOLOGY",
+      `'groupPrefix' no es válido: usa letras, números, guion y guion bajo (máximo 64).`,
+    );
+  }
+
+  const estilo = estiloInterfazKind(kind);
+  const catalogo = catalogoDeKinds();
+  const info = catalogo.get(kind);
+  const imagenSwitches = image ?? info?.defaultImage ?? undefined;
+  if (!imagenSwitches) {
+    throw new ContainerlabError(
+      "INVALID_TOPOLOGY",
+      `El kind '${kind}' no está en el catálogo; indica 'image' explícitamente.`,
+    );
+  }
+  const imagenHosts = catalogo.get("linux")?.defaultImage ?? IMAGENES.linux;
+
+  const grupo = (base: string): string => (prefijo ? `${prefijo}-${base}` : base);
+  const grupos: TopologyGroupSpec[] = [
+    { name: grupo("spines"), kind, image: imagenSwitches },
+    { name: grupo("leaves"), kind, image: imagenSwitches },
+  ];
+  if (superSpines > 0) {
+    grupos.unshift({ name: grupo("super-spines"), kind, image: imagenSwitches });
+  }
+  if (hostsPerLeaf > 0) {
+    grupos.push({ name: grupo("hosts"), kind: "linux", image: imagenHosts });
+  }
+
+  const nodos: TopologyNodeSpec[] = [];
+  const estilos = new Map<string, "eth" | "srl">();
+  const contadores = new Map<string, number>();
+
+  const centrar = (indice: number, total: number, y: number) => ({
+    x: Math.round((indice - (total - 1) / 2) * 240),
+    y,
+  });
+
+  const agregarCapa = (
+    prefijoNodo: string,
+    cantidad: number,
+    y: number,
+    kindNodo: string,
+    imageNodo: string,
+    grupoNodo: string,
+    estiloNodo: "eth" | "srl",
+  ): string[] => {
+    const nombres: string[] = [];
+    for (let indice = 1; indice <= cantidad; indice += 1) {
+      const nombre = `${prefijoNodo}${indice}`;
+      nombres.push(nombre);
+      nodos.push({
+        name: nombre,
+        kind: kindNodo,
+        image: imageNodo,
+        group: grupoNodo,
+        position: centrar(indice - 1, cantidad, y),
+      });
+      estilos.set(nombre, estiloNodo);
+    }
+    return nombres;
+  };
+
+  const superSpineNames =
+    superSpines > 0
+      ? agregarCapa("super-spine", superSpines, 0, kind, imagenSwitches, grupo("super-spines"), estilo)
+      : [];
+  const spineNames = agregarCapa("spine", spines, 200, kind, imagenSwitches, grupo("spines"), estilo);
+  const leafNames = agregarCapa("leaf", leaves, 400, kind, imagenSwitches, grupo("leaves"), estilo);
+
+  const hostNames = new Map<string, string[]>();
+  if (hostsPerLeaf > 0) {
+    leafNames.forEach((leaf, indice) => {
+      const hosts: string[] = [];
+      for (let host = 1; host <= hostsPerLeaf; host += 1) {
+        const total = leaves * hostsPerLeaf;
+        const posicion = indice * hostsPerLeaf + (host - 1);
+        const nombre = `host-${indice + 1}-${host}`;
+        hosts.push(nombre);
+        nodos.push({
+          name: nombre,
+          kind: "linux",
+          image: imagenHosts,
+          group: grupo("hosts"),
+          position: centrar(posicion, total, 600),
+        });
+        estilos.set(nombre, "eth");
+      }
+      hostNames.set(leaf, hosts);
+    });
+  }
+
+  const enlaces: TopologyLinkSpec[] = [];
+  const conectar = (izquierda: string, derecha: string): void => {
+    const interfaz = (nodo: string): string => {
+      const siguiente = (contadores.get(nodo) ?? 0) + 1;
+      contadores.set(nodo, siguiente);
+      return nombreInterfaz(estilos.get(nodo) ?? "eth", siguiente);
+    };
+    enlaces.push({
+      from: `${izquierda}:${interfaz(izquierda)}`,
+      to: `${derecha}:${interfaz(derecha)}`,
+    });
+  };
+
+  for (const superior of superSpineNames) {
+    for (const spine of spineNames) conectar(superior, spine);
+  }
+  for (const spine of spineNames) {
+    for (const leaf of leafNames) conectar(spine, leaf);
+  }
+  for (const leaf of leafNames) {
+    for (const host of hostNames.get(leaf) ?? []) conectar(leaf, host);
+  }
+
+  const construido = buildTopologyFromSpec(
+    {
+      name: String(input?.name ?? ""),
+      nodes: nodos,
+      links: enlaces,
+      groups: grupos,
+      autoLayout: false,
+    },
+    options,
+  );
+
+  return {
+    name: construido.name,
+    yaml: construido.yaml,
+    topology: construido.topology,
+    summary: {
+      superSpines,
+      spines,
+      leaves,
+      hosts: leaves * hostsPerLeaf,
+      nodes: nodos.length,
+      links: enlaces.length,
+      groups: grupos.map((item) => item.name),
+      kind,
+      interfaceStyle: estilo,
+    },
+  };
+}
+
+/**
+ * Fija `topology.nodes[node].startup-config` conservando comentarios y orden. PURA.
+ *
+ * `options.prefix` confina la ruta a una carpeta (por ejemplo `configs/<lab>/`) y
+ * `options.maxNodes` valida el resultado contra el límite del entorno. Si el YAML resultante
+ * tuviera issues de severidad error, lanza `INVALID_TOPOLOGY`.
+ */
+export function setNodeStartupConfig(
+  yamlTexto: string,
+  node: string,
+  configPath: string,
+  options?: { maxNodes?: number; prefix?: string },
+): { yaml: string; topology: ParsedTopology } {
+  const fuente = String(yamlTexto ?? "");
+  if (!fuente.trim()) {
+    throw new ContainerlabError("INVALID", "No hay YAML que actualizar.");
+  }
+  const nombre = String(node ?? "").trim();
+  if (!nombre) {
+    throw new ContainerlabError("INVALID_TOPOLOGY", "Indica el nodo cuyo startup-config se actualiza.");
+  }
+  const ruta = validarRutaConfig(configPath, options?.prefix);
+
+  const doc = parseDocument(fuente, { prettyErrors: false });
+  if (doc.errors.length > 0) {
+    throw new ContainerlabError(
+      "INVALID_YAML",
+      `El YAML tiene errores de sintaxis: ${doc.errors[0].message}`,
+    );
+  }
+  if (doc.getIn(["topology", "nodes", nombre]) == null) {
+    throw new ContainerlabError(
+      "INVALID_TOPOLOGY",
+      `No existe el nodo '${nombre}' en la topología.`,
+    );
+  }
+
+  doc.setIn(["topology", "nodes", nombre, "startup-config"], ruta);
+  const salida = doc.toString({ lineWidth: 0 });
+  const topology = parseContainerlabTopology(salida, {
+    maxNodes: Math.max(1, options?.maxNodes ?? 10_000),
+  });
+  const errores = topology.issues.filter((issue) => issue.severity === "error");
+  if (errores.length > 0) {
+    throw new ContainerlabError(
+      "INVALID_TOPOLOGY",
+      `El YAML con el startup-config no es válido: ${errores[0].message}`,
+      JSON.stringify(errores.slice(0, 10)),
+    );
+  }
+  return { yaml: salida, topology };
 }
 
 export function validateLabName(name: string): string {

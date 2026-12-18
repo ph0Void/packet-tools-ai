@@ -49,6 +49,12 @@ export interface LabCapabilities {
   bootConfigs: boolean;
   cloneFromSnapshot: boolean;
   consoles: LabConsoleProtocol[];
+  /** Alta/baja de nodos y cableado p2p por API (PNetLab en modo sesión). */
+  topologyEdit: boolean;
+  /** Carpetas, clonado, movimiento, renombrado y copias .zip por API. */
+  fileManager: boolean;
+  /** Consola Guacamole por WebSocket (enviar/leer). */
+  guacamoleConsole: boolean;
 }
 
 export interface ProviderHealth {
@@ -116,6 +122,108 @@ export interface VirtualLabClient {
 
   listBootConfigs(path: string): Promise<VirtualBootConfig[]>;
   selectBootConfig(path: string, configId: string): Promise<void>;
+}
+
+export interface VirtualNodeTemplate {
+  /** Clave que espera `nodes/add` en `template`. */
+  template: string;
+  /** Nombre visible de la plantilla. */
+  name: string;
+}
+
+export interface AddVirtualNodeInput {
+  template: string;
+  name?: string | null;
+  /** qemu | dynamips | iol | docker | vpcs */
+  nodeType?: string | null;
+  ram?: number | null;
+  cpu?: number | null;
+  ethernet?: number | null;
+  serial?: number | null;
+  image?: string | null;
+  icon?: string | null;
+  nvram?: number | null;
+  left?: number | null;
+  top?: number | null;
+  delay?: number | null;
+}
+
+export interface VirtualNodeAdded {
+  id: string;
+  name: string;
+  template: string | null;
+  type: string;
+  consolePort: number | null;
+  /** Índice de interfaz (0/16/32/48 en IOL) -> nombre visible. */
+  interfaces: Record<string, string>;
+}
+
+export interface VirtualLinkInput {
+  sourceNodeId: string;
+  sourceInterface: string | number;
+  targetNodeId: string;
+  targetInterface: string | number;
+}
+
+export interface VirtualRunningLab {
+  sessionId: string | null;
+  labPath: string;
+  labId: string | null;
+  pod: string | null;
+  runningNodes: number | null;
+  metadata: Record<string, unknown>;
+}
+
+export interface VirtualLabBackup {
+  filename: string;
+  bytes: Buffer;
+}
+
+export interface VirtualConsoleSendResult {
+  linesSent: number;
+  attempts: number;
+}
+
+export interface VirtualConsoleReadResult {
+  /** PNG reconstruido; null si el render no es viable en este servidor. */
+  png: Buffer | null;
+  message: string;
+}
+
+/**
+ * Capacidades extendidas de PNetLab (modo sesión). Es una interfaz aparte para que
+ * EVE-NG y el modo clásico no necesiten implementar stubs que solo lanzan errores.
+ */
+export interface VirtualLabTopologyClient {
+  listarPlantillas(): Promise<VirtualNodeTemplate[]>;
+  opcionesPlantilla(template: string): Promise<Record<string, unknown>>;
+  anadirNodo(labPath: string, input: AddVirtualNodeInput): Promise<VirtualNodeAdded>;
+  eliminarNodo(labPath: string, nodeId: string): Promise<void>;
+  conectarNodos(labPath: string, input: VirtualLinkInput): Promise<void>;
+  desconectarNodo(labPath: string, nodeId: string, iface: string | number): Promise<void>;
+  listarLabsEnEjecucion(): Promise<VirtualRunningLab[]>;
+  pararLab(labPath: string): Promise<{ labPath: string; stoppedSessions: string[] }>;
+  crearCarpeta(path: string, name: string): Promise<void>;
+  eliminarCarpeta(path: string): Promise<void>;
+  clonarLab(labPath: string, name: string): Promise<void>;
+  moverLab(labPath: string, folder: string): Promise<void>;
+  renombrarLab(labPath: string, newName: string): Promise<void>;
+  descargarLab(labPath: string): Promise<VirtualLabBackup>;
+  subirLab(bytes: Buffer, folder: string, filename: string): Promise<void>;
+  enviarConsolaGuacamole(
+    labPath: string,
+    nodeId: string,
+    commands: string[],
+  ): Promise<VirtualConsoleSendResult>;
+  leerConsolaGuacamole(
+    labPath: string,
+    nodeId: string,
+    commands: string[],
+  ): Promise<VirtualConsoleReadResult>;
+}
+
+export function esClienteDeTopologia(cliente: unknown): cliente is VirtualLabTopologyClient {
+  return Boolean(cliente) && typeof (cliente as { anadirNodo?: unknown }).anadirNodo === "function";
 }
 
 export function estadoDeNodo(status: unknown): LabPowerStatus {

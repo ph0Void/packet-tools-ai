@@ -5,6 +5,7 @@ export type ToolKind =
   | "topology"
   | "knowledge"
   | "simulation"
+  | "mcp"
   | "internal";
 
 export interface ToolPolicyEntry {
@@ -500,6 +501,106 @@ export const TOOL_POLICIES: Record<string, ToolPolicyEntry> = {
     autoApprove: true,
     label: "Seleccionar configuración de arranque",
   },
+  lab_images_list: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Listar imágenes del laboratorio",
+  },
+  lab_template_options: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Opciones de plantilla de laboratorio",
+  },
+  lab_running_list: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Listar laboratorios en ejecución",
+  },
+  lab_node_add: {
+    access: "mutating",
+    kind: "simulation",
+    risk: "config",
+    label: "Añadir nodo al laboratorio",
+  },
+  lab_node_delete: {
+    access: "mutating",
+    kind: "simulation",
+    risk: "dangerous",
+    label: "Eliminar nodo del laboratorio",
+  },
+  lab_link_connect: {
+    access: "mutating",
+    kind: "simulation",
+    risk: "config",
+    label: "Conectar nodos del laboratorio",
+  },
+  lab_link_disconnect: {
+    access: "mutating",
+    kind: "simulation",
+    risk: "config",
+    label: "Desconectar enlace del laboratorio",
+  },
+  lab_folder_create: {
+    access: "mutating",
+    kind: "simulation",
+    autoApprove: true,
+    label: "Crear carpeta de laboratorio",
+  },
+  lab_folder_delete: {
+    access: "mutating",
+    kind: "simulation",
+    risk: "dangerous",
+    label: "Eliminar carpeta de laboratorio",
+  },
+  lab_clone: {
+    access: "mutating",
+    kind: "simulation",
+    autoApprove: true,
+    label: "Clonar laboratorio",
+  },
+  lab_move: {
+    access: "mutating",
+    kind: "simulation",
+    autoApprove: true,
+    label: "Mover laboratorio",
+  },
+  lab_rename: {
+    access: "mutating",
+    kind: "simulation",
+    autoApprove: true,
+    label: "Renombrar laboratorio",
+  },
+  lab_backup_download: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Descargar copia del laboratorio",
+  },
+  lab_backup_upload: {
+    access: "mutating",
+    kind: "simulation",
+    risk: "config",
+    label: "Importar copia del laboratorio",
+  },
+  lab_stop: {
+    access: "mutating",
+    kind: "simulation",
+    risk: "dangerous",
+    label: "Parar laboratorio en ejecución",
+  },
+  lab_console_send: {
+    access: "mutating",
+    kind: "simulation",
+    commandsField: "commands",
+    risk: "config",
+    label: "Comandos en consola Guacamole",
+  },
+  lab_console_read: {
+    access: "mutating",
+    kind: "simulation",
+    commandsField: "commands",
+    risk: "config",
+    label: "Capturar consola del laboratorio",
+  },
 
   clab_capabilities: {
     access: "readonly",
@@ -640,6 +741,56 @@ export const TOOL_POLICIES: Record<string, ToolPolicyEntry> = {
     kind: "simulation",
     autoApprove: true,
     label: "Sincronizar inventario Containerlab",
+  },
+  clab_generate_clos: {
+    access: "mutating",
+    kind: "simulation",
+    autoApprove: true,
+    label: "Generar fabric CLOS Containerlab",
+  },
+  clab_node_config_get: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Leer configuración del nodo Containerlab",
+  },
+  clab_apply_config: {
+    access: "mutating",
+    kind: "simulation",
+    commandsField: "commands",
+    risk: "dangerous",
+    label: "Aplicar configuración al nodo Containerlab",
+  },
+  clab_set_startup_config: {
+    access: "mutating",
+    kind: "simulation",
+    risk: "config",
+    label: "Escribir startup-config del nodo Containerlab",
+  },
+  clab_wait_ready: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Esperar nodos listos de Containerlab",
+  },
+  clab_ping: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Ping desde nodo Containerlab",
+  },
+  clab_list_images: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Listar imágenes de Containerlab",
+  },
+  clab_pull_image: {
+    access: "mutating",
+    kind: "simulation",
+    risk: "config",
+    label: "Descargar imagen de Containerlab",
+  },
+  clab_node_interfaces: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Interfaces de nodo Containerlab",
   },
 
   open_terminal_console: {

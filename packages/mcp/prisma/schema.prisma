@@ -47,6 +47,12 @@ model DeviceProviderMcp {
   insecureTls  Boolean @default(false)
   defaultTarget String?
 
+  containerlabMode String?
+  wslDistro        String?
+  containerlabBin  String?
+  dockerBin        String?
+  labsRoot         String?
+
   serialPort     String?
   serialBaudrate Int?    @default(9600)
 

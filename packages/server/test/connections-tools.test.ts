@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { requestContext } from "@/utils/RequestContext";
 import { prismaClient } from "@/prisma/lib/PrismaClient";
+import { containerlabService } from "@/labs/containerlab/ContainerlabService";
 import { getToolPolicy } from "@/agent/security/ToolPolicy";
 import {
   bloquearToolDeCron,
@@ -45,6 +46,7 @@ async function invocarComo<T>(
 
 afterEach(async () => {
   approvalBroker.clear();
+  vi.restoreAllMocks();
   await prismaClient.deviceProviders.deleteMany({
     where: { name: { startsWith: prefijo } },
   });
@@ -496,5 +498,120 @@ describe("validación y secretos de las tools de conexión", () => {
 
     const nombresStaff = CONNECTION_ADMIN_TOOLS_STAFF.map((t) => t.name);
     expect(nombresStaff).not.toContain("deleteDeviceProvider");
+  });
+
+  it("CONTAINERLAB se crea sin host y se prueba con la capability mockeada", async () => {
+    const creado = JSON.parse(
+      await invocarComo<string>("STAFF", "createDeviceProvider", {
+        name: `${prefijo}_clab`,
+        protocol: "SIMULATION",
+        typeDevice: "CONTAINERLAB",
+        containerlabMode: "local",
+        containerlabBin: "/opt/clab",
+        dockerBin: "/opt/docker",
+        labsRoot: "/srv/labs",
+      }),
+    ) as {
+      success: boolean;
+      provider: {
+        id: string;
+        protocol: string;
+        containerlabMode: string;
+        containerlabBin: string;
+        dockerBin: string;
+        labsRoot: string;
+      };
+    };
+    expect(creado.success).toBe(true);
+    expect(creado.provider.protocol).toBe("SIMULATION");
+    expect(creado.provider).toMatchObject({
+      containerlabMode: "local",
+      containerlabBin: "/opt/clab",
+      dockerBin: "/opt/docker",
+      labsRoot: "/srv/labs",
+    });
+
+    const spy = vi.spyOn(containerlabService, "capabilitiesFor").mockResolvedValue({
+      enabled: true,
+      mode: "wsl",
+      platform: "win32",
+      wsl: { distros: ["docker-desktop", "Containerlab"], selected: "Containerlab" },
+      docker: { available: true, version: "27.0.0", error: null },
+      containerlab: { available: true, version: "0.57.0", path: "containerlab", error: null },
+      labsRoot: { path: "/labs", exists: true, writable: true, error: null },
+      requirements: [],
+    });
+
+    const prueba = JSON.parse(
+      await invocarComo<string>("STAFF", "testDeviceProviderConnection", {
+        id: creado.provider.id,
+      }),
+    ) as { success: boolean; protocol: string; typeDevice: string; status: string; mode: string };
+    expect(prueba).toMatchObject({
+      success: true,
+      protocol: "SIMULATION",
+      typeDevice: "CONTAINERLAB",
+      status: "ONLINE",
+      mode: "wsl",
+    });
+    expect(spy).toHaveBeenCalledWith(
+      true,
+      expect.objectContaining({
+        mode: "local",
+        containerlabBin: "/opt/clab",
+        dockerBin: "/opt/docker",
+        labsRoot: "/srv/labs",
+      }),
+    );
+  });
+
+  it("CONTAINERLAB valida el modo y exige host en SSH; update persiste el perfil", async () => {
+    const sinHost = JSON.parse(
+      await invocarComo<string>("ADMIN", "createDeviceProvider", {
+        name: `${prefijo}_clab_ssh`,
+        protocol: "SIMULATION",
+        typeDevice: "CONTAINERLAB",
+        containerlabMode: "ssh",
+      }),
+    ) as { success: boolean; error: string };
+    expect(sinHost.success).toBe(false);
+    expect(sinHost.error).toContain("host");
+
+    const creado = JSON.parse(
+      await invocarComo<string>("ADMIN", "createDeviceProvider", {
+        name: `${prefijo}_clab_update`,
+        protocol: "SIMULATION",
+        typeDevice: "CONTAINERLAB",
+        containerlabMode: "auto",
+      }),
+    ) as { success: boolean; provider: { id: string } };
+    expect(creado.success).toBe(true);
+
+    const actualizado = JSON.parse(
+      await invocarComo<string>("ADMIN", "updateDeviceProvider", {
+        id: creado.provider.id,
+        containerlabMode: "wsl",
+        wslDistro: "Ubuntu",
+        isDefault: true,
+      }),
+    ) as {
+      success: boolean;
+      provider: { containerlabMode: string; wslDistro: string; isDefault: boolean };
+    };
+    expect(actualizado.success).toBe(true);
+    expect(actualizado.provider).toMatchObject({
+      containerlabMode: "wsl",
+      wslDistro: "Ubuntu",
+      isDefault: true,
+    });
+
+    const enBd = await prismaClient.deviceProviders.findUnique({
+      where: { id: creado.provider.id },
+    });
+    expect(enBd).toMatchObject({
+      containerlabMode: "wsl",
+      wslDistro: "Ubuntu",
+      isDefault: true,
+    });
   });
 });

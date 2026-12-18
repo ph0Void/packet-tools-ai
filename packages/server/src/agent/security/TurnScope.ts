@@ -1,6 +1,7 @@
 import { prismaClient } from "@/prisma/lib/PrismaClient";
 import { requestContext } from "@/utils/RequestContext";
 import { Logger } from "@/utils/Logger";
+import { envConfig } from "@/config/EnvConfig";
 
 export const HERRAMIENTAS_DE_CRON = new Set([
   "createCronJob",
@@ -131,6 +132,23 @@ export const HERRAMIENTAS_DE_LABS = new Set([
   "lab_snapshot_delete",
   "lab_boot_configs_list",
   "lab_boot_config_select",
+  "lab_images_list",
+  "lab_template_options",
+  "lab_running_list",
+  "lab_node_add",
+  "lab_node_delete",
+  "lab_link_connect",
+  "lab_link_disconnect",
+  "lab_folder_create",
+  "lab_folder_delete",
+  "lab_clone",
+  "lab_move",
+  "lab_rename",
+  "lab_backup_download",
+  "lab_backup_upload",
+  "lab_stop",
+  "lab_console_send",
+  "lab_console_read",
   "clab_capabilities",
   "clab_list",
   "clab_get",
@@ -156,6 +174,15 @@ export const HERRAMIENTAS_DE_LABS = new Set([
   "clab_impairment_reset",
   "clab_link_state",
   "clab_inventory_sync",
+  "clab_generate_clos",
+  "clab_node_config_get",
+  "clab_apply_config",
+  "clab_set_startup_config",
+  "clab_wait_ready",
+  "clab_ping",
+  "clab_list_images",
+  "clab_pull_image",
+  "clab_node_interfaces",
 ]);
 
 const CLAVES_DE_EQUIPO = ["providerId", "deviceProviderId"] as const;
@@ -168,6 +195,29 @@ export function equiposPermitidos(): string[] | null {
 
 export function esTurnoDeCron(): boolean {
   return requestContext.getStore()?.origin === "cron";
+}
+
+/**
+ * Las tools de terceros nunca se ejecutan fuera del chat en v1: `MCP_ENABLED_IN_CRON` es
+ * `false` por defecto y solo se habilita de forma explícita desde la configuración.
+ */
+export function mcpHabilitadoFueraDeChat(): boolean {
+  return envConfig.MCP_ENABLED_IN_CRON;
+}
+
+export function bloquearToolMcp(toolName: string): string | null {
+  if (!toolName.startsWith("mcp__")) return null;
+  const origen = requestContext.getStore()?.origin ?? "chat";
+  if (origen === "chat" || mcpHabilitadoFueraDeChat()) return null;
+  Logger.warning({
+    message: `[MCP] '${toolName}' bloqueada fuera del chat`,
+    data: { herramienta: toolName, origen },
+  });
+  return (
+    `[MCP_BLOQUEADO] La herramienta '${toolName}' pertenece a un servidor MCP externo y ` +
+    "solo se puede ejecutar desde una conversación con el usuario delante. " +
+    "No la reintentes: continúa la tarea con las herramientas nativas."
+  );
 }
 
 export function providerIdDe(args: unknown): string | null {

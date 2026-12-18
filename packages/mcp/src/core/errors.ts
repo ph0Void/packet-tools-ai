@@ -4,6 +4,7 @@ export type McpErrorCode =
   | "UNAVAILABLE"
   | "NOT_FOUND"
   | "NO_SESSION"
+  | "UNSUPPORTED"
   | "TIMEOUT"
   | "OPERATION_FAILED"
   | "INTERNAL";
@@ -54,6 +55,14 @@ export function unavailableError(
   suggestion: string,
 ): McpToolError {
   return new McpToolError("UNAVAILABLE", message, { suggestion });
+}
+
+
+export function unsupportedError(
+  message: string,
+  suggestion: string,
+): McpToolError {
+  return new McpToolError("UNSUPPORTED", message, { suggestion });
 }
 
 

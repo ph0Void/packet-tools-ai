@@ -77,17 +77,17 @@ export default function ContainerlabEdge({
       />
       <EdgeLabelRenderer>
         <div
-          className="clab-edge-chip pointer-events-none absolute rounded-md border border-border/70 bg-card/95 px-1.5 py-px font-mono text-[9px] text-muted-foreground nodrag nopan"
+          className="clab-edge-chip pointer-events-none absolute rounded-md border border-border/80 bg-background/90 px-1.5 py-0.5 font-mono text-[8.5px] font-medium text-foreground/85 nodrag nopan"
           style={{
-            transform: `translate(-50%, -50%) translate(${etiquetaOrigen.x}px, ${etiquetaOrigen.y}px)`,
+            transform: `translate(-50%, -50%) translate(${etiquetaOrigen.x}px, ${etiquetaOrigen.y - 11}px)`,
           }}
         >
           {link?.endpoints?.[0]?.iface ?? "eth1"}
         </div>
         <div
-          className="clab-edge-chip pointer-events-none absolute rounded-md border border-border/70 bg-card/95 px-1.5 py-px font-mono text-[9px] text-muted-foreground nodrag nopan"
+          className="clab-edge-chip pointer-events-none absolute rounded-md border border-border/80 bg-background/90 px-1.5 py-0.5 font-mono text-[8.5px] font-medium text-foreground/85 nodrag nopan"
           style={{
-            transform: `translate(-50%, -50%) translate(${etiquetaDestino.x}px, ${etiquetaDestino.y}px)`,
+            transform: `translate(-50%, -50%) translate(${etiquetaDestino.x}px, ${etiquetaDestino.y - 11}px)`,
           }}
         >
           {link?.endpoints?.[1]?.iface ?? "eth1"}

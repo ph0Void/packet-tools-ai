@@ -130,14 +130,18 @@ describe("parseContainerlabTopology", () => {
     expect(topology.nodes[0].id).toBe(topology.nodes[0].name);
   });
 
-  it("parsea enlaces extendidos con ipv4/ipv6, mtu y label", () => {
+  it("marca error cuando 'endpoints' usa mapas (Containerlab 0.83 solo acepta cadenas)", () => {
     const topology = parseContainerlabTopology(EXTENDED_YAML);
     const link = topology.links[0];
     expect(link.mtu).toBe(9000);
     expect(link.label).toBe("backbone");
+    // El enlace se conserva para que la UI pueda mostrarlo, pero el error impide guardar/desplegar.
     expect(link.endpoints[0].ipv4).toBe("10.0.0.1/24");
-    expect(link.endpoints[0].ipv6).toBe("2001:db8::1/64");
     expect(link.endpoints[1].ipv4).toBe("10.0.0.2/24");
+    const errores = topology.issues.filter((topologyIssue) => topologyIssue.severity === "error");
+    expect(errores).toHaveLength(2);
+    expect(errores[0].message).toContain('"nodo:interfaz"');
+    expect(errores[0].message).toContain("r1");
   });
 
   it("resuelve herencia node > group > kind > defaults", () => {
@@ -177,6 +181,26 @@ describe("parseContainerlabTopology", () => {
     const errores = topology.issues.filter((issue) => issue.severity === "error");
     expect(errores.length).toBeGreaterThan(0);
     expect(errores[0].line).toBeGreaterThan(0);
+  });
+
+  it("acepta un borrador con 'topology.nodes' vacío y solo avisa, sin error", () => {
+    const topology = parseContainerlabTopology(`name: borrador
+topology:
+  nodes: {}
+  links: []
+`);
+    expect(topology.nodes).toHaveLength(0);
+    expect(topology.issues.filter((item) => item.severity === "error")).toEqual([]);
+    const avisos = topology.issues.filter((item) => item.severity === "warning");
+    expect(avisos.some((aviso) => aviso.message.includes("no tiene nodos"))).toBe(true);
+
+    // Sin el mapa 'topology.nodes' sigue siendo un error, no un borrador.
+    const sinMapa = parseContainerlabTopology("name: sin-mapa\ntopology:\n  links: []\n");
+    expect(
+      sinMapa.issues.some(
+        (item) => item.severity === "error" && item.message.includes("topology.nodes"),
+      ),
+    ).toBe(true);
   });
 
   it("avisa cuando labels es texto y no inventa posiciones", () => {
@@ -413,6 +437,7 @@ describe("kindCatalog", () => {
       "cisco_iol",
       "cisco_xrd",
       "vyosnetworks_vyos",
+      "mikrotik_chr",
       "generic_vm",
     ]) {
       expect(ids.has(esperado)).toBe(true);
@@ -420,6 +445,9 @@ describe("kindCatalog", () => {
     const srl = kindCatalog().find((kind) => kind.id === "nokia_srlinux");
     expect(srl?.consoleCommand).toBe("sr_cli");
     expect(kindCatalog().find((kind) => kind.id === "arista_ceos")?.consoleCommand).toBe("Cli");
+    const chr = kindCatalog().find((kind) => kind.id === "mikrotik_chr");
+    expect(chr?.defaultImage).toBe("mikrotik/chr:7.24.5");
+    expect(chr?.consoleCommand).toBe("sh");
   });
 });
 
@@ -477,6 +505,39 @@ describe("buildTopologyFromSpec", () => {
     expect(r2?.position).toBeNull();
     expect(r2?.image).toBe("alpine:3.20");
     expect(topology.links[0].endpoints.map((endpoint) => endpoint.node)).toEqual(["r1", "r2"]);
+    // Sin interfaz declarada se asigna la primera libre: siempre cadenas "nodo:interfaz".
+    expect(topology.links[0].endpoints.map((endpoint) => endpoint.interface)).toEqual([
+      "eth1",
+      "eth1",
+    ]);
+  });
+
+  it("asigna ethN/e1-N sin repetir las interfaces explícitas y sin emitir mapas", () => {
+    const { yaml, topology } = buildTopologyFromSpec({
+      name: "auto-iface",
+      autoLayout: false,
+      nodes: [
+        { name: "leaf1", kind: "nokia_srlinux" },
+        { name: "r1", kind: "frr" },
+        { name: "r2", kind: "frr" },
+      ],
+      links: [
+        { from: "leaf1", to: "r1" },
+        { from: "leaf1", to: "r2" },
+        { from: "r1:eth1", to: "r2" },
+      ],
+    });
+
+    const extremos = topology.links.map((link) =>
+      link.endpoints.map((endpoint) => `${endpoint.node}:${endpoint.interface}`),
+    );
+    expect(extremos).toEqual([
+      ["leaf1:e1-1", "r1:eth2"],
+      ["leaf1:e1-2", "r2:eth1"],
+      ["r1:eth1", "r2:eth2"],
+    ]);
+    expect(yaml).not.toMatch(/^\s*- node:/m);
+    expect(topology.issues.filter((issue) => issue.severity === "error")).toEqual([]);
   });
 
   it("valida grupos declarados y aplica la imagen por defecto del kind del grupo", () => {
@@ -597,6 +658,24 @@ topology:
       "frrouting/frr:latest",
     );
     expect(topology.nodes.find((nodo) => nodo.name === "r3")?.position).not.toBeNull();
+  });
+
+  it("añade enlaces sin interfaz con cadenas y sin repetir las interfaces existentes", () => {
+    const { yaml, topology } = editTopologyYaml(BASE, {
+      addNodes: [{ name: "r3", kind: "frr" }],
+      addLinks: [{ from: "r2", to: "r3" }, { from: "r1:eth2", to: "r3" }],
+    });
+
+    const extremos = topology.links.map((link) =>
+      link.endpoints.map((endpoint) => `${endpoint.node}:${endpoint.interface}`),
+    );
+    expect(extremos).toEqual([
+      ["r1:eth1", "r2:eth1"],
+      ["r2:eth2", "r3:eth1"],
+      ["r1:eth2", "r3:eth2"],
+    ]);
+    expect(yaml).not.toMatch(/^\s*- node:/m);
+    expect(topology.issues.filter((issue) => issue.severity === "error")).toEqual([]);
   });
 
   it("quitar un nodo elimina todos los enlaces que lo referencian", () => {
@@ -806,11 +885,20 @@ topology:
     ).toThrowError(/máximo permitido es 2/);
   });
 
-  it("rechaza YAML inválido o sin nodos en edición", () => {
+  it("rechaza YAML inválido y permite editar un borrador sin nodos", () => {
     expect(() => editTopologyYaml("name: [", {})).toThrowError(/errores de sintaxis/);
+    // Sin ediciones no puede quedar sin nodos (sigue siendo el guard de siempre).
     expect(() =>
       editTopologyYaml("name: sin-nodos\ntopology:\n  nodes: {}\n", {}),
-    ).toThrowError(/La topología actual no es válida/);
+    ).toThrowError(/no puede quedar sin nodos/);
+
+    const { topology, changes } = editTopologyYaml(
+      "name: sin-nodos\ntopology:\n  nodes: {}\n",
+      { addNodes: [{ name: "r1", kind: "frr" }] },
+    );
+    expect(topology.nodes.map((nodo) => nodo.name)).toEqual(["r1"]);
+    expect(changes.nodesAdded).toBe(1);
+    expect(topology.issues.filter((item) => item.severity === "error")).toEqual([]);
   });
 
   it("devuelve conteos reales al mezclar removeNodes y addLinks", () => {

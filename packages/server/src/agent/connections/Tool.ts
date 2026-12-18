@@ -8,6 +8,9 @@ import { SshClient } from "@/client/SshClient";
 import { TelnetClient } from "@/client/TelnetClient";
 import { EveNgClient } from "@/labs/virtual/EveNgClient";
 import { PnetLabClient } from "@/labs/virtual/PnetLabClient";
+import { containerlabService } from "@/labs/containerlab/ContainerlabService";
+import { parseContainerlabProfile } from "@/labs/containerlab/profile";
+import { detectWslDistros } from "@/labs/containerlab/runner";
 import { envConfig } from "@/config/EnvConfig";
 import {
   AdminError,
@@ -41,7 +44,20 @@ function validarConexion(params: {
   host?: string | null;
   port?: number | null;
   serialPort?: string | null;
+  containerlabMode?: string | null;
 }): string | null {
+  // Containerlab se resuelve por perfil: `host` es opcional salvo en modo SSH. El modo se
+  // valida aquí para no guardar un perfil que el runner no sabría interpretar.
+  if (params.protocol === "SIMULATION" && params.typeDevice === "CONTAINERLAB") {
+    const modo = String(params.containerlabMode ?? "").trim().toLowerCase();
+    if (modo && !["auto", "local", "wsl", "ssh"].includes(modo)) {
+      return `Modo Containerlab no válido: '${modo}'. Usa auto, local, wsl o ssh.`;
+    }
+    if (modo === "ssh" && !params.host?.trim()) {
+      return "El modo SSH de Containerlab necesita 'host' (IP o nombre del servidor remoto).";
+    }
+    return null;
+  }
   if (
     params.protocol === "SIMULATION" &&
     (params.typeDevice === "EVE_NG" ||
@@ -91,6 +107,12 @@ export const listDeviceProvidersTool = tool(
         status: true,
         isTemporary: true,
         insecureTls: true,
+        containerlabMode: true,
+        wslDistro: true,
+        containerlabBin: true,
+        dockerBin: true,
+        labsRoot: true,
+        isDefault: true,
         topologyId: true,
       },
       orderBy: { name: "asc" },
@@ -102,7 +124,7 @@ export const listDeviceProvidersTool = tool(
   {
     name: "listDeviceProviders",
     description:
-      "Lista las conexiones/dispositivos registrados (SSH, Telnet, serie, Packet Tracer, GNS3, EVE-NG, PNetLab) con su id, nombre, protocolo, host, puerto y estado. Llamala antes de editar, probar o borrar una conexión para obtener un id real. No expone contraseñas.",
+      "Lista las conexiones/dispositivos registrados (SSH, Telnet, serie, Packet Tracer, GNS3, EVE-NG, PNetLab, Containerlab) con su id, nombre, protocolo, host, puerto y estado. Llamala antes de editar, probar o borrar una conexión para obtener un id real. No expone contraseñas.",
     schema: z.object({
       filter: z
         .object({
@@ -124,6 +146,7 @@ const createDeviceProviderTool = tool(
         host: args.host,
         port: args.port,
         serialPort: args.serialPort,
+        containerlabMode: args.containerlabMode,
       });
       if (problema) throw new AdminError(problema);
 
@@ -163,6 +186,12 @@ const createDeviceProviderTool = tool(
         username: args.username,
         password: args.password,
         insecureTls: args.insecureTls,
+        containerlabMode: args.containerlabMode,
+        wslDistro: args.wslDistro,
+        containerlabBin: args.containerlabBin,
+        dockerBin: args.dockerBin,
+        labsRoot: args.labsRoot,
+        isDefault: args.isDefault,
       } as never);
       if (!resultado.success) throw new AdminError(resultado.message);
       await auditar({
@@ -180,7 +209,7 @@ const createDeviceProviderTool = tool(
   {
     name: "createDeviceProvider",
     description:
-      "Registra una nueva conexión (SSH, Telnet, puerto serie o simulación de Packet Tracer/GNS3/EVE-NG/PNetLab). SSH y Telnet exigen 'host' y 'port'; SERIAL exige 'serialPort'; EVE-NG/PNetLab exigen 'host' con la URL del servidor y aceptan 'insecureTls'. Es idempotente por nombre: si ya existe, devuelve created:false con la conexión existente y un hint para usar updateDeviceProvider; nunca la sobrescribe. Requiere rol ADMIN o STAFF y confirmación del usuario (HITL).",
+      "Registra una nueva conexión (SSH, Telnet, puerto serie o simulación de Packet Tracer/GNS3/EVE-NG/PNetLab/Containerlab). SSH y Telnet exigen 'host' y 'port'; SERIAL exige 'serialPort'; EVE-NG/PNetLab exigen 'host' con la URL del servidor y aceptan 'insecureTls'. Containerlab usa 'host' como distro WSL (por ejemplo 'wsl:Containerlab'); si se omite, la distro se autodetecta. Es idempotente por nombre: si ya existe, devuelve created:false con la conexión existente y un hint para usar updateDeviceProvider; nunca la sobrescribe. Requiere rol ADMIN o STAFF y confirmación del usuario (HITL).",
     schema: z.object({
       name: z.string().min(1).max(200).describe("Nombre único de la conexión"),
       protocol: z.enum(PROTOCOLOS_DE_CONEXION),
@@ -189,7 +218,9 @@ const createDeviceProviderTool = tool(
         .string()
         .max(300)
         .optional()
-        .describe("IP o nombre del equipo (obligatorio en SSH y TELNET)"),
+        .describe(
+          "IP o nombre del equipo (obligatorio en SSH y TELNET). En Containerlab: 'wsl:<distro>' o el nombre de una distro WSL; vacío = autodetectar",
+        ),
       port: z
         .number()
         .int()
@@ -209,6 +240,34 @@ const createDeviceProviderTool = tool(
         .boolean()
         .optional()
         .describe("EVE-NG/PNetLab: aceptar certificado TLS autofirmado"),
+      containerlabMode: z
+        .enum(["auto", "local", "wsl", "ssh"])
+        .optional()
+        .describe("Containerlab: modo de ejecución (auto, local, wsl o ssh)"),
+      wslDistro: z
+        .string()
+        .max(200)
+        .optional()
+        .describe("Containerlab: distro WSL; vacío en modo wsl = autodetectar"),
+      containerlabBin: z
+        .string()
+        .max(300)
+        .optional()
+        .describe("Containerlab: ruta o nombre del binario containerlab"),
+      dockerBin: z
+        .string()
+        .max(300)
+        .optional()
+        .describe("Containerlab: ruta o nombre del binario docker"),
+      labsRoot: z
+        .string()
+        .max(500)
+        .optional()
+        .describe("Containerlab: raíz de laboratorios (.clab.yml)"),
+      isDefault: z
+        .boolean()
+        .optional()
+        .describe("Containerlab: perfil predeterminado (solo uno por tipo)"),
     }),
   },
 );
@@ -226,18 +285,22 @@ const updateDeviceProviderTool = tool(
           host: true,
           port: true,
           serialPort: true,
+          containerlabMode: true,
+          wslDistro: true,
         },
       });
       if (!actual) throw new AdminError(`Conexión '${args.id}' no encontrada.`);
 
       const protocol = args.protocol ?? actual.protocol;
       const typeDevice = args.typeDevice ?? actual.typeDevice;
+      const containerlabMode = args.containerlabMode ?? actual.containerlabMode;
       const problema = validarConexion({
         protocol,
         typeDevice,
         host: args.host ?? actual.host,
         port: args.port ?? actual.port,
         serialPort: args.serialPort ?? actual.serialPort,
+        containerlabMode,
       });
       if (problema) throw new AdminError(problema);
 
@@ -252,6 +315,12 @@ const updateDeviceProviderTool = tool(
         username: args.username,
         password: args.password,
         insecureTls: args.insecureTls,
+        containerlabMode: args.containerlabMode,
+        wslDistro: args.wslDistro,
+        containerlabBin: args.containerlabBin,
+        dockerBin: args.dockerBin,
+        labsRoot: args.labsRoot,
+        isDefault: args.isDefault,
       } as never);
       if (!resultado.success) throw new AdminError(resultado.message);
       await auditar({
@@ -268,7 +337,7 @@ const updateDeviceProviderTool = tool(
   {
     name: "updateDeviceProvider",
     description:
-      "Actualiza una conexión existente (nombre, host, puerto, credenciales, puerto serie). Solo se modifican los campos indicados; el resto se conserva. Si el protocolo resultante es SSH/TELNET se valida que sigan existiendo host y puerto, y si es SERIAL que exista serialPort. Requiere rol ADMIN o STAFF y confirmación del usuario (HITL).",
+      "Actualiza una conexión existente (nombre, host, puerto, credenciales, puerto serie y perfil Containerlab: modo, distro WSL, binarios, raíz de laboratorios y perfil predeterminado). Solo se modifican los campos indicados; el resto se conserva. Si el protocolo resultante es SSH/TELNET se valida que sigan existiendo host y puerto, y si es SERIAL que exista serialPort. Requiere rol ADMIN o STAFF y confirmación del usuario (HITL).",
     schema: z.object({
       id: z.string().min(1).describe("Id de la conexión a actualizar"),
       name: z.string().min(1).max(200).optional(),
@@ -284,6 +353,12 @@ const updateDeviceProviderTool = tool(
         .boolean()
         .optional()
         .describe("EVE-NG/PNetLab: aceptar certificado TLS autofirmado"),
+      containerlabMode: z.enum(["auto", "local", "wsl", "ssh"]).optional(),
+      wslDistro: z.string().max(200).optional(),
+      containerlabBin: z.string().max(300).optional(),
+      dockerBin: z.string().max(300).optional(),
+      labsRoot: z.string().max(500).optional(),
+      isDefault: z.boolean().optional(),
     }),
   },
 );
@@ -330,6 +405,12 @@ export const testDeviceProviderConnectionTool = tool(
           username: true,
           password: true,
           insecureTls: true,
+          containerlabMode: true,
+          wslDistro: true,
+          containerlabBin: true,
+          dockerBin: true,
+          labsRoot: true,
+          isDefault: true,
         },
       });
       if (!provider) throw new AdminError(`Conexión '${id}' no encontrada.`);
@@ -380,6 +461,57 @@ export const testDeviceProviderConnectionTool = tool(
             detalle: { error: detalle },
           });
           return { success: false, protocol: "SIMULATION", typeDevice: provider.typeDevice, detail: detalle };
+        }
+      }
+
+      if (provider.typeDevice === "CONTAINERLAB") {
+        const perfil = parseContainerlabProfile(provider, await detectWslDistros());
+        try {
+          const caps = await containerlabService.capabilitiesFor(true, perfil ?? undefined);
+          const online = caps.docker.available && caps.containerlab.available;
+          await prismaClient.deviceProviders
+            .update({
+              where: { id },
+              data: { status: online ? "ONLINE" : "UNREACHABLE" },
+            })
+            .catch(() => undefined);
+          await auditar({
+            accion: "testDeviceProviderConnection",
+            objetivo: provider.name,
+            resultado: online ? "ok" : "error",
+            detalle: { mode: caps.mode, wsl: caps.wsl, requirements: caps.requirements },
+          });
+          return {
+            success: online,
+            protocol: "SIMULATION",
+            typeDevice: "CONTAINERLAB",
+            status: online ? "ONLINE" : "UNREACHABLE",
+            mode: caps.mode,
+            wsl: caps.wsl,
+            version: caps.containerlab.version,
+            requirements: caps.requirements,
+            detail: online
+              ? `Containerlab disponible en ${caps.mode}${caps.wsl.selected ? ` (${caps.wsl.selected})` : ""}.`
+              : `Containerlab no está listo: ${caps.requirements.join(" ") || "revisa Docker y el binario containerlab"}`,
+          };
+        } catch (error) {
+          const detalle = error instanceof Error ? error.message : "Error de conexión";
+          await prismaClient.deviceProviders
+            .update({ where: { id }, data: { status: "UNREACHABLE" } })
+            .catch(() => undefined);
+          await auditar({
+            accion: "testDeviceProviderConnection",
+            objetivo: provider.name,
+            resultado: "error",
+            detalle: { error: detalle },
+          });
+          return {
+            success: false,
+            protocol: "SIMULATION",
+            typeDevice: "CONTAINERLAB",
+            status: "UNREACHABLE",
+            detail: detalle,
+          };
         }
       }
 
@@ -453,7 +585,7 @@ export const testDeviceProviderConnectionTool = tool(
   {
     name: "testDeviceProviderConnection",
     description:
-      "Comprueba si una conexión registrada responde: GNS3 consulta el endpoint de estado, EVE-NG/PNetLab validan login y salud por su API, SSH abre una conexión real de prueba y TELNET abre y cierra una conexión real. Para SERIAL solo confirma que el registro existe. Es de solo lectura: no pide aprobación.",
+      "Comprueba si una conexión registrada responde: GNS3 consulta el endpoint de estado, EVE-NG/PNetLab validan login y salud por su API, Containerlab comprueba Docker, el binario y la distro WSL seleccionada (nunca pide contraseña), SSH abre una conexión real de prueba y TELNET abre y cierra una conexión real. Para SERIAL solo confirma que el registro existe. Es de solo lectura: no pide aprobación.",
     schema: z.object({ id: z.string().min(1) }),
   },
 );

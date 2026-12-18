@@ -299,7 +299,7 @@ El agente no es un chatbot que solo responde texto: es un **controlador de conso
 
 - El instalador (`npx -y --package=@packet-tools-ai/root packet-tools-ai`, opción **MCP**) lo configura automáticamente en 8 clientes: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code y Codex CLI.
 - **155 herramientas en 11 dominios** (`packet_tracer_*`, `gns3_*`, `labs_*`, `containerlab_*`, `connections_*`, `serial_*`, `telnet_*`, `ssh_*`, `plan_*`, `report_*`, `skills_*`) sobre transporte **stdio**.
-- **Containerlab** se registra como conexión `SIMULATION` (`typeDevice=CONTAINERLAB`, `defaultTarget` = directorio de laboratorios) y sus herramientas MCP (`containerlab_*`) operan sobre el CLI; requisitos y variables en [docs/containerlab.md](./docs/containerlab.md).
+- **Containerlab** se registra como conexión `SIMULATION` (`typeDevice=CONTAINERLAB`, con `containerlabMode`/`wslDistro`/`containerlabBin`/`dockerBin`/`labsRoot` y SSH en `host`/`port`/`username`/`password`) guardada en la BD del MCP; sus herramientas (`containerlab_*`) operan sobre el CLI y `MCP_CONTAINERLAB_*` es solo el respaldo. Requisitos y variables en [docs/containerlab.md](./docs/containerlab.md).
 - La integración con Packet Tracer requiere la **extensión v1.1.0 o superior**; el resto de dominios funciona sin ella. Detalle y configuración por cliente en [`packages/mcp/README.md`](./packages/mcp/README.md).
 - Además del **stdio**, expone transporte **HTTP remoto** (`/mcp` Streamable HTTP y `/sse` legacy), pensado para clientes web como **Gemini Apps** (URL pública HTTPS vía túnel); detalle en [`packages/mcp/README.md`](./packages/mcp/README.md).
 

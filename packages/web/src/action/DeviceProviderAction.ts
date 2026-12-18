@@ -7,10 +7,14 @@ import {
   saveDevice,
   testDeviceConnection,
 } from "@/service/DeviceProviderService";
-import type {
-  DeviceProviderInput,
-  DeviceTestInput,
+import {
+  type DeviceProviderInput,
+  type DeviceTestInput,
 } from "@/service/DeviceProviderService";
+import {
+  CONTAINERLAB_MODES,
+  type ContainerlabMode,
+} from "@/component/device/containerlabOptions";
 import { getServerDictionary } from "@/i18n/server";
 import type { FormState } from "@/types/actions";
 
@@ -28,8 +32,9 @@ export async function saveDeviceProviderAction(
     const name = (formData.get("name") as string)?.trim();
     const typeDevice = (formData.get("typeDevice") as string)?.trim();
     const protocol = (formData.get("protocol") as string)?.trim();
-    const protocolFinal =
-      typeDevice === "EVE_NG" || typeDevice === "PNETLAB" ? "SIMULATION" : protocol;
+    const esLab = typeDevice === "EVE_NG" || typeDevice === "PNETLAB";
+    const esContainerlab = typeDevice === "CONTAINERLAB";
+    const protocolFinal = esLab || esContainerlab ? "SIMULATION" : protocol;
     const host = (formData.get("host") as string)?.trim();
     const portRaw = formData.get("port") as string;
     const serialPort = (formData.get("serialPort") as string)?.trim();
@@ -43,6 +48,17 @@ export async function saveDeviceProviderAction(
         : insecureTlsRaw === "false" || insecureTlsRaw === "off"
           ? false
           : undefined;
+    const containerlabModeRaw =
+      (formData.get("containerlabMode") as string)?.trim().toLowerCase() ||
+      "auto";
+    const campoTexto = (clave: string): string | null =>
+      (formData.get(clave) as string)?.trim() || null;
+    const wslDistro = campoTexto("wslDistro");
+    const containerlabBin = campoTexto("containerlabBin");
+    const dockerBin = campoTexto("dockerBin");
+    const labsRoot = campoTexto("labsRoot");
+    const isDefaultRaw = formData.get("isDefault") as string;
+    const isDefault = isDefaultRaw === "true" || isDefaultRaw === "on";
 
     if (!name) {
       return {
@@ -56,14 +72,41 @@ export async function saveDeviceProviderAction(
       ? Number(serialBaudrateRaw)
       : undefined;
 
-    if (typeDevice === "EVE_NG" || typeDevice === "PNETLAB") {
+    if (esContainerlab) {
+      if (!CONTAINERLAB_MODES.includes(containerlabModeRaw as ContainerlabMode)) {
+        return { success: false, message: messages.containerlabModeInvalid };
+      }
+      const camposPerfil = [wslDistro, containerlabBin, dockerBin, labsRoot];
+      if (
+        camposPerfil.some(
+          (valor) => valor !== null && (valor.length > 200 || /[\r\n]/.test(valor)),
+        )
+      ) {
+        return { success: false, message: messages.containerlabFieldInvalid };
+      }
+      if (containerlabModeRaw === "ssh") {
+        if (!host || !username || (!id && !password)) {
+          return { success: false, message: messages.containerlabSshRequired };
+        }
+        if (
+          port === undefined ||
+          !Number.isFinite(port) ||
+          port < 1 ||
+          port > 65535
+        ) {
+          return { success: false, message: messages.portRange };
+        }
+      }
+    }
+
+    if (esLab) {
       if (!host) {
         return {
           success: false,
           message: messages.simulationHostRequired,
         };
       }
-    } else if (protocolFinal === "SERIAL") {
+    } else if (!esContainerlab && protocolFinal === "SERIAL") {
       if (!serialPort) {
         return {
           success: false,
@@ -81,7 +124,10 @@ export async function saveDeviceProviderAction(
           message: messages.baudrateRange,
         };
       }
-    } else if (protocolFinal === "SSH" || protocolFinal === "TELNET") {
+    } else if (
+      !esContainerlab &&
+      (protocolFinal === "SSH" || protocolFinal === "TELNET")
+    ) {
       if (!host) {
         return {
           success: false,
@@ -97,7 +143,7 @@ export async function saveDeviceProviderAction(
           message: messages.portRange,
         };
       }
-    } else if (protocolFinal === "SIMULATION") {
+    } else if (!esContainerlab && protocolFinal === "SIMULATION") {
       if (!host) {
         return {
           success: false,
@@ -106,12 +152,20 @@ export async function saveDeviceProviderAction(
       }
     }
 
+    const containerlabMode = containerlabModeRaw as ContainerlabMode;
+    const hostFinal =
+      esContainerlab &&
+      (containerlabMode === "auto" || containerlabMode === "wsl") &&
+      wslDistro
+        ? `wsl:${wslDistro}`
+        : host || null;
+
     const payload: DeviceProviderInput & { id?: string } = {
       ...(id ? { id } : {}),
       name,
       ...(typeDevice ? { typeDevice } : {}),
       ...(protocolFinal ? { protocol: protocolFinal } : {}),
-      host: host || null,
+      host: hostFinal,
       port: port ?? null,
       username: username || null,
 
@@ -119,6 +173,16 @@ export async function saveDeviceProviderAction(
       serialPort: serialPort || null,
       serialBaudrate: serialBaudrate ?? null,
       ...(insecureTls !== undefined ? { insecureTls } : {}),
+      ...(esContainerlab
+        ? {
+            containerlabMode,
+            wslDistro,
+            containerlabBin,
+            dockerBin,
+            labsRoot,
+            isDefault,
+          }
+        : {}),
     };
 
     const result = await saveDevice(payload);

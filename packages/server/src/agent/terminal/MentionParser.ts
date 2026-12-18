@@ -15,6 +15,8 @@ export interface MentionResolution {
   skill: string | null;
 
   plan: boolean;
+
+  mcp: string[];
 }
 
 const MENCION_RESERVADA_RAG = "rag";
@@ -26,13 +28,18 @@ const MENCION_RESERVADA_SKILL = "skill";
 // razón que rag/web/skill: sin esto, un dispositivo llamado "plan" absorbería la mención.
 const MENCION_RESERVADA_PLAN = "plan";
 
+// Reservada porque `@mcp:<slug>` usa el prefijo con dos puntos: sin esto, un dispositivo
+// llamado "mcp" absorbería la mención y el turno nunca cargaría el servidor MCP.
+const MENCION_RESERVADA_MCP = "mcp";
+
 function esReservada(token: string): boolean {
   const normalizado = token.toLowerCase();
   return (
     normalizado === MENCION_RESERVADA_RAG ||
     normalizado === MENCION_RESERVADA_WEB ||
     normalizado === MENCION_RESERVADA_SKILL ||
-    normalizado === MENCION_RESERVADA_PLAN
+    normalizado === MENCION_RESERVADA_PLAN ||
+    normalizado === MENCION_RESERVADA_MCP
   );
 }
 
@@ -65,6 +72,14 @@ export function extractSkillMention(content: string): string | null {
   return match ? match[1].toLowerCase() : null;
 }
 
+/** Slugs de `@mcp:<slug>`, sin repetir y en el orden en que aparecen. */
+export function extractMcpMentions(content: string): string[] {
+  const slugs = [...String(content ?? "").matchAll(/@mcp:([A-Za-z0-9._-]+)/gi)].map(
+    (match) => match[1].toLowerCase(),
+  );
+  return [...new Set(slugs)];
+}
+
 export function extractMention(content: string): string | null {
   return extractMentions(content).find((token) => !esReservada(token)) ?? null;
 }
@@ -94,6 +109,7 @@ export async function resolveMention(
   const web = hasWebMention(content);
   const skill = extractSkillMention(content);
   const plan = hasPlanMention(content);
+  const mcp = extractMcpMentions(content);
 
   const token = extractMention(content);
   if (!token) {
@@ -106,6 +122,7 @@ export async function resolveMention(
       web,
       skill,
       plan,
+      mcp,
     };
   }
 
@@ -126,6 +143,7 @@ export async function resolveMention(
       web,
       skill,
       plan,
+      mcp,
     };
   }
 
@@ -153,6 +171,7 @@ export async function resolveMention(
       web,
       skill,
       plan,
+      mcp,
     };
   }
 
@@ -165,5 +184,6 @@ export async function resolveMention(
     web,
     skill,
     plan,
+    mcp,
   };
 }

@@ -10,6 +10,8 @@ import {
   type RuntimeNodeView,
 } from "../src/component/containerlab/topology";
 import { kindStyle } from "../src/component/containerlab/kindStyles";
+import { PLANTILLAS } from "../src/component/containerlab/templates";
+import { calcularBandas } from "../src/component/containerlab/bandasTopologia";
 import { resaltarYaml } from "../src/component/containerlab/resaltarYaml";
 import {
   CANVAS_MIN_WIDTH,
@@ -24,6 +26,7 @@ import {
   clampConsoleHeight,
   clampEditorWidth,
   layoutInicial,
+  migrarLayout,
   normalizarLayout,
   resetConsoleHeight,
   resetEditorWidth,
@@ -112,6 +115,18 @@ check(
     extendido.links[0]?.endpoints[1]?.ipv6 === "2001:db8::1/64",
   JSON.stringify(extendido.links[0]?.endpoints),
 );
+check(
+  "enlace extendido en mapa avisa de error para containerlab 0.83",
+  extendido.issues.some(
+    (issue) =>
+      issue.severity === "error" && /endpoints deben ser cadenas/i.test(issue.message),
+  ),
+  JSON.stringify(extendido.issues),
+);
+check(
+  "enlace breve sigue sin errores",
+  basico.issues.every((issue) => issue.severity !== "error"),
+);
 
 const guiones = parseTopology(`name: guiones
 topology:
@@ -127,6 +142,11 @@ check(
     guiones.links[0].endpoints.length === 2 &&
     guiones.links[0].endpoints[1].iface === "eth2",
   JSON.stringify(guiones.links),
+);
+check(
+  "forma breve con -- no produce errores",
+  guiones.issues.every((issue) => issue.severity !== "error"),
+  JSON.stringify(guiones.issues),
 );
 
 const desconocido = parseTopology(`name: aviso
@@ -276,12 +296,87 @@ check("bridge se reconoce como switch", kindStyle("bridge").icon === "network");
 check("kind desconocido tiene fallback", kindStyle("raro-increible").icon === "boxes");
 check("kind vacío tiene fallback legible", kindStyle(null).label.length > 0);
 check("consola por kind", kindStyle("frr").consoleCommand === "vtysh");
+check("router, switch y host conservan icono", kindStyle("frr").icon === "router" && kindStyle("arista_ceos").icon === "network" && kindStyle("linux").icon === "server" && kindStyle("host").icon === "monitor");
+check("firewall y seguridad usan escudo", kindStyle("paloalto").icon === "firewall" && kindStyle("fortinet").icon === "firewall" && kindStyle("firewall").family === "security");
+check("cliente/terminal usa terminal", kindStyle("client").icon === "terminal" && kindStyle("pc").icon === "terminal");
 check(
   "kinds exponen clave i18n (sin texto fijo en la UI)",
   kindStyle("frr").labelKey === "frr" &&
     kindStyle("ovs-bridge").labelKey === "ovs" &&
     kindStyle(null).labelKey === "unknown",
 );
+
+section("bandas CLOS");
+
+const topoCLOS = parseTopology(`name: clos
+topology:
+  groups:
+    super-spine: { kind: frr }
+    spine: { kind: frr }
+    leaf: { kind: frr }
+    hosts: { kind: linux }
+  nodes:
+    ss1: { group: super-spine }
+    ss2: { group: super-spine }
+    sp1: { group: spine }
+    sp2: { group: spine }
+    lf1: { group: leaf }
+    lf2: { group: leaf }
+    h1: { group: hosts }
+    h2: { group: hosts }
+    aislado: {}
+  links:
+    - endpoints: ["ss1:eth1", "sp1:eth1"]
+`);
+const nodosCLOS = buildNodesAndEdges(topoCLOS, null, "UNDEFINED").nodes;
+const bandasCLOS = calcularBandas(topoCLOS, nodosCLOS);
+const rolPorGrupo: Record<string, string> = {
+  "super-spine": "superSpine",
+  spine: "spine",
+  leaf: "leaf",
+  hosts: "hosts",
+};
+check("bandas por grupo", bandasCLOS.map((b) => b.rol).join(",") === "superSpine,spine,leaf,hosts", bandasCLOS.map((b) => b.rol).join(","));
+check("cada banda cuenta al menos dos nodos", bandasCLOS.every((b) => b.count >= 2));
+check("un nodo aislado no crea banda", !bandasCLOS.some((b) => b.count === 1));
+check(
+  "bounds: cada banda contiene todos sus miembros con márgenes",
+  bandasCLOS.every((banda) => {
+    const miembros = nodosCLOS.filter(
+      (nodo) => rolPorGrupo[nodo.data.info.group ?? ""] === banda.rol,
+    );
+    return (
+      miembros.length === banda.count &&
+      miembros.every(
+        (nodo) =>
+          nodo.position.x >= banda.x + 40 &&
+          nodo.position.y >= banda.y + 48 &&
+          nodo.position.x <= banda.x + banda.width - 220 &&
+          nodo.position.y <= banda.y + banda.height - 120,
+      )
+    );
+  }),
+  JSON.stringify(bandasCLOS),
+);
+check(
+  "ids de banda no colisionan con nodos reales",
+  bandasCLOS.every((b) => b.id === `banda::${b.rol}` && !nodosCLOS.some((n) => n.id === b.id)),
+);
+check("bandas ordenadas por Y", bandasCLOS.every((b, i) => i === 0 || (bandasCLOS[i - 1]?.y ?? 0) <= b.y));
+const topoPrefijos = parseTopology(`name: prefijos
+topology:
+  nodes:
+    spine-a: {}
+    spine-b: {}
+    leaf-a: {}
+    leaf-b: {}
+    server-a: {}
+    server-b: {}
+    otro: {}
+`);
+const bandasPrefijos = calcularBandas(topoPrefijos, buildNodesAndEdges(topoPrefijos, null, "UNDEFINED").nodes);
+check("bandas por prefijo de nombre", bandasPrefijos.map((b) => b.rol).join(",") === "spine,leaf,hosts", bandasPrefijos.map((b) => b.rol).join(","));
+check("topología sin nodos no genera bandas", calcularBandas(topoCLOS, []).length === 0);
 
 section("resaltarYaml (escapa HTML)");
 
@@ -665,12 +760,13 @@ check("consola limitada al 55vh", clampConsoleHeight(9999, 800) === 440);
 check("NaN de consola usa la altura por defecto", clampConsoleHeight(Number.NaN, 800) === CONSOLE_DEFAULT_HEIGHT);
 check("viewport inválido no rompe la consola", clampConsoleHeight(900, Number.NaN) === CONSOLE_DEFAULT_HEIGHT);
 check(
-  "layout inicial usa los defaults",
-  layoutInicial().editorWidth === EDITOR_DEFAULT_WIDTH &&
+  "layout inicial usa los defaults (canvas primero)",
+  EDITOR_DEFAULT_WIDTH === 440 &&
+    layoutInicial().editorWidth === EDITOR_DEFAULT_WIDTH &&
     layoutInicial().consoleHeight === CONSOLE_DEFAULT_HEIGHT &&
-    !layoutInicial().editorCollapsed &&
+    layoutInicial().editorCollapsed &&
     !layoutInicial().canvasCollapsed &&
-    !layoutInicial().consoleCollapsed,
+    layoutInicial().consoleCollapsed,
 );
 check(
   "normaliza JSON de layout corrupto",
@@ -685,15 +781,33 @@ check(
     return (
       normalizado.editorWidth === EDITOR_MIN_WIDTH &&
       normalizado.consoleHeight === CONSOLE_DEFAULT_HEIGHT &&
-      !normalizado.editorCollapsed &&
+      normalizado.editorCollapsed &&
       !normalizado.canvasCollapsed &&
-      !normalizado.consoleCollapsed
+      normalizado.consoleCollapsed
     );
   })(),
 );
 check(
   "normaliza null con defaults",
   JSON.stringify(normalizarLayout(null)) === JSON.stringify(LAYOUT_DEFAULTS),
+);
+check(
+  "migración v2 conserva tamaños y colapsa los paneles",
+  (() => {
+    const migrado = migrarLayout({
+      editorWidth: 700,
+      consoleHeight: 340,
+      editorCollapsed: false,
+      consoleCollapsed: false,
+    });
+    return (
+      migrado.editorWidth === 700 &&
+      migrado.consoleHeight === 340 &&
+      migrado.editorCollapsed &&
+      migrado.consoleCollapsed &&
+      !migrado.canvasCollapsed
+    );
+  })(),
 );
 check(
   "toggle de colapso idempotente",
@@ -734,6 +848,99 @@ const layoutDespuesDeCerrar = JSON.stringify({
   consoleCollapsed: useContainerlabLayoutStore.getState().consoleCollapsed,
 });
 check("closeLab no altera el layout persistido", layoutAntesDeCerrar === layoutDespuesDeCerrar);
+
+section("plantillas del diálogo Laboratorios");
+
+const analisisPlantillas = new Map(
+  PLANTILLAS.map((plantilla) => [plantilla.id, parseTopology(plantilla.yaml)] as const),
+);
+check(
+  "las seis plantillas están disponibles",
+  PLANTILLAS.length === 6,
+  PLANTILLAS.map((plantilla) => plantilla.id).join(","),
+);
+for (const plantilla of PLANTILLAS) {
+  const analizada = analisisPlantillas.get(plantilla.id);
+  check(
+    `plantilla ${plantilla.id}: sin errores de parseo`,
+    analizada !== undefined && analizada.issues.every((issue) => issue.severity !== "error"),
+    JSON.stringify(analizada?.issues),
+  );
+  check(
+    `plantilla ${plantilla.id}: endpoints parseados con interfaz`,
+    analizada !== undefined &&
+      analizada.links.every((enlace) =>
+        enlace.endpoints.every(
+          (endpoint) => typeof endpoint.iface === "string" && endpoint.iface.length > 0,
+        ),
+      ),
+    JSON.stringify(analizada?.links.map((enlace) => enlace.endpoints)),
+  );
+  // Guardián extra para la forma en bloque; la garantía real es el error de parseTopology,
+  // que también cubre la forma en flujo `endpoints: [{ node: ... }]`.
+  check(
+    `plantilla ${plantilla.id}: endpoints sin mapas en el YAML crudo`,
+    !/endpoints:\s*\n\s*-\s+node:/.test(plantilla.yaml),
+  );
+}
+const plantillaBlank = analisisPlantillas.get("blank");
+const plantillaFrr = analisisPlantillas.get("frr-pair");
+const plantillaLinux = analisisPlantillas.get("linux-pair");
+const plantillaSpine = analisisPlantillas.get("spine-leaf");
+const plantillaCisco = analisisPlantillas.get("cisco-iol-pc");
+const plantillaMikrotik = analisisPlantillas.get("mikrotik-pc");
+check(
+  "blank: sin nodos ni enlaces",
+  plantillaBlank !== undefined && plantillaBlank.nodes.length === 0 && plantillaBlank.links.length === 0,
+);
+check(
+  "frr-pair: 2 nodos y 1 enlace",
+  plantillaFrr !== undefined && plantillaFrr.nodes.length === 2 && plantillaFrr.links.length === 1,
+);
+check(
+  "frr-pair: enlace r1:eth1 — r2:eth1",
+  plantillaFrr !== undefined &&
+    plantillaFrr.links[0]?.endpoints.map((e) => `${e.node}:${e.iface}`).join(",") === "r1:eth1,r2:eth1",
+);
+check(
+  "linux-pair: 2 nodos y 1 enlace",
+  plantillaLinux !== undefined && plantillaLinux.nodes.length === 2 && plantillaLinux.links.length === 1,
+);
+check(
+  "spine-leaf: 5 nodos y 6 enlaces",
+  plantillaSpine !== undefined && plantillaSpine.nodes.length === 5 && plantillaSpine.links.length === 6,
+);
+check(
+  "cisco-iol-pc: 2 nodos y r1 con kind cisco_iol",
+  plantillaCisco !== undefined &&
+    plantillaCisco.nodes.length === 2 &&
+    plantillaCisco.nodes.some((nodo) => nodo.id === "r1" && nodo.kind === "cisco_iol"),
+);
+check(
+  "mikrotik-pc: 2 nodos y r1 con kind mikrotik_chr",
+  plantillaMikrotik !== undefined &&
+    plantillaMikrotik.nodes.length === 2 &&
+    plantillaMikrotik.nodes.some((nodo) => nodo.id === "r1" && nodo.kind === "mikrotik_chr"),
+);
+check(
+  "cisco-iol-pc: enlace r1:Ethernet0/1 — pc1:eth1",
+  plantillaCisco !== undefined &&
+    plantillaCisco.links[0]?.endpoints.map((e) => `${e.node}:${e.iface}`).join(",") ===
+      "r1:Ethernet0/1,pc1:eth1",
+);
+check(
+  "mikrotik-pc: enlace r1:ether2 — pc1:eth1",
+  plantillaMikrotik !== undefined &&
+    plantillaMikrotik.links[0]?.endpoints.map((e) => `${e.node}:${e.iface}`).join(",") ===
+      "r1:ether2,pc1:eth1",
+);
+check(
+  "mikrotik-pc: nunca usa ether1 (puerto de management)",
+  plantillaMikrotik !== undefined &&
+    plantillaMikrotik.links.every((enlace) =>
+      enlace.endpoints.every((endpoint) => endpoint.iface !== "ether1"),
+    ),
+);
 
 console.log(
   `\n${failures === 0 ? "PASS" : "FAIL"} · ${total - failures}/${total} checks en verde`,

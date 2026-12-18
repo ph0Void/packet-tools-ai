@@ -15,9 +15,11 @@ import { buildTerminalHeaderBlock } from "../terminal/SessionContext";
 import { REGLA_DE_REINTENTOS } from "../security/ToolErrorClassifier";
 import { buildTools } from "../ai/tools";
 import { resolverMaxOutputTokens } from "../ai/limits";
-import { createTaskTool } from "../ai/delegation";
+import { createTaskTool, createTaskToolCallRepair } from "../ai/delegation";
 import { writeTodosTool } from "../ai/plan";
 import type { SpecialistAgent } from "../ai/specialists";
+import type { AgentTool } from "../tools/defineTool";
+import type { ToolPolicyEntry } from "../security/ToolPolicy";
 import {
   CONNECTION_ADMIN_TOOLS,
   CONNECTION_ADMIN_TOOLS_STAFF,
@@ -33,7 +35,7 @@ Decide for this turn:
 - Commands on a physical device over SSH / Telnet / serial: delegate to 'ssh_specialist' / 'telnet_specialist' / 'serial_specialist'.
 
 Rules:
-- Delegate with the 'task' tool: pass a self-contained brief in 'description' (objective, target device/lab, expected result, facts already known, and the terminal header: device, protocol, live session, vendor, prompt). The sub-agent cannot see this conversation.
+- Delegate with the 'task' tool: it takes exactly two string fields, {"subagent_type":"<specialist>","description":"<brief>"}. Valid specialist names: packet_tracer_specialist, gns3_specialist, lab_specialist, ssh_specialist, telnet_specialist, serial_specialist, knowledge_specialist, system_admin_specialist, report_specialist (only those available this turn). Pass a self-contained brief in 'description' (objective, target device/lab, expected result, facts already known, and the terminal header: device, protocol, live session, vendor, prompt). The sub-agent cannot see this conversation.
 - Creating, editing, listing or testing a device CONNECTION (SSH/Telnet/serial/simulator) is YOUR job when the role is ADMIN/STAFF: call 'listDeviceProviders', 'createDeviceProvider', 'updateDeviceProvider', 'testDeviceProviderConnection' or 'deleteDeviceProvider' directly. Do NOT delegate this and do NOT ask the user to open a console for it.
 - Running commands on a real device is delegated to the protocol specialist; the specialist's direct tools (executeSshCommands/executeTelnetCommands/sendSerialCommand) connect on demand, so a console does not need to be open beforehand. A console is only required for interactive console work (send_command/configure_device).
 - After a delegation, answer the user with the result of the sub-agent: summarise it, do not repeat its work and do not delegate the same task twice.
@@ -184,6 +186,12 @@ export interface DeepSupervisorOptions {
   modelProviderId?: string;
   role: string;
   context: DeepTurnContext;
+  /** Tools MCP del turno (ya cargadas desde el snapshot por `turn.ts`). */
+  mcpTools?: readonly AgentTool[];
+  /** Políticas de las tools MCP (`mcp__<slug>__<tool>`), fuera de `TOOL_POLICIES`. */
+  policies?: Record<string, ToolPolicyEntry>;
+  /** Bloque de prompt con los servidores MCP cargados. */
+  mcpBlock?: string;
 }
 
 export async function createSupervisorAgent(
@@ -204,13 +212,14 @@ export async function createSupervisorAgent(
   const labsLine = specialists.some(
     (specialist) => specialist.definition.name === "lab_specialist",
   )
-    ? "- EVE-NG or PNetLab labs (list labs/nodes, power, consoles, startup configs, snapshots, boot configs): delegate to 'lab_specialist'.\n- Containerlab (design/create/edit .clab.yml schemes from natural language, deploy, nodes, links): delegate to 'lab_specialist'."
+    ? "- EVE-NG or PNetLab labs (list labs/nodes, power, consoles, startup configs, snapshots, boot configs): delegate to 'lab_specialist'.\n- Containerlab (design/create/edit .clab.yml schemes, generate CLOS fabrics, deploy, wait until nodes are ready, read/apply node configuration by vendor, verify with reads, set startup-config, ping, inspect interfaces, list/pull images, nodes, links): delegate to 'lab_specialist'. Containerlab needs no device provider: its profile lives in Connections (type CONTAINERLAB: mode auto/local/wsl/ssh, WSL distro, binaries, labs root, SSH credentials and optional default), and the backend .env is only a fallback; never ask for a GENERIC provider."
     : "";
   const instructions = [
     await buildSystemPrompt(BASE_SUPERVISOR_PROMPT),
     labsLine,
     skillsSection(catalog),
     await buildTurnContextPrompt(context),
+    options.mcpBlock ?? "",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -244,9 +253,14 @@ export async function createSupervisorAgent(
     ...(context.planRequired ? [] : [createTaskTool(specialists)]),
     ...conexionesLectura,
     ...conexionesEscritura,
+    ...(options.mcpTools ?? []),
   ];
 
-  const built = buildTools(tools, { role, withApproval: true });
+  const built = buildTools(tools, {
+    role,
+    withApproval: true,
+    ...(options.policies ? { policies: options.policies } : {}),
+  });
   const agent = new ToolLoopAgent({
     model,
     instructions: instructionsForModel(modelRef, instructions),
@@ -259,6 +273,7 @@ export async function createSupervisorAgent(
       isStepCount(envConfig.AGENT_SPECIALIST_MODEL_LIMIT),
       hasToolCall("propose_options"),
     ],
+    repairToolCall: createTaskToolCallRepair(specialists),
     maxRetries: envConfig.AGENT_PROVIDER_MAX_RETRIES,
   });
 

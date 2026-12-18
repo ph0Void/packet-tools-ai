@@ -1,4 +1,8 @@
 import type { ParsedTopology } from "../../../service/client/ContainerlabService";
+import type {
+  McpServerTurno,
+  ToolExecution,
+} from "../../../hooks/useCiscoChat";
 
 export interface ResultadoWeb {
   titulo: string;
@@ -778,6 +782,7 @@ const TOOLS_TOPOLOGIA_CLAB = new Set([
   "clab_design_topology",
   "clab_edit_topology",
   "clab_generate_topology",
+  "clab_generate_clos",
   "clab_get_topology",
   "clab_save_topology",
   "clab_layout",
@@ -863,6 +868,7 @@ export const ETIQUETA_TOOL: Record<string, string> = {
   clab_validate: "Validación de YAML",
   clab_templates: "Plantillas y tipos",
   clab_generate_topology: "Generación de topología",
+  clab_generate_clos: "Generación de topología CLOS",
   clab_design_topology: "Diseño de topología",
   clab_edit_topology: "Edición de topología",
   clab_layout: "Cálculo de posiciones",
@@ -874,13 +880,39 @@ export const ETIQUETA_TOOL: Record<string, string> = {
   clab_restart: "Reinicio de nodo",
   clab_node_action: "Acción sobre nodo",
   clab_node_logs: "Registros del nodo",
+  clab_node_interfaces: "Interfaces del nodo",
+  clab_node_config_get: "Lectura de configuración",
   clab_exec: "Comando en el nodo",
   clab_save_config: "Guardado de configuración",
+  clab_apply_config: "Aplicación de configuración",
+  clab_set_startup_config: "Configuración de arranque",
+  clab_wait_ready: "Espera a que el lab esté listo",
+  clab_ping: "Prueba de conectividad",
+  clab_list_images: "Listado de imágenes",
+  clab_pull_image: "Descarga de imagen",
   clab_impairment_set: "Aplicar impairment",
   clab_impairment_show: "Consulta de impairment",
   clab_impairment_reset: "Quitar impairment",
   clab_link_state: "Estado del enlace",
   clab_inventory_sync: "Sincronización de inventario",
+
+  lab_images_list: "Imágenes del laboratorio",
+  lab_template_options: "Opciones de plantilla",
+  lab_running_list: "Laboratorios en ejecución",
+  lab_node_add: "Alta de nodo",
+  lab_node_delete: "Eliminación de nodo",
+  lab_link_connect: "Enlace de nodos",
+  lab_link_disconnect: "Desconexión de enlace",
+  lab_folder_create: "Creación de carpeta",
+  lab_folder_delete: "Eliminación de carpeta",
+  lab_clone: "Clonado de laboratorio",
+  lab_move: "Movimiento de laboratorio",
+  lab_rename: "Renombrado de laboratorio",
+  lab_backup_download: "Descarga de copia",
+  lab_backup_upload: "Importación de copia",
+  lab_stop: "Parada de laboratorio",
+  lab_console_send: "Escritura en consola",
+  lab_console_read: "Captura de consola",
 
   sendSerialCommand: "Envío por consola serial",
   executeSshCommands: "Comandos por SSH",
@@ -989,8 +1021,286 @@ function humanizarNombre(name: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
-export function etiquetaHerramienta(name: string): string {
+/** Referencia MCP de una tool: `server` es el slug y `tool` el nombre original. */
+export interface McpToolRef {
+  server: string;
+  tool: string;
+}
+
+/**
+ * Deriva `{ server, tool }` del alias `mcp__<slug>__<tool>`.
+ *
+ * Es solo un fallback: el segmento persistido trae la referencia exacta en
+ * `tool.mcp` y es preferible siempre. Con el alias truncado a 64 caracteres
+ * (sufijo `_hash6`) el nombre de tool devuelto incluye ese sufijo: el origen
+ * no se puede reconstruir desde el alias.
+ */
+export function mcpDeToolName(alias: unknown): McpToolRef | null {
+  if (typeof alias !== "string" || !alias.startsWith("mcp__")) return null;
+  const resto = alias.slice("mcp__".length);
+  const separador = resto.indexOf("__");
+  if (separador <= 0) return null;
+  const server = resto.slice(0, separador);
+  const tool = resto.slice(separador + 2);
+  if (!server || !tool) return null;
+  return { server, tool };
+}
+
+export type BloqueMcp =
+  | { tipo: "texto"; texto: string }
+  | { tipo: "imagen"; mimeType: string | null; data: string | null; url: string | null }
+  | { tipo: "recurso"; uri: string | null; mimeType: string | null; texto: string | null }
+  | { tipo: "otro"; tipoContenido: string; texto: string | null };
+
+export interface ResultadoMcp {
+  bloques: BloqueMcp[];
+  estructurado: unknown;
+  esError: boolean;
+  truncado: boolean;
+}
+
+function bloqueMcpDesdeItem(item: unknown): BloqueMcp | null {
+  if (typeof item === "string") {
+    const texto = limpiarErrorHerramienta(item);
+    return texto.trim() ? { tipo: "texto", texto } : null;
+  }
+  if (!item || typeof item !== "object") return null;
+  const o = item as Record<string, unknown>;
+  const textoSi = (valor: unknown): string | null =>
+    typeof valor === "string" && valor.trim() ? valor : null;
+  const tipo = typeof o.type === "string" ? o.type : "";
+  if (tipo === "text") {
+    const bruto = textoSi(o.text);
+    const texto = bruto ? limpiarErrorHerramienta(bruto) : null;
+    return texto?.trim() ? { tipo: "texto", texto } : null;
+  }
+  if (tipo === "image") {
+    return {
+      tipo: "imagen",
+      mimeType: textoSi(o.mimeType),
+      data: textoSi(o.data),
+      url: textoSi(o.url),
+    };
+  }
+  if (tipo === "resource") {
+    const recurso =
+      o.resource && typeof o.resource === "object"
+        ? (o.resource as Record<string, unknown>)
+        : o;
+    const textoRecurso = textoSi(recurso.text) ?? textoSi(o.text);
+    const textoLimpio = textoRecurso
+      ? limpiarErrorHerramienta(textoRecurso)
+      : null;
+    return {
+      tipo: "recurso",
+      uri: textoSi(recurso.uri) ?? textoSi(o.uri),
+      mimeType: textoSi(recurso.mimeType) ?? textoSi(o.mimeType),
+      texto: textoLimpio?.trim() ? textoLimpio : null,
+    };
+  }
+  const textoOtro = textoSi(o.text) ?? textoSi(o.uri);
+  const textoOtroLimpio = textoOtro
+    ? limpiarErrorHerramienta(textoOtro)
+    : null;
+  return {
+    tipo: "otro",
+    tipoContenido: tipo || "desconocido",
+    texto: textoOtroLimpio?.trim() ? textoOtroLimpio : null,
+  };
+}
+
+const MARCADOR_FALLO_HERRAMIENTA = "[HERRAMIENTA_FALLIDA]";
+const INSTRUCCION_FALLO_INTERNA = "No es un error del turno:";
+
+/**
+ * Quita del texto mostrado el marcador `[HERRAMIENTA_FALLIDA]` y la instrucción
+ * interna que el backend añade a los errores de tool («informa del resultado
+ * obtenido hasta aquí…»), dejando solo el mensaje real del fallo. Sin marcador
+ * ni instrucción, el texto vuelve intacto. El marcador crudo sigue viviendo en
+ * «Detalles técnicos», que lee la salida original de la tool.
+ */
+export function limpiarErrorHerramienta(texto: string): string {
+  const corte = texto.indexOf(INSTRUCCION_FALLO_INTERNA);
+  const sinInstruccion = corte >= 0 ? texto.slice(0, corte) : texto;
+  if (
+    sinInstruccion === texto &&
+    !texto.includes(MARCADOR_FALLO_HERRAMIENTA)
+  ) {
+    return texto;
+  }
+  return sinInstruccion.replaceAll(MARCADOR_FALLO_HERRAMIENTA, "").trim();
+}
+
+/**
+ * Ids MCP efectivos de un turno: los del chat mandan; solo si el chat aún no
+ * tiene ninguno (chat nuevo, selección pendiente de persistir) mandan los
+ * pendientes. Un array vacío del chat es una selección explícita y no se
+ * resucita la pendiente.
+ */
+export function resolverMcpServerIdsEfectivos(
+  idsDelChat: string[] | null | undefined,
+  idsPendientes: string[] | null | undefined,
+): string[] {
+  return idsDelChat ?? idsPendientes ?? [];
+}
+
+/**
+ * Interpreta la salida de una tool MCP. Puro y sin excepciones: soporta el
+ * `CallToolResult` (objeto o JSON serializado), JSON genérico como contenido
+ * estructurado y texto plano como último recurso. Vacío ⇒ `null`.
+ */
+export function parseResultadoMcp(salida: unknown): ResultadoMcp | null {
+  try {
+    if (salida == null) return null;
+    let valor: unknown = salida;
+    if (typeof salida === "string") {
+      if (!salida.trim()) return null;
+      try {
+        valor = JSON.parse(salida);
+      } catch {
+        return {
+          bloques: [
+            {
+              tipo: "texto",
+              texto: limpiarErrorHerramienta(limpiarAnsi(salida).trim()),
+            },
+          ],
+          estructurado: null,
+          esError: salida.includes(MARCADOR_FALLO_HERRAMIENTA),
+          truncado: false,
+        };
+      }
+    }
+    if (typeof valor === "string") {
+      if (!valor.trim()) return null;
+      return {
+        bloques: [
+          {
+            tipo: "texto",
+            texto: limpiarErrorHerramienta(limpiarAnsi(valor).trim()),
+          },
+        ],
+        estructurado: null,
+        esError: valor.includes(MARCADOR_FALLO_HERRAMIENTA),
+        truncado: false,
+      };
+    }
+    if (!valor || typeof valor !== "object") {
+      return {
+        bloques: [{ tipo: "texto", texto: String(valor) }],
+        estructurado: null,
+        esError: false,
+        truncado: false,
+      };
+    }
+
+    const o = valor as Record<string, unknown>;
+    const crudoParaMarcar =
+      typeof salida === "string" ? salida : (JSON.stringify(valor) ?? "");
+    const esError =
+      o.isError === true || crudoParaMarcar.includes(MARCADOR_FALLO_HERRAMIENTA);
+    const truncado = o.truncated === true;
+    const tieneEstructura =
+      "structuredContent" in o || "toolResult" in o;
+    const estructurado = tieneEstructura
+      ? "structuredContent" in o
+        ? o.structuredContent
+        : o.toolResult
+      : null;
+
+    const bloques: BloqueMcp[] = [];
+    if (Array.isArray(o.content)) {
+      for (const item of o.content) {
+        const bloque = bloqueMcpDesdeItem(item);
+        if (bloque) bloques.push(bloque);
+      }
+    } else if (typeof o.content === "string" && o.content.trim()) {
+      bloques.push({
+        tipo: "texto",
+        texto: limpiarErrorHerramienta(o.content),
+      });
+    }
+
+    const pareceResultadoMcp =
+      "content" in o || tieneEstructura || "isError" in o || "truncated" in o;
+    if (!pareceResultadoMcp) {
+      return { bloques, estructurado: o, esError, truncado };
+    }
+    return { bloques, estructurado: estructurado ?? null, esError, truncado };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * ¿La salida de una tool MCP representa un fallo? Vale para el turno vivo y
+ * para el persistido: marcador `[HERRAMIENTA_FALLIDA]` del backend o
+ * `isError: true` del servidor (vía `parseResultadoMcp`). La detección se hace
+ * sobre la salida cruda, antes de limpiar el texto que se muestra.
+ */
+export function salidaMcpEsError(salida: unknown): boolean {
+  if (typeof salida !== "string" || !salida.trim()) return false;
+  if (salida.includes(MARCADOR_FALLO_HERRAMIENTA)) return true;
+  return parseResultadoMcp(salida)?.esError === true;
+}
+
+/**
+ * Única derivación del estado del badge MCP de un turno o mensaje.
+ *
+ * `base` son los estados que ya trae el turno vivo desde los eventos
+ * `mcp_server_*` (carga); en el persistido es `[]` y todo sale de las tools.
+ * Si alguna tool del servidor terminó en error (`status: "error"` o salida en
+ * fallo, ver `salidaMcpEsError`), el chip pasa a `error` aunque la carga haya
+ * sido correcta, y el error no se deshace con una tool posterior buena.
+ * En una entrada de `base`, `tools` es el catálogo del servidor y no se suma
+ * lo ejecutado; sin base, `tools` cuenta las tools ejecutadas.
+ */
+export function derivarServidoresMcp(
+  base: McpServerTurno[],
+  tools: readonly Pick<ToolExecution, "name" | "status" | "output" | "mcp">[],
+): McpServerTurno[] {
+  const porSlug = new Map<string, McpServerTurno>();
+  const enBase = new Set<string>();
+  for (const servidor of base) {
+    porSlug.set(servidor.slug, { ...servidor });
+    enBase.add(servidor.slug);
+  }
+  for (const tool of tools) {
+    const ref = tool.mcp ?? mcpDeToolName(tool.name);
+    if (!ref) continue;
+    const actual = porSlug.get(ref.server);
+    const enError = tool.status === "error" || salidaMcpEsError(tool.output);
+    if (!actual) {
+      porSlug.set(ref.server, {
+        slug: ref.server,
+        name: ref.server,
+        estado: enError ? "error" : "listo",
+        tools: 1,
+      });
+      continue;
+    }
+    porSlug.set(ref.server, {
+      ...actual,
+      estado:
+        enError || actual.estado === "error" ? "error" : actual.estado,
+      ...(!enBase.has(ref.server)
+        ? { tools: (actual.tools ?? 0) + 1 }
+        : {}),
+    });
+  }
+  return [...porSlug.values()];
+}
+
+export function etiquetaHerramienta(
+  name: string,
+  mcp?: McpToolRef | null,
+  nombreServidor?: string | null,
+): string {
   if (!name) return "Herramienta";
+  const ref = mcp ?? mcpDeToolName(name);
+  if (ref) {
+    return `${nombreServidor?.trim() || ref.server} · ${ref.tool}`;
+  }
   return ETIQUETA_TOOL[name] ?? humanizarNombre(name);
 }
 
@@ -1133,6 +1443,23 @@ export function resumirError(salida: string | undefined): ErrorAmigable {
     return {
       que: "La acción necesitaba tu autorización y no llegó a ejecutarse.",
       accion: "Revísala en la tarjeta de aprobación y responde para continuar.",
+      reintentable: false,
+    };
+  }
+
+  if (
+    lower.includes("invalidtoolinputerror") ||
+    lower.includes("invalid input for tool") ||
+    lower.includes("type validation failed") ||
+    lower.includes("json parsing failed") ||
+    lower.includes("nosuchtoolerror") ||
+    lower.includes("unavailable tool") ||
+    lower.includes("tried to call unavailable tool")
+  ) {
+    return {
+      que: "El modelo generó una llamada a herramienta con argumentos inválidos.",
+      accion:
+        "Vuelve a intentarlo; si se repite, usa un modelo con mejor soporte de llamadas a herramientas (tool calling) o revisa «Detalles técnicos».",
       reintentable: false,
     };
   }

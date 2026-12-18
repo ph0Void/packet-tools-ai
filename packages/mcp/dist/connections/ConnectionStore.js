@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.describeConnection = exports.CONNECTION_DEVICE_TYPES = exports.CONNECTION_PROTOCOLS = void 0;
+exports.describeConnection = exports.CONTAINERLAB_MODES = exports.CONNECTION_DEVICE_TYPES = exports.CONNECTION_PROTOCOLS = void 0;
 exports.toPublicConnection = toPublicConnection;
 exports.getConnectionById = getConnectionById;
 exports.getConnectionByName = getConnectionByName;
@@ -39,6 +39,7 @@ exports.CONNECTION_DEVICE_TYPES = [
     enums_1.TypeDeviceMcp.VYOS,
     enums_1.TypeDeviceMcp.GENERIC,
 ];
+exports.CONTAINERLAB_MODES = ["auto", "local", "wsl", "ssh"];
 const LAB_DEVICE_TYPES = new Set([
     enums_1.TypeDeviceMcp.PACKET_TRACER,
     enums_1.TypeDeviceMcp.GNS3,
@@ -57,6 +58,11 @@ function toPublicConnection(row) {
         port: row.port,
         insecureTls: row.insecureTls,
         defaultTarget: row.defaultTarget,
+        containerlabMode: readContainerlabMode(row.containerlabMode),
+        wslDistro: row.wslDistro,
+        containerlabBin: row.containerlabBin,
+        dockerBin: row.dockerBin,
+        labsRoot: row.labsRoot,
         serialPort: row.serialPort,
         serialBaudrate: row.serialBaudrate,
         username: row.username,
@@ -86,10 +92,32 @@ function normalizeProtocol(value) {
         ? value
         : null;
 }
+function readContainerlabMode(value) {
+    const normalized = (value ?? "").trim().toLowerCase();
+    return exports.CONTAINERLAB_MODES.includes(normalized)
+        ? normalized
+        : null;
+}
+function parseContainerlabMode(value) {
+    const text = cleanText(value);
+    if (!text)
+        return null;
+    const normalized = text.toLowerCase();
+    if (!exports.CONTAINERLAB_MODES.includes(normalized)) {
+        throw (0, errors_1.validationError)(`The Containerlab mode '${text}' is not valid.`, `Use one of: ${exports.CONTAINERLAB_MODES.join(", ")}.`);
+    }
+    return normalized;
+}
 function validateProfile(row) {
     if (row.protocol === enums_1.ConnectionProtocolMcp.SIMULATION) {
         if (!LAB_DEVICE_TYPES.has(row.typeDevice)) {
             throw (0, errors_1.validationError)(`The typeDevice '${row.typeDevice}' is not a supported lab platform.`, `Use one of: ${[...LAB_DEVICE_TYPES].join(", ")}. Packet Tracer uses connections_packet_tracer_configure.`);
+        }
+        if (row.typeDevice === enums_1.TypeDeviceMcp.CONTAINERLAB) {
+            if (row.containerlabMode === "ssh" && !row.host) {
+                throw (0, errors_1.validationError)("A CONTAINERLAB profile with containerlabMode=ssh needs 'host' (the machine that runs the Containerlab CLI).", "Pass host=IP/hostname with username and password or privateKey, or use containerlabMode=auto, local or wsl to run on the MCP machine.");
+            }
+            return;
         }
         if ((row.typeDevice === enums_1.TypeDeviceMcp.EVE_NG ||
             row.typeDevice === enums_1.TypeDeviceMcp.PNETLAB) &&
@@ -266,7 +294,28 @@ async function saveConnection(input) {
     const defaultTarget = input.defaultTarget !== undefined
         ? cleanText(input.defaultTarget)
         : existing?.defaultTarget ?? null;
-    validateProfile({ protocol, typeDevice, host, serialPort });
+    const containerlabMode = input.containerlabMode !== undefined
+        ? parseContainerlabMode(input.containerlabMode)
+        : readContainerlabMode(existing?.containerlabMode);
+    const wslDistro = input.wslDistro !== undefined
+        ? cleanText(input.wslDistro)
+        : existing?.wslDistro ?? null;
+    const containerlabBin = input.containerlabBin !== undefined
+        ? cleanText(input.containerlabBin)
+        : existing?.containerlabBin ?? null;
+    const dockerBin = input.dockerBin !== undefined
+        ? cleanText(input.dockerBin)
+        : existing?.dockerBin ?? null;
+    const labsRoot = input.labsRoot !== undefined
+        ? cleanText(input.labsRoot)
+        : existing?.labsRoot ?? null;
+    validateProfile({
+        protocol,
+        typeDevice,
+        host,
+        serialPort,
+        containerlabMode,
+    });
     const shouldBeDefault = input.isDefault ?? existing?.isDefault ?? !(await hasDefault(protocol, typeDevice));
     const common = {
         name,
@@ -276,6 +325,11 @@ async function saveConnection(input) {
         port,
         insecureTls,
         defaultTarget,
+        containerlabMode,
+        wslDistro,
+        containerlabBin,
+        dockerBin,
+        labsRoot,
         serialPort,
         serialBaudrate,
         username,

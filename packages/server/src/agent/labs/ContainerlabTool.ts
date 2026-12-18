@@ -9,10 +9,12 @@ import {
   applyPositionsToYaml,
   buildTopologyFromSpec,
   editTopologyYaml,
+  generateClosTopologySpec,
   generateTopologyTemplate,
   kindCatalog,
   layoutTopology,
   parseContainerlabTopology,
+  setNodeStartupConfig,
 } from "@/labs/containerlab/topology";
 import { envConfig } from "@/config/EnvConfig";
 
@@ -802,6 +804,347 @@ export const clabInventorySyncTool = tool(
   },
 );
 
+const modeSchema = z
+  .enum(["auto", "shell", "vtysh", "ceos", "junos", "sr_cli"])
+  .optional()
+  .describe(
+    "CLI mode inside the node. 'auto' infers it from the kind (frr/vtysh, cEOS/Cli, Junos/cli, SR Linux/sr_cli, Linux/shell)",
+  );
+
+export const clabGenerateClosTool = tool(
+  async ({
+    name,
+    superSpines,
+    spines,
+    leaves,
+    kind,
+    image,
+    hostsPerLeaf,
+    groupPrefix,
+    save,
+    overwrite,
+  }) => {
+    const actor = actorContainerlab();
+    const resultado = generateClosTopologySpec(
+      { name, superSpines, spines, leaves, kind, image, hostsPerLeaf, groupPrefix },
+      { maxNodes: envConfig.CONTAINERLAB_MAX_NODES },
+    );
+    let saved = false;
+    if (save !== false) {
+      await containerlabService.saveLab(actor, {
+        name: resultado.name,
+        yaml: resultado.yaml,
+        overwrite: overwrite === true,
+      });
+      saved = true;
+    }
+    return json({
+      success: true,
+      name: resultado.name,
+      yaml: resultado.yaml,
+      topology: resultado.topology,
+      summary: resultado.summary,
+      saved,
+      message: saved
+        ? `Fabric CLOS '${resultado.name}' guardado (${resultado.summary.nodes} nodos, ${resultado.summary.links} enlaces). Despliega con clab_deploy solo con aprobación.`
+        : `Fabric CLOS '${resultado.name}' generado sin guardar (save=false).`,
+    });
+  },
+  {
+    name: "clab_generate_clos",
+    description:
+      "Generates a full CLOS fabric (super-spines -> spines -> leaves -> optional hosts per leaf) as a valid .clab.yml with per-layer canvas positions, groups and vendor-correct interfaces (ethN, or e1-N for Nokia SRL/SRSIM). Validates counts (superSpines 0-8, spines 1-16, leaves 1-32, hostsPerLeaf 0-8) and saves the lab by default (atomic write, never deploys). Use it for fabrics instead of hand-writing YAML; use clab_design_topology for arbitrary topologies.",
+    schema: z.object({
+      name: nameSchema,
+      superSpines: z.number().int().min(0).max(8).optional(),
+      spines: z.number().int().min(1).max(16),
+      leaves: z.number().int().min(1).max(32),
+      kind: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Containerlab kind for switches (default 'frr')"),
+      image: z.string().min(1).max(255).optional().describe("Override for the switch image"),
+      hostsPerLeaf: z.number().int().min(0).max(8).optional(),
+      groupPrefix: z
+        .string()
+        .min(1)
+        .max(64)
+        .optional()
+        .describe("Prefix for the generated group names, for example 'dc1' -> dc1-spines"),
+      save: z.boolean().optional().describe("Save the file under the labs root (default true)"),
+      overwrite: z
+        .boolean()
+        .optional()
+        .describe("Replace an existing lab file; only with explicit user consent"),
+    }),
+  },
+);
+
+export const clabNodeConfigGetTool = tool(
+  async ({ name, node, mode }) => {
+    const actor = actorContainerlab();
+    const resultado = await containerlabService.getNodeConfig(actor, name, node, mode);
+    return json({
+      success: true,
+      node: resultado.node,
+      kind: resultado.kind,
+      mode: resultado.mode,
+      command: resultado.command,
+      output: resultado.output.slice(-20_000),
+      message:
+        "Configuración en ejecución leída del nodo. Basa el siguiente cambio en esta salida real, no en lo que debería haber.",
+    });
+  },
+  {
+    name: "clab_node_config_get",
+    description:
+      "Reads the node's running configuration with the read plan of its vendor (vtysh 'show running-config', cEOS 'show running-config', Junos 'show configuration | display set', SR Linux 'info', shell 'ip -br addr; ip route'). Read it before applying configuration.",
+    schema: z.object({
+      name: nameSchema,
+      node: nodeSchema,
+      mode: modeSchema,
+    }),
+  },
+);
+
+export const clabApplyConfigTool = tool(
+  async ({ name, node, commands, mode, verify, save, dryRun }) => {
+    const actor = actorContainerlab();
+    const resultado = await containerlabService.applyNodeConfig(actor, name, node, {
+      commands,
+      mode,
+      verify,
+      save,
+      dryRun,
+    });
+    if (resultado.dryRun) {
+      return json({
+        success: true,
+        dryRun: true,
+        node: resultado.node,
+        kind: resultado.kind,
+        mode: resultado.mode,
+        plan: resultado.plan,
+        message:
+          "Vista previa (dryRun): no se ejecutó nada. Revisa el plan y vuelve a llamar con dryRun=false para aplicarlo.",
+      });
+    }
+    return json({
+      success: true,
+      dryRun: false,
+      node: resultado.node,
+      kind: resultado.kind,
+      mode: resultado.mode,
+      results: resultado.results.map((item) => ({
+        command: item.command,
+        output: item.output.slice(-20_000),
+      })),
+      verify: resultado.verify.map((item) => ({
+        command: item.command,
+        output: item.output.slice(-20_000),
+      })),
+      saved: resultado.saved,
+      saveError: resultado.saveError,
+      message: resultado.saved
+        ? "Configuración aplicada y guardada con 'containerlab save'. Comprueba la verificación antes de afirmar que el cambio está activo."
+        : resultado.saveError
+          ? `Configuración aplicada en ejecución, pero el guardado falló: ${resultado.saveError}. La salida de la aplicación sigue siendo válida.`
+          : "Configuración aplicada en ejecución sin guardar (save=false). Se perderá si el nodo se recrea.",
+    });
+  },
+  {
+    name: "clab_apply_config",
+    description:
+      "Applies a batch of configuration commands inside a node with the correct vendor CLI (frr/vtysh, cEOS/Cli, Junos/cli, SR Linux/sr_cli via stdin, Linux/shell), then runs read-only verification and saves with 'containerlab save' unless save=false. Requires HITL approval because it changes running state. Use dryRun=true to preview the exact plan. A blocklist rejects reloads, write erase, formatting and runtime manipulation.",
+    schema: z.object({
+      name: nameSchema,
+      node: nodeSchema,
+      commands: z.array(z.string().min(1).max(500)).min(1).max(40),
+      mode: modeSchema,
+      verify: z.array(z.string().min(1).max(500)).max(10).optional(),
+      save: z.boolean().optional().describe("Persist with 'containerlab save' (default true)"),
+      dryRun: z.boolean().optional().describe("Only return the plan (default false)"),
+    }),
+  },
+);
+
+export const clabSetStartupConfigTool = tool(
+  async ({ name, node, content, path: configPath, save, dryRun }) => {
+    const actor = actorContainerlab();
+    const relativa = configPath ?? `configs/${name}/${node}.cfg`;
+    if (dryRun === true || save === false) {
+      const lab = await containerlabService.getLab(actor, name);
+      const preview = setNodeStartupConfig(lab.yaml, node, relativa, {
+        prefix: `configs/${name}/`,
+        maxNodes: envConfig.CONTAINERLAB_MAX_NODES,
+      });
+      return json({
+        success: true,
+        node,
+        configPath: relativa,
+        yaml: preview.yaml,
+        topology: preview.topology,
+        saved: false,
+        message:
+          "Vista previa del startup-config (dryRun/save=false): no se escribió nada. Vuelve a llamar con dryRun=false para persistirlo.",
+      });
+    }
+    const resultado = await containerlabService.setStartupConfig(
+      actor,
+      name,
+      node,
+      content,
+      relativa,
+    );
+    return json({
+      success: true,
+      node: resultado.node,
+      configPath: resultado.configPath,
+      yaml: resultado.yaml,
+      topology: resultado.topology,
+      saved: true,
+      message:
+        "Startup-config escrito y 'startup-config' actualizado en el YAML. Requiere redeploy (clab_deploy) para aplicarse; no cambia el nodo en ejecución.",
+    });
+  },
+  {
+    name: "clab_set_startup_config",
+    description:
+      "Writes a persistent startup-config file inside the lab's own folder (default configs/<lab>/<node>.cfg) and points topology.nodes.<node>.startup-config at it, preserving YAML comments. Paths are confined to configs/<lab>/: pass an absolute path, '..', a .clab.yml/.yml/.yaml/.json file or another lab's folder and it is rejected. It does NOT touch the running node: the change applies on the next redeploy. Use clab_apply_config for runtime changes. dryRun=true (alias of save=false) previews the YAML without writing. Requires HITL approval.",
+    schema: z.object({
+      name: nameSchema,
+      node: nodeSchema,
+      content: z.string().min(1).max(200_000),
+      path: z
+        .string()
+        .min(1)
+        .max(255)
+        .optional()
+        .describe(
+          "Relative path inside the lab folder; must start with configs/<lab>/ (default configs/<lab>/<node>.cfg)",
+        ),
+      save: z.boolean().optional().describe("Write the file (default true); false previews only"),
+      dryRun: z
+        .boolean()
+        .optional()
+        .describe("Alias of save=false: return the updated YAML without writing"),
+    }),
+  },
+);
+
+export const clabWaitReadyTool = tool(
+  async ({ name, timeoutSeconds }) => {
+    const actor = actorContainerlab();
+    const resultado = await containerlabService.waitReady(actor, name, timeoutSeconds ?? 60);
+    const sinDespliegue = !resultado.status.deployed || resultado.status.nodes.length === 0;
+    return json({
+      success: resultado.ready,
+      ready: resultado.ready,
+      waitedMs: resultado.waitedMs,
+      status: resultado.status,
+      message: resultado.ready
+        ? "Todos los nodos están en ejecución según 'containerlab inspect'."
+        : sinDespliegue
+          ? "El laboratorio no está desplegado (o no tiene nodos); usa clab_deploy y luego clab_wait_ready."
+          : "El laboratorio no quedó listo dentro del tiempo indicado; revisa el estado real y los logs antes de configurar.",
+    });
+  },
+  {
+    name: "clab_wait_ready",
+    description:
+      "Polls 'containerlab inspect' every 2 seconds until every node of the lab is running or the timeout expires (5-300 s). Call it after clab_deploy and before reading or applying configuration.",
+    schema: z.object({
+      name: nameSchema,
+      timeoutSeconds: z.number().int().min(5).max(300).optional(),
+    }),
+  },
+);
+
+export const clabPingTool = tool(
+  async ({ name, node, target, count }) => {
+    const actor = actorContainerlab();
+    const resultado = await containerlabService.pingNode(actor, name, node, target, count ?? 4);
+    return json({
+      success: true,
+      node: resultado.node,
+      target: resultado.target,
+      count: resultado.count,
+      output: resultado.output.slice(-20_000),
+      message: "Ping ejecutado dentro del nodo. Interpreta la salida real antes de concluir.",
+    });
+  },
+  {
+    name: "clab_ping",
+    description:
+      "Runs 'ping -c N -W 2 <target>' from inside a Containerlab node and returns the real output. Read-only; use it to diagnose forwarding after design or configuration changes.",
+    schema: z.object({
+      name: nameSchema,
+      node: nodeSchema,
+      target: z.string().min(1).max(253).describe("Hostname or IP address without spaces"),
+      count: z.number().int().min(1).max(10).optional(),
+    }),
+  },
+);
+
+export const clabListImagesTool = tool(
+  async () => {
+    const actor = actorContainerlab();
+    const images = await containerlabService.images(actor);
+    return json({
+      success: true,
+      total: images.length,
+      images: images.slice(0, 200),
+      message:
+        "Imágenes locales de Docker. Elige una etiqueta existente y confirma el kind antes de diseñar o desplegar.",
+    });
+  },
+  {
+    name: "clab_list_images",
+    description:
+      "Lists the Docker images available on the Containerlab host (registry, tag, id, size). Check it before choosing an image so you do not design a lab around an image that is not installed.",
+    schema: z.object({}),
+  },
+);
+
+export const clabPullImageTool = tool(
+  async ({ image }) => {
+    const actor = actorContainerlab();
+    const resultado = await containerlabService.pullImage(actor, image);
+    return json({
+      success: true,
+      image: resultado.image,
+      output: resultado.output.slice(-20_000),
+      message: "Imagen descargada. No se borran imágenes desde esta tool.",
+    });
+  },
+  {
+    name: "clab_pull_image",
+    description:
+      "Pulls a Docker image on the Containerlab host ('docker pull'). Long operation; requires HITL approval. It never deletes images. Validate the reference first with clab_list_images so you do not pull a typo.",
+    schema: z.object({ image: z.string().min(1).max(255) }),
+  },
+);
+
+export const clabNodeInterfacesTool = tool(
+  async ({ name, node }) => {
+    const actor = actorContainerlab();
+    const entries = await containerlabService.nodeInterfaces(actor, name, node ?? null);
+    return json({
+      success: true,
+      nodes: entries,
+      message:
+        "Interfaces reales leídas de 'containerlab inspect interfaces'. Úsalas para elegir la interfaz correcta antes de configurar o emular red.",
+    });
+  },
+  {
+    name: "clab_node_interfaces",
+    description:
+      "Returns the real interfaces of the deployed nodes (name, alias, state, ipv4, ipv6, mac, mtu, netem) or only the requested node. Read-only; use it to pick the exact interface before configuring or applying impairments.",
+    schema: z.object({ name: nameSchema, node: nodeSchema.optional() }),
+  },
+);
+
 export const CONTAINERLAB_TOOLS = [
   clabCapabilitiesTool,
   clabListTool,
@@ -828,4 +1171,13 @@ export const CONTAINERLAB_TOOLS = [
   clabImpairmentResetTool,
   clabLinkStateTool,
   clabInventorySyncTool,
+  clabGenerateClosTool,
+  clabNodeConfigGetTool,
+  clabApplyConfigTool,
+  clabSetStartupConfigTool,
+  clabWaitReadyTool,
+  clabPingTool,
+  clabListImagesTool,
+  clabPullImageTool,
+  clabNodeInterfacesTool,
 ];

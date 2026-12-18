@@ -3,14 +3,19 @@
 import {
   Boxes,
   Cable,
-  SquarePlus,
   DatabaseZap,
+  Ellipsis,
+  FileCode2,
   FilePlus2,
   FolderOpen,
   Loader2,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   Save,
   Settings2,
+  SquarePlus,
+  TerminalSquare,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
@@ -18,6 +23,13 @@ import { cn } from "@/lib/utils";
 import { useT } from "@/hooks/useT";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -45,9 +57,17 @@ interface ContainerlabToolbarProps {
   onOpenLabs: () => void;
   onDestroy: () => void;
   onSettings: () => void;
+  onCapabilities: () => void;
   onSave: () => void;
   onAddNode: () => void;
   onAddLink: () => void;
+  editorOpen: boolean;
+  consoleOpen: boolean;
+  focusActive: boolean;
+  focusDisponible: boolean;
+  onToggleYaml: () => void;
+  onToggleConsole: () => void;
+  onFocusCanvas: () => void;
 }
 
 export default function ContainerlabToolbar({
@@ -56,11 +76,20 @@ export default function ContainerlabToolbar({
   onOpenLabs,
   onDestroy,
   onSettings,
+  onCapabilities,
   onSave,
   onAddNode,
   onAddLink,
+  editorOpen,
+  consoleOpen,
+  focusActive,
+  focusDisponible,
+  onToggleYaml,
+  onToggleConsole,
+  onFocusCanvas,
 }: ContainerlabToolbarProps) {
   const t = useT();
+  const toolbar = t.containerlab.toolbar;
   const labs = useContainerlabStore((s) => s.labs);
   const activeLab = useContainerlabStore((s) => s.activeLab);
   const capabilities = useContainerlabStore((s) => s.capabilities);
@@ -84,22 +113,15 @@ export default function ContainerlabToolbar({
   const sinErrores = !issues.some((i) => i.severity === "error");
   const enMarcha = estado === "RUNNING" || estado === "PARTIAL";
   const desplegado = enMarcha || estado !== "UNDEFINED" || runtime?.deployed === true;
-  const motivoDestruir = !caps.disponible
-    ? caps.errors.length > 0
-      ? caps.errors.join(" · ")
-      : t.containerlab.toolbar.noCapabilities
-    : !desplegado
-      ? t.containerlab.toolbar.notDeployed
-      : "";
+  const motivoNoCaps = caps.errors.length > 0 ? caps.errors.join(" · ") : toolbar.noCapabilities;
+  const motivoDestruir = !caps.disponible ? motivoNoCaps : !desplegado ? toolbar.notDeployed : "";
   const motivo =
     !caps.disponible
-      ? caps.errors.length > 0
-        ? caps.errors.join(" · ")
-        : t.containerlab.toolbar.noCapabilities
+      ? motivoNoCaps
       : isDirty
-        ? t.containerlab.toolbar.blockedDirty
+        ? toolbar.blockedDirty
         : !sinErrores
-          ? t.containerlab.toolbar.blockedIssues
+          ? toolbar.blockedIssues
           : "";
 
   return (
@@ -109,8 +131,8 @@ export default function ContainerlabToolbar({
         onValueChange={(valor) => void openLab(valor)}
         disabled={labs.length === 0 || ocupado}
       >
-        <SelectTrigger size="sm" className="w-40 sm:w-52" aria-label={t.containerlab.toolbar.selectLab}>
-          <SelectValue placeholder={t.containerlab.toolbar.selectLab} />
+        <SelectTrigger size="sm" className="w-40 sm:w-52" aria-label={toolbar.selectLab}>
+          <SelectValue placeholder={toolbar.selectLab} />
         </SelectTrigger>
         <SelectContent>
           {labs.map((item) => (
@@ -129,19 +151,25 @@ export default function ContainerlabToolbar({
       {(isDirty || needsRedeploy) && (
         <Badge variant="outline" className="h-6 gap-1.5 border-warning/40 bg-warning/10 text-warning">
           <TriangleAlert className="size-3" />
-          {t.containerlab.toolbar.pending}
+          {toolbar.pending}
         </Badge>
       )}
 
       {!canManage && (
         <Badge variant="outline" className="h-6 text-muted-foreground">
-          {t.containerlab.toolbar.readOnly}
+          {toolbar.readOnly}
         </Badge>
       )}
       {!caps.disponible && !capabilitiesLoading && (
-        <Badge variant="destructive" className="h-6 max-w-52 truncate" title={motivo}>
-          {t.containerlab.toolbar.noCapabilities}
-        </Badge>
+        <button
+          type="button"
+          onClick={onCapabilities}
+          title={motivoNoCaps}
+          aria-label={toolbar.noCapabilities}
+          className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border border-warning/40 bg-warning/10 text-warning transition-colors hover:bg-warning/20"
+        >
+          <TriangleAlert className="size-3.5" />
+        </button>
       )}
 
       <div className="ml-auto flex items-center gap-1.5">
@@ -151,14 +179,11 @@ export default function ContainerlabToolbar({
           className="h-8"
           disabled={!activeLab || ocupado}
           onClick={() => void refreshStatus()}
-          title={t.containerlab.toolbar.sync}
+          title={toolbar.sync}
+          aria-label={toolbar.sync}
         >
           <RefreshCw className={cn("size-3.5", ocupado && "animate-spin")} />
-          <span className="hidden lg:inline">{t.containerlab.toolbar.sync}</span>
-        </Button>
-        <Button size="sm" variant="ghost" className="h-8" onClick={onOpenLabs}>
-          <FolderOpen className="size-3.5" />
-          <span className="hidden md:inline">{t.containerlab.toolbar.openLabs}</span>
+          <span className="hidden lg:inline">{toolbar.sync}</span>
         </Button>
         <Button
           size="sm"
@@ -166,11 +191,11 @@ export default function ContainerlabToolbar({
           className="h-8"
           onClick={onAddNode}
           disabled={!activeLab || !canManage || ocupado}
-          title={t.containerlab.toolbar.addNode}
-          aria-label={t.containerlab.toolbar.addNode}
+          title={toolbar.addNode}
+          aria-label={toolbar.addNode}
         >
           <SquarePlus className="size-3.5" />
-          <span className="hidden md:inline">{t.containerlab.toolbar.addNode}</span>
+          <span className="hidden md:inline">{toolbar.addNode}</span>
         </Button>
         <Button
           size="sm"
@@ -178,34 +203,50 @@ export default function ContainerlabToolbar({
           className="h-8"
           onClick={onAddLink}
           disabled={!activeLab || !canManage || ocupado}
-          title={t.containerlab.toolbar.addLink}
-          aria-label={t.containerlab.toolbar.addLink}
+          title={toolbar.addLink}
+          aria-label={toolbar.addLink}
         >
           <Cable className="size-3.5" />
-          <span className="hidden md:inline">{t.containerlab.toolbar.addLink}</span>
+          <span className="hidden md:inline">{toolbar.addLink}</span>
         </Button>
-        <Button size="sm" variant="ghost" className="h-8" onClick={onNew} disabled={!canManage || ocupado}>
-          <FilePlus2 className="size-3.5" />
-          <span className="hidden md:inline">{t.containerlab.toolbar.newLab}</span>
+        <Button
+          size="sm"
+          variant={editorOpen ? "secondary" : "ghost"}
+          className="h-8"
+          onClick={onToggleYaml}
+          title={toolbar.yaml}
+          aria-label={toolbar.yaml}
+          aria-pressed={editorOpen}
+        >
+          <FileCode2 className="size-3.5" />
+          <span className="hidden lg:inline">{toolbar.yaml}</span>
         </Button>
-        <Button size="sm" variant="ghost" className="h-8" onClick={onSettings}>
-          <Settings2 className="size-3.5" />
-          <span className="hidden lg:inline">{t.containerlab.toolbar.settings}</span>
+        <Button
+          size="sm"
+          variant={consoleOpen ? "secondary" : "ghost"}
+          className="h-8"
+          onClick={onToggleConsole}
+          title={toolbar.console}
+          aria-label={toolbar.console}
+          aria-pressed={consoleOpen}
+        >
+          <TerminalSquare className="size-3.5" />
+          <span className="hidden lg:inline">{toolbar.console}</span>
         </Button>
         <Button
           size="sm"
           variant="ghost"
           className="h-8"
-          disabled={!puedeOperar}
-          onClick={() => void sync(t.containerlab.toasts.inventorySynced)}
-          title={t.containerlab.toolbar.syncInventory}
+          onClick={onFocusCanvas}
+          disabled={!focusDisponible}
+          title={focusActive ? toolbar.restoreLayout : toolbar.focusCanvas}
+          aria-label={focusActive ? toolbar.restoreLayout : toolbar.focusCanvas}
         >
-          <DatabaseZap className="size-3.5" />
-          <span className="hidden xl:inline">{t.containerlab.toolbar.syncInventory}</span>
+          {focusActive ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
         </Button>
         <Button size="sm" variant="outline" className="h-8" onClick={onSave} disabled={!puedeEditar || !isDirty}>
           {busy === "save" ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <Save className="mr-1.5 size-3.5" />}
-          {t.containerlab.toolbar.save}
+          {toolbar.save}
         </Button>
         <Button
           size="sm"
@@ -215,7 +256,7 @@ export default function ContainerlabToolbar({
           title={motivo || undefined}
         >
           {busy === "deploy" ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <Boxes className="mr-1.5 size-3.5" />}
-          {enMarcha ? t.containerlab.toolbar.redeploy : t.containerlab.toolbar.deploy}
+          {enMarcha ? toolbar.redeploy : toolbar.deploy}
         </Button>
         <Button
           size="sm"
@@ -226,8 +267,39 @@ export default function ContainerlabToolbar({
           title={motivoDestruir || undefined}
         >
           <Trash2 className="mr-1.5 size-3.5" />
-          {t.containerlab.toolbar.destroy}
+          {toolbar.destroy}
         </Button>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="ghost" className="h-8" title={toolbar.more} aria-label={toolbar.more}>
+              <Ellipsis className="size-3.5" />
+              <span className="hidden lg:inline">{toolbar.more}</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => onOpenLabs()}>
+              <FolderOpen className="size-3.5" />
+              {toolbar.openLabs}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onNew()} disabled={!canManage || ocupado}>
+              <FilePlus2 className="size-3.5" />
+              {toolbar.newLab}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => onSettings()}>
+              <Settings2 className="size-3.5" />
+              {toolbar.settings}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => void sync(t.containerlab.toasts.inventorySynced)}
+              disabled={!puedeOperar}
+            >
+              <DatabaseZap className="size-3.5" />
+              {toolbar.syncInventory}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );

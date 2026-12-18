@@ -82,13 +82,18 @@ Protocolos y plataformas previstas:
 - `SIMULATION` con `typeDevice` `GNS3`, `EVE_NG`, `PNETLAB` o `CONTAINERLAB`.
   Para EVE-NG/PNetLab, `host` es la URL web y `username`/`password` las
   credenciales del API; `insecureTls` acepta certificados autofirmados. En
-  Containerlab, `host`/usuario son los usados para llegar a su CLI (vacío =
-  local) y `defaultTarget` el fichero de topología por defecto.
+  Containerlab, `host`/usuario son los usados para llegar a su CLI por SSH
+  (vacío = se ejecuta en la máquina del MCP) y los campos `containerlabMode`,
+  `wslDistro`, `containerlabBin`, `dockerBin` y `labsRoot` guardan todo su
+  entorno en la BD; `defaultTarget` sigue sirviendo como carpeta por defecto si
+  no hay `labsRoot`.
 - Las tools de cada dominio aceptan `connectionId` (o `providerId` en GNS3) y,
   si se omite, usan el perfil predeterminado del protocolo (y de la plataforma
   en `SIMULATION`). Si no hay ninguno marcado, se usa el más reciente.
 - **Precedencia:** SSH/Telnet/serial/GNS3 usan primero el perfil de la BD;
-  `MCP_GNS3_URL` sólo actúa si no hay ningún perfil GNS3. En Packet Tracer,
+  `MCP_GNS3_URL` sólo actúa si no hay ningún perfil GNS3. Containerlab usa el
+  perfil (modo, distro WSL, binarios, carpeta y credenciales) y `MCP_CONTAINERLAB_*`
+  queda sólo como respaldo. En Packet Tracer,
   `MCP_BRIDGE_HOST`, `MCP_BRIDGE_PORT`, `MCP_BRIDGE_ENABLED` y
   `PT_EXTENSION_SECRET` **explícitas** mandan sobre la BD; si no están
   definidas, se usan los valores de `connections_packet_tracer_configure`.
@@ -149,11 +154,14 @@ datos.
 ### `@containerlab` — 28 herramientas
 
 Laboratorios **Containerlab** ejecutando el **CLI real** (`containerlab` y
-`docker`), sin depender de ningún API HTTP. Reutiliza el perfil
-`SIMULATION` + `typeDevice` `CONTAINERLAB` de `connections_*`: si `host` está
-vacío se usa el entorno local y, si tiene host, se opera por **SSH** con
-`username`/`password` o `privateKey`; `defaultTarget` es la carpeta de
-laboratorios remota. Sin perfiles guardados se usan las variables de entorno.
+`docker`), sin depender de ningún API HTTP. Toda su configuración vive en la BD
+del MCP, en el perfil `SIMULATION` + `typeDevice` `CONTAINERLAB` que se crea o
+edita con `connections_save`: `containerlabMode` (`auto`, `local`, `wsl` o
+`ssh`), `wslDistro`, `containerlabBin`, `dockerBin` y `labsRoot`, más
+`host`/`port`/`username`/`password`/`privateKey` para operar por **SSH**.
+`MCP_CONTAINERLAB_*` queda sólo como respaldo cuando el perfil no define el
+valor. Se pueden guardar varios perfiles (WSL local, SSH a un servidor, etc.) y
+elegir el predeterminado con `connections_set_default`.
 
 | Herramienta                                | Qué hace                                                                 |
 | ------------------------------------------ | ------------------------------------------------------------------------ |
@@ -185,21 +193,54 @@ laboratorios remota. Sin perfiles guardados se usan las variables de entorno.
 **Modos de ejecución**
 
 - `local`: Linux/macOS con el CLI instalado. Es el modo por defecto fuera de
-  Windows.
+  Windows cuando el perfil no fija otro.
 - `wsl`: Windows con **WSL2**. Los archivos de topología viven en el lado de
   Windows y solo se convierte la ruta que recibe el CLI mediante `wslpath`; la
-  distribución se elige con `MCP_CONTAINERLAB_WSL_DISTRO` o la primera
-  disponible (`wsl -l -q`). Es el modo `auto` en Windows.
-- `ssh`: cuando el perfil `CONTAINERLAB` tiene `host`. El CLI se ejecuta en el
-  servidor remoto y el YAML se lee y escribe por **SFTP** en
-  `connection.defaultTarget` (o `~/packet-tools/labs`, expandido con
-  `realpath`). Nunca se devuelven contraseñas ni claves.
+  distribución se toma de `wslDistro` del perfil (respaldo:
+  `MCP_CONTAINERLAB_WSL_DISTRO`) o, si está vacía, se detecta la primera que
+  tenga `containerlab` **y** Docker dentro del WSL
+  (`wsl -d <distro> --exec sh -lc "command -v containerlab && command -v docker"`,
+  caché de 60 s) y, si ninguna los tiene, la primera disponible (`wsl -l -q`).
+  Las distribuciones del sistema (`docker-desktop`, `docker-desktop-data`,
+  `rancher-desktop`, `rancher-desktop-data`) se ignoran siempre: la distro real
+  debe incluir el CLI de Containerlab y el daemon de Docker. Es el modo `auto`
+  en Windows.
+- `ssh`: cuando el perfil `CONTAINERLAB` tiene `host` (o `containerlabMode=ssh`,
+  que exige `host`). El CLI se ejecuta en el servidor remoto con
+  `username`/`password` o `privateKey` del perfil y el YAML se lee y escribe por
+  **SFTP** en `labsRoot` (o `defaultTarget`, o `~/packet-tools/labs`, expandido
+  con `realpath`). Nunca se devuelven contraseñas ni claves.
+
+**Configuración en la BD: fuente de verdad (ejemplos de conversación)**
+
+La BD manda: cada tool de `containerlab_*` resuelve el perfil
+`SIMULATION`+`CONTAINERLAB` (por `connectionId`, el predeterminado o el más
+reciente) y usa sus campos; `MCP_CONTAINERLAB_*` solo rellena lo que el perfil
+no defina. `connections_test` valida ese mismo perfil (CLI, Docker y modo).
+
+```
+Usuario: guarda un perfil Containerlab para WSL usando la distro Ubuntu-24.04
+Agente:  connections_save({ name: "clab-wsl", protocol: "SIMULATION",
+          typeDevice: "CONTAINERLAB", containerlabMode: "wsl",
+          wslDistro: "Ubuntu-24.04", labsRoot: "/home/clab/labs" })
+
+Usuario: y otro por SSH al servidor 10.0.0.20 con el usuario clab
+Agente:  connections_save({ name: "clab-ssh", protocol: "SIMULATION",
+          typeDevice: "CONTAINERLAB", containerlabMode: "ssh",
+          host: "10.0.0.20", port: 22, username: "clab",
+          password: "••••", labsRoot: "/srv/clab", isDefault: true })
+```
+
+Con eso `containerlab_*` y `connections_test` usan el perfil real sin repetir
+host ni credenciales; `containerlabMode=auto` no necesita `host` y resuelve a
+WSL2 en Windows y local en el resto.
 
 **Carpeta y seguridad**
 
-- La carpeta por defecto es `MCP_CONTAINERLAB_LABS_DIR` (`labs` dentro de
-  `MCP_DATA_DIR`, es decir `~/.packet-tools/mcp/labs` con `npx`). Cada
-  laboratorio es un único `<nombre>.clab.yml`; se rechazan rutas absolutas,
+- La carpeta por defecto es `labsRoot` del perfil y, si no está definida,
+  `MCP_CONTAINERLAB_LABS_DIR` (`labs` dentro de `MCP_DATA_DIR`, es decir
+  `~/.packet-tools/mcp/labs` con `npx`). Cada laboratorio es un único
+  `<nombre>.clab.yml`; se rechazan rutas absolutas,
   separadores y cualquier `..`. En Windows también se rechazan los nombres
   reservados (`CON`, `NUL`, `PRN`, `AUX`, `COM1`-`COM9`, `LPT1`-`LPT9`).
 - `containerlab_save_topology` exige que el `name` del YAML coincida con el
@@ -742,7 +783,8 @@ npx -y --package=@packet-tools-ai/mcp packet-tools-mcp
 ### Variables de entorno opcionales
 
 Se pueden añadir a cualquier configuración de las anteriores. Todas tienen un
-valor por defecto razonable:
+valor por defecto razonable; las de `MCP_CONTAINERLAB_*` son sólo respaldo del
+perfil guardado con `connections_save`:
 
 | Variable              | Para qué sirve                                                       | Default                   |
 | --------------------- | -------------------------------------------------------------------- | ------------------------- |
@@ -752,11 +794,11 @@ valor por defecto razonable:
 | `DATABASE_URL_MCP`    | Ruta del SQLite del MCP (relativa a `MCP_DATA_DIR`)                   | `file:.packet_tools_mcp.db` |
 | `MCP_GNS3_URL`        | URL por defecto del API de GNS3 cuando no hay una configurada         | vacío                     |
 | `MCP_CONTAINERLAB_ENABLED` | Activa el dominio `containerlab_*`                              | `true`                    |
-| `MCP_CONTAINERLAB_BIN` | Binario del CLI de Containerlab                                       | `containerlab`            |
-| `MCP_CONTAINERLAB_DOCKER_BIN` | Binario de Docker                                              | `docker`                  |
-| `MCP_CONTAINERLAB_MODE` | `auto` (WSL2 en Windows, local en el resto), `local` o `wsl`         | `auto`                    |
-| `MCP_CONTAINERLAB_WSL_DISTRO` | Distribución WSL2 a usar (vacío = la primera disponible)       | vacío                     |
-| `MCP_CONTAINERLAB_LABS_DIR` | Carpeta de topologías `*.clab.yml` (relativa a `MCP_DATA_DIR`)   | `labs`                    |
+| `MCP_CONTAINERLAB_BIN` | Respaldo del binario del CLI; el perfil (`containerlabBin`) manda     | `containerlab`            |
+| `MCP_CONTAINERLAB_DOCKER_BIN` | Respaldo del binario de Docker; el perfil (`dockerBin`) manda  | `docker`                  |
+| `MCP_CONTAINERLAB_MODE` | Respaldo del modo cuando el perfil no define `containerlabMode`: `auto` (WSL2 en Windows, local en el resto), `local` o `wsl` | `auto` |
+| `MCP_CONTAINERLAB_WSL_DISTRO` | Respaldo de la distribución WSL2; el perfil (`wslDistro`) manda; debe incluir `containerlab` y Docker (vacío = la que los tenga; `docker-desktop` se ignora) | vacío |
+| `MCP_CONTAINERLAB_LABS_DIR` | Respaldo de la carpeta de topologías `*.clab.yml` (relativa a `MCP_DATA_DIR`); el perfil (`labsRoot`) manda | `labs` |
 | `MCP_CONTAINERLAB_TIMEOUT_MS` | Tiempo máximo de los comandos del CLI (1000-600000)            | `120000`                  |
 | `MCP_CONTAINERLAB_DEPLOY_TIMEOUT_MS` | Tiempo máximo de `deploy`/`destroy`/`save` (10000-3600000) | `900000`             |
 | `PT_EXTENSION_SECRET` | Secreto compartido con la extensión (vacío = identidad por user-agent)| vacío                     |

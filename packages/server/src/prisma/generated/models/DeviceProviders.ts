@@ -9,8 +9,8 @@
  * 🟢 You can import this file directly.
  */
 import type * as runtime from "@prisma/client/runtime/client"
-import type * as $Enums from "../enums"
-import type * as Prisma from "../internal/prismaNamespace"
+import type * as $Enums from "../enums.js"
+import type * as Prisma from "../internal/prismaNamespace.js"
 
 /**
  * Model DeviceProviders
@@ -47,6 +47,12 @@ export type DeviceProvidersMinAggregateOutputType = {
   serialBaudrate: number | null
   username: string | null
   password: string | null
+  containerlabMode: string | null
+  wslDistro: string | null
+  containerlabBin: string | null
+  dockerBin: string | null
+  labsRoot: string | null
+  isDefault: boolean | null
   status: string | null
   isTemporary: boolean | null
   insecureTls: boolean | null
@@ -66,6 +72,12 @@ export type DeviceProvidersMaxAggregateOutputType = {
   serialBaudrate: number | null
   username: string | null
   password: string | null
+  containerlabMode: string | null
+  wslDistro: string | null
+  containerlabBin: string | null
+  dockerBin: string | null
+  labsRoot: string | null
+  isDefault: boolean | null
   status: string | null
   isTemporary: boolean | null
   insecureTls: boolean | null
@@ -85,6 +97,12 @@ export type DeviceProvidersCountAggregateOutputType = {
   serialBaudrate: number
   username: number
   password: number
+  containerlabMode: number
+  wslDistro: number
+  containerlabBin: number
+  dockerBin: number
+  labsRoot: number
+  isDefault: number
   status: number
   isTemporary: number
   insecureTls: number
@@ -116,6 +134,12 @@ export type DeviceProvidersMinAggregateInputType = {
   serialBaudrate?: true
   username?: true
   password?: true
+  containerlabMode?: true
+  wslDistro?: true
+  containerlabBin?: true
+  dockerBin?: true
+  labsRoot?: true
+  isDefault?: true
   status?: true
   isTemporary?: true
   insecureTls?: true
@@ -135,6 +159,12 @@ export type DeviceProvidersMaxAggregateInputType = {
   serialBaudrate?: true
   username?: true
   password?: true
+  containerlabMode?: true
+  wslDistro?: true
+  containerlabBin?: true
+  dockerBin?: true
+  labsRoot?: true
+  isDefault?: true
   status?: true
   isTemporary?: true
   insecureTls?: true
@@ -154,6 +184,12 @@ export type DeviceProvidersCountAggregateInputType = {
   serialBaudrate?: true
   username?: true
   password?: true
+  containerlabMode?: true
+  wslDistro?: true
+  containerlabBin?: true
+  dockerBin?: true
+  labsRoot?: true
+  isDefault?: true
   status?: true
   isTemporary?: true
   insecureTls?: true
@@ -260,6 +296,12 @@ export type DeviceProvidersGroupByOutputType = {
   serialBaudrate: number | null
   username: string | null
   password: string | null
+  containerlabMode: string | null
+  wslDistro: string | null
+  containerlabBin: string | null
+  dockerBin: string | null
+  labsRoot: string | null
+  isDefault: boolean
   status: string
   isTemporary: boolean
   insecureTls: boolean
@@ -302,6 +344,12 @@ export type DeviceProvidersWhereInput = {
   serialBaudrate?: Prisma.IntNullableFilter<"DeviceProviders"> | number | null
   username?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
   password?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  containerlabMode?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  wslDistro?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  containerlabBin?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  dockerBin?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  labsRoot?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  isDefault?: Prisma.BoolFilter<"DeviceProviders"> | boolean
   status?: Prisma.StringFilter<"DeviceProviders"> | string
   isTemporary?: Prisma.BoolFilter<"DeviceProviders"> | boolean
   insecureTls?: Prisma.BoolFilter<"DeviceProviders"> | boolean
@@ -324,6 +372,12 @@ export type DeviceProvidersOrderByWithRelationInput = {
   serialBaudrate?: Prisma.SortOrderInput | Prisma.SortOrder
   username?: Prisma.SortOrderInput | Prisma.SortOrder
   password?: Prisma.SortOrderInput | Prisma.SortOrder
+  containerlabMode?: Prisma.SortOrderInput | Prisma.SortOrder
+  wslDistro?: Prisma.SortOrderInput | Prisma.SortOrder
+  containerlabBin?: Prisma.SortOrderInput | Prisma.SortOrder
+  dockerBin?: Prisma.SortOrderInput | Prisma.SortOrder
+  labsRoot?: Prisma.SortOrderInput | Prisma.SortOrder
+  isDefault?: Prisma.SortOrder
   status?: Prisma.SortOrder
   isTemporary?: Prisma.SortOrder
   insecureTls?: Prisma.SortOrder
@@ -349,6 +403,12 @@ export type DeviceProvidersWhereUniqueInput = Prisma.AtLeast<{
   serialBaudrate?: Prisma.IntNullableFilter<"DeviceProviders"> | number | null
   username?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
   password?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  containerlabMode?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  wslDistro?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  containerlabBin?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  dockerBin?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  labsRoot?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  isDefault?: Prisma.BoolFilter<"DeviceProviders"> | boolean
   status?: Prisma.StringFilter<"DeviceProviders"> | string
   isTemporary?: Prisma.BoolFilter<"DeviceProviders"> | boolean
   insecureTls?: Prisma.BoolFilter<"DeviceProviders"> | boolean
@@ -371,6 +431,12 @@ export type DeviceProvidersOrderByWithAggregationInput = {
   serialBaudrate?: Prisma.SortOrderInput | Prisma.SortOrder
   username?: Prisma.SortOrderInput | Prisma.SortOrder
   password?: Prisma.SortOrderInput | Prisma.SortOrder
+  containerlabMode?: Prisma.SortOrderInput | Prisma.SortOrder
+  wslDistro?: Prisma.SortOrderInput | Prisma.SortOrder
+  containerlabBin?: Prisma.SortOrderInput | Prisma.SortOrder
+  dockerBin?: Prisma.SortOrderInput | Prisma.SortOrder
+  labsRoot?: Prisma.SortOrderInput | Prisma.SortOrder
+  isDefault?: Prisma.SortOrder
   status?: Prisma.SortOrder
   isTemporary?: Prisma.SortOrder
   insecureTls?: Prisma.SortOrder
@@ -398,6 +464,12 @@ export type DeviceProvidersScalarWhereWithAggregatesInput = {
   serialBaudrate?: Prisma.IntNullableWithAggregatesFilter<"DeviceProviders"> | number | null
   username?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviders"> | string | null
   password?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviders"> | string | null
+  containerlabMode?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviders"> | string | null
+  wslDistro?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviders"> | string | null
+  containerlabBin?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviders"> | string | null
+  dockerBin?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviders"> | string | null
+  labsRoot?: Prisma.StringNullableWithAggregatesFilter<"DeviceProviders"> | string | null
+  isDefault?: Prisma.BoolWithAggregatesFilter<"DeviceProviders"> | boolean
   status?: Prisma.StringWithAggregatesFilter<"DeviceProviders"> | string
   isTemporary?: Prisma.BoolWithAggregatesFilter<"DeviceProviders"> | boolean
   insecureTls?: Prisma.BoolWithAggregatesFilter<"DeviceProviders"> | boolean
@@ -417,6 +489,12 @@ export type DeviceProvidersCreateInput = {
   serialBaudrate?: number | null
   username?: string | null
   password?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
+  isDefault?: boolean
   status?: string
   isTemporary?: boolean
   insecureTls?: boolean
@@ -438,6 +516,12 @@ export type DeviceProvidersUncheckedCreateInput = {
   serialBaudrate?: number | null
   username?: string | null
   password?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
+  isDefault?: boolean
   status?: string
   isTemporary?: boolean
   insecureTls?: boolean
@@ -459,6 +543,12 @@ export type DeviceProvidersUpdateInput = {
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   isTemporary?: Prisma.BoolFieldUpdateOperationsInput | boolean
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -480,6 +570,12 @@ export type DeviceProvidersUncheckedUpdateInput = {
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   isTemporary?: Prisma.BoolFieldUpdateOperationsInput | boolean
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -501,6 +597,12 @@ export type DeviceProvidersCreateManyInput = {
   serialBaudrate?: number | null
   username?: string | null
   password?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
+  isDefault?: boolean
   status?: string
   isTemporary?: boolean
   insecureTls?: boolean
@@ -520,6 +622,12 @@ export type DeviceProvidersUpdateManyMutationInput = {
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   isTemporary?: Prisma.BoolFieldUpdateOperationsInput | boolean
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -538,6 +646,12 @@ export type DeviceProvidersUncheckedUpdateManyInput = {
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   isTemporary?: Prisma.BoolFieldUpdateOperationsInput | boolean
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -557,6 +671,12 @@ export type DeviceProvidersCountOrderByAggregateInput = {
   serialBaudrate?: Prisma.SortOrder
   username?: Prisma.SortOrder
   password?: Prisma.SortOrder
+  containerlabMode?: Prisma.SortOrder
+  wslDistro?: Prisma.SortOrder
+  containerlabBin?: Prisma.SortOrder
+  dockerBin?: Prisma.SortOrder
+  labsRoot?: Prisma.SortOrder
+  isDefault?: Prisma.SortOrder
   status?: Prisma.SortOrder
   isTemporary?: Prisma.SortOrder
   insecureTls?: Prisma.SortOrder
@@ -581,6 +701,12 @@ export type DeviceProvidersMaxOrderByAggregateInput = {
   serialBaudrate?: Prisma.SortOrder
   username?: Prisma.SortOrder
   password?: Prisma.SortOrder
+  containerlabMode?: Prisma.SortOrder
+  wslDistro?: Prisma.SortOrder
+  containerlabBin?: Prisma.SortOrder
+  dockerBin?: Prisma.SortOrder
+  labsRoot?: Prisma.SortOrder
+  isDefault?: Prisma.SortOrder
   status?: Prisma.SortOrder
   isTemporary?: Prisma.SortOrder
   insecureTls?: Prisma.SortOrder
@@ -600,6 +726,12 @@ export type DeviceProvidersMinOrderByAggregateInput = {
   serialBaudrate?: Prisma.SortOrder
   username?: Prisma.SortOrder
   password?: Prisma.SortOrder
+  containerlabMode?: Prisma.SortOrder
+  wslDistro?: Prisma.SortOrder
+  containerlabBin?: Prisma.SortOrder
+  dockerBin?: Prisma.SortOrder
+  labsRoot?: Prisma.SortOrder
+  isDefault?: Prisma.SortOrder
   status?: Prisma.SortOrder
   isTemporary?: Prisma.SortOrder
   insecureTls?: Prisma.SortOrder
@@ -724,6 +856,12 @@ export type DeviceProvidersCreateWithoutTopologyInput = {
   serialBaudrate?: number | null
   username?: string | null
   password?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
+  isDefault?: boolean
   status?: string
   isTemporary?: boolean
   insecureTls?: boolean
@@ -744,6 +882,12 @@ export type DeviceProvidersUncheckedCreateWithoutTopologyInput = {
   serialBaudrate?: number | null
   username?: string | null
   password?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
+  isDefault?: boolean
   status?: string
   isTemporary?: boolean
   insecureTls?: boolean
@@ -792,6 +936,12 @@ export type DeviceProvidersScalarWhereInput = {
   serialBaudrate?: Prisma.IntNullableFilter<"DeviceProviders"> | number | null
   username?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
   password?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  containerlabMode?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  wslDistro?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  containerlabBin?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  dockerBin?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  labsRoot?: Prisma.StringNullableFilter<"DeviceProviders"> | string | null
+  isDefault?: Prisma.BoolFilter<"DeviceProviders"> | boolean
   status?: Prisma.StringFilter<"DeviceProviders"> | string
   isTemporary?: Prisma.BoolFilter<"DeviceProviders"> | boolean
   insecureTls?: Prisma.BoolFilter<"DeviceProviders"> | boolean
@@ -811,6 +961,12 @@ export type DeviceProvidersCreateWithoutCronJobsInput = {
   serialBaudrate?: number | null
   username?: string | null
   password?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
+  isDefault?: boolean
   status?: string
   isTemporary?: boolean
   insecureTls?: boolean
@@ -831,6 +987,12 @@ export type DeviceProvidersUncheckedCreateWithoutCronJobsInput = {
   serialBaudrate?: number | null
   username?: string | null
   password?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
+  isDefault?: boolean
   status?: string
   isTemporary?: boolean
   insecureTls?: boolean
@@ -867,6 +1029,12 @@ export type DeviceProvidersUpdateWithoutCronJobsInput = {
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   isTemporary?: Prisma.BoolFieldUpdateOperationsInput | boolean
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -887,6 +1055,12 @@ export type DeviceProvidersUncheckedUpdateWithoutCronJobsInput = {
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   isTemporary?: Prisma.BoolFieldUpdateOperationsInput | boolean
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -907,6 +1081,12 @@ export type DeviceProvidersCreateWithoutCronJobDevicesInput = {
   serialBaudrate?: number | null
   username?: string | null
   password?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
+  isDefault?: boolean
   status?: string
   isTemporary?: boolean
   insecureTls?: boolean
@@ -927,6 +1107,12 @@ export type DeviceProvidersUncheckedCreateWithoutCronJobDevicesInput = {
   serialBaudrate?: number | null
   username?: string | null
   password?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
+  isDefault?: boolean
   status?: string
   isTemporary?: boolean
   insecureTls?: boolean
@@ -963,6 +1149,12 @@ export type DeviceProvidersUpdateWithoutCronJobDevicesInput = {
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   isTemporary?: Prisma.BoolFieldUpdateOperationsInput | boolean
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -983,6 +1175,12 @@ export type DeviceProvidersUncheckedUpdateWithoutCronJobDevicesInput = {
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   isTemporary?: Prisma.BoolFieldUpdateOperationsInput | boolean
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1003,6 +1201,12 @@ export type DeviceProvidersCreateManyTopologyInput = {
   serialBaudrate?: number | null
   username?: string | null
   password?: string | null
+  containerlabMode?: string | null
+  wslDistro?: string | null
+  containerlabBin?: string | null
+  dockerBin?: string | null
+  labsRoot?: string | null
+  isDefault?: boolean
   status?: string
   isTemporary?: boolean
   insecureTls?: boolean
@@ -1021,6 +1225,12 @@ export type DeviceProvidersUpdateWithoutTopologyInput = {
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   isTemporary?: Prisma.BoolFieldUpdateOperationsInput | boolean
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1041,6 +1251,12 @@ export type DeviceProvidersUncheckedUpdateWithoutTopologyInput = {
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   isTemporary?: Prisma.BoolFieldUpdateOperationsInput | boolean
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1061,6 +1277,12 @@ export type DeviceProvidersUncheckedUpdateManyWithoutTopologyInput = {
   serialBaudrate?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   username?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   password?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wslDistro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  containerlabBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  dockerBin?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  labsRoot?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   isTemporary?: Prisma.BoolFieldUpdateOperationsInput | boolean
   insecureTls?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1119,6 +1341,12 @@ export type DeviceProvidersSelect<ExtArgs extends runtime.Types.Extensions.Inter
   serialBaudrate?: boolean
   username?: boolean
   password?: boolean
+  containerlabMode?: boolean
+  wslDistro?: boolean
+  containerlabBin?: boolean
+  dockerBin?: boolean
+  labsRoot?: boolean
+  isDefault?: boolean
   status?: boolean
   isTemporary?: boolean
   insecureTls?: boolean
@@ -1142,6 +1370,12 @@ export type DeviceProvidersSelectCreateManyAndReturn<ExtArgs extends runtime.Typ
   serialBaudrate?: boolean
   username?: boolean
   password?: boolean
+  containerlabMode?: boolean
+  wslDistro?: boolean
+  containerlabBin?: boolean
+  dockerBin?: boolean
+  labsRoot?: boolean
+  isDefault?: boolean
   status?: boolean
   isTemporary?: boolean
   insecureTls?: boolean
@@ -1162,6 +1396,12 @@ export type DeviceProvidersSelectUpdateManyAndReturn<ExtArgs extends runtime.Typ
   serialBaudrate?: boolean
   username?: boolean
   password?: boolean
+  containerlabMode?: boolean
+  wslDistro?: boolean
+  containerlabBin?: boolean
+  dockerBin?: boolean
+  labsRoot?: boolean
+  isDefault?: boolean
   status?: boolean
   isTemporary?: boolean
   insecureTls?: boolean
@@ -1182,6 +1422,12 @@ export type DeviceProvidersSelectScalar = {
   serialBaudrate?: boolean
   username?: boolean
   password?: boolean
+  containerlabMode?: boolean
+  wslDistro?: boolean
+  containerlabBin?: boolean
+  dockerBin?: boolean
+  labsRoot?: boolean
+  isDefault?: boolean
   status?: boolean
   isTemporary?: boolean
   insecureTls?: boolean
@@ -1190,7 +1436,7 @@ export type DeviceProvidersSelectScalar = {
   topologyId?: boolean
 }
 
-export type DeviceProvidersOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "typeDevice" | "protocol" | "host" | "port" | "serialPort" | "serialBaudrate" | "username" | "password" | "status" | "isTemporary" | "insecureTls" | "createdAt" | "updatedAt" | "topologyId", ExtArgs["result"]["deviceProviders"]>
+export type DeviceProvidersOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "typeDevice" | "protocol" | "host" | "port" | "serialPort" | "serialBaudrate" | "username" | "password" | "containerlabMode" | "wslDistro" | "containerlabBin" | "dockerBin" | "labsRoot" | "isDefault" | "status" | "isTemporary" | "insecureTls" | "createdAt" | "updatedAt" | "topologyId", ExtArgs["result"]["deviceProviders"]>
 export type DeviceProvidersInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   topology?: boolean | Prisma.DeviceProviders$topologyArgs<ExtArgs>
   cronJobs?: boolean | Prisma.DeviceProviders$cronJobsArgs<ExtArgs>
@@ -1222,6 +1468,12 @@ export type $DeviceProvidersPayload<ExtArgs extends runtime.Types.Extensions.Int
     serialBaudrate: number | null
     username: string | null
     password: string | null
+    containerlabMode: string | null
+    wslDistro: string | null
+    containerlabBin: string | null
+    dockerBin: string | null
+    labsRoot: string | null
+    isDefault: boolean
     status: string
     isTemporary: boolean
     insecureTls: boolean
@@ -1664,6 +1916,12 @@ export interface DeviceProvidersFieldRefs {
   readonly serialBaudrate: Prisma.FieldRef<"DeviceProviders", 'Int'>
   readonly username: Prisma.FieldRef<"DeviceProviders", 'String'>
   readonly password: Prisma.FieldRef<"DeviceProviders", 'String'>
+  readonly containerlabMode: Prisma.FieldRef<"DeviceProviders", 'String'>
+  readonly wslDistro: Prisma.FieldRef<"DeviceProviders", 'String'>
+  readonly containerlabBin: Prisma.FieldRef<"DeviceProviders", 'String'>
+  readonly dockerBin: Prisma.FieldRef<"DeviceProviders", 'String'>
+  readonly labsRoot: Prisma.FieldRef<"DeviceProviders", 'String'>
+  readonly isDefault: Prisma.FieldRef<"DeviceProviders", 'Boolean'>
   readonly status: Prisma.FieldRef<"DeviceProviders", 'String'>
   readonly isTemporary: Prisma.FieldRef<"DeviceProviders", 'Boolean'>
   readonly insecureTls: Prisma.FieldRef<"DeviceProviders", 'Boolean'>

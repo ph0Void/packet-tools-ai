@@ -61,6 +61,7 @@ export const TypeDevice = {
   GNS3: 'GNS3',
   EVE_NG: 'EVE_NG',
   PNETLAB: 'PNETLAB',
+  CONTAINERLAB: 'CONTAINERLAB',
   CISCO: 'CISCO',
   HUAWEI: 'HUAWEI',
   JUNIPER: 'JUNIPER',
@@ -136,3 +137,12 @@ export const ReportStatus = {
 } as const
 
 export type ReportStatus = (typeof ReportStatus)[keyof typeof ReportStatus]
+
+
+export const McpTransport = {
+  STDIO: 'STDIO',
+  HTTP: 'HTTP',
+  SSE: 'SSE'
+} as const
+
+export type McpTransport = (typeof McpTransport)[keyof typeof McpTransport]
