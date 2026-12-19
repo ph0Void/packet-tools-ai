@@ -32,11 +32,8 @@ RUN npm run build --workspace=@packet-tools/server
 # Variables públicas del frontend  
 ARG NEXT_PUBLIC_API_URL=http://localhost:7531
 ARG NEXT_PUBLIC_COOKIE_NAME=packet-tools-cookie
-ARG NEXT_PUBLIC_PROYECT_NAME="Packet Tools"
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
-    NEXT_PUBLIC_BACKEND_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_COOKIE_NAME=$NEXT_PUBLIC_COOKIE_NAME \
-    NEXT_PUBLIC_PROYECT_NAME=$NEXT_PUBLIC_PROYECT_NAME \
     NODE_ENV=production
 RUN npm run build --workspace=@packet-tools/web
 
@@ -53,7 +50,6 @@ ENV NODE_ENV=production \
     DATABASE_URL=file:/app/data/packet_tools.db \
     NEXT_PUBLIC_API_URL=http://localhost:7531 \
     NEXT_PUBLIC_COOKIE_NAME=packet-tools-cookie \
-    NEXT_PUBLIC_PROYECT_NAME="Packet Tools" \
     NEXT_TELEMETRY_DISABLED=1
 COPY --from=builder /app ./
 RUN mkdir -p /app/data

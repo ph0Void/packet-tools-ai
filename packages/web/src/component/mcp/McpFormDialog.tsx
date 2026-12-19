@@ -303,9 +303,9 @@ function Contenido({
         <p role="alert" className="text-[11px] text-destructive">
           {t.mcp.form.clearAllSecretsActive}
         </p>
-      ) : (
+      ) : server ? (
         <p className="text-[11px] text-muted-foreground">{t.mcp.form.secretHint}</p>
-      )}
+      ) : null}
     </div>
   );
 
@@ -392,7 +392,6 @@ function Contenido({
     {
       id: "mcp-auto-load",
       titulo: t.mcp.form.autoLoad,
-      pista: t.mcp.form.autoLoadHint,
       valor: autoLoad,
       alCambiar: setAutoLoad,
       campo: "autoLoad",
@@ -400,7 +399,6 @@ function Contenido({
     {
       id: "mcp-auto-approve",
       titulo: t.mcp.form.autoApprove,
-      pista: t.mcp.form.autoApproveHint,
       valor: autoApprove,
       alCambiar: setAutoApprove,
       campo: "autoApprove",
@@ -408,7 +406,6 @@ function Contenido({
     {
       id: "mcp-enabled",
       titulo: t.mcp.form.enabled,
-      pista: t.mcp.form.enabledHint,
       valor: enabled,
       alCambiar: setEnabled,
       campo: "enabled",
@@ -510,11 +507,8 @@ function Contenido({
 
           {server && (
             <p className="text-[11px] text-muted-foreground">
-              {t.mcp.form.slugLabel}{" "}
-              <code className="font-mono">@mcp:{server.slug}</code>.{" "}
-              {t.mcp.form.slugHintStart}{" "}
+              {t.mcp.form.slugLabel}:{" "}
               <code className="font-mono">@mcp:{server.slug}</code>
-              {t.mcp.form.slugHintEnd}
             </p>
           )}
 
@@ -613,14 +607,11 @@ function Contenido({
             {interruptores.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-border/60 p-3"
+                className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2"
               >
-                <div>
-                  <p id={`${item.id}-label`} className="text-sm font-medium">
-                    {item.titulo}
-                  </p>
-                  <p className="text-xs text-muted-foreground">{item.pista}</p>
-                </div>
+                <p id={`${item.id}-label`} className="text-sm font-medium">
+                  {item.titulo}
+                </p>
                 <Switch
                   checked={item.valor}
                   onCheckedChange={item.alCambiar}

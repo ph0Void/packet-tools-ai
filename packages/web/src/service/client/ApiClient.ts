@@ -2,8 +2,7 @@ import { getAuthHeader } from "@/service/client/CookieService";
 import { getDictionary } from "@/i18n";
 import { LOCALE_COOKIE } from "@/i18n/types";
 import { playSound } from "@/lib/sounds/playSound";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "";
+import { serverBackendUrl } from "@/service/serverBackendUrl";
 
 const isEnglishLocale = () =>
   typeof document !== "undefined" &&
@@ -33,7 +32,7 @@ export async function api<T = unknown>(
       headers.set("Content-Type", "application/json");
     }
 
-    const res = await fetch(`${BASE_URL}${path}`, {
+    const res = await fetch(`${serverBackendUrl()}${path}`, {
       ...init,
       headers,
       cache: "no-store",

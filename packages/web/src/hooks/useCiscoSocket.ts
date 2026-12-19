@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { io, type Socket } from "socket.io-client";
+import { backendUrl } from "@/service/client/BackendUrl";
 
 type ConnectionStatus = "connecting" | "connected" | "disconnected";
 
@@ -16,7 +17,7 @@ let socket: Socket | null = null;
 
 export function getSocket(): Socket {
   if (!socket) {
-    socket = io(process.env.NEXT_PUBLIC_BACKEND_URL, {
+    socket = io(backendUrl(), {
       withCredentials: true,
       autoConnect: true,
     });

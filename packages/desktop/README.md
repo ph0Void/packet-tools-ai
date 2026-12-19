@@ -13,8 +13,8 @@ Aplicación de escritorio de **Packet Tools**: empaqueta el backend, el frontend
 
 | Detalle | Valor |
 | --- | --- |
-| Requisitos | Windows 10/11 (x64); puertos `7531` y `3090` libres |
-| Servicios | Backend en `http://localhost:7531` y frontend en `http://localhost:3090` |
+| Requisitos | Windows 10/11 (x64); sin puerto obligatorio: backend y frontend prefieren `7531`/`3090` y toman el siguiente libre si están ocupados |
+| Servicios | Backend en `http://localhost:7531` o siguiente libre; frontend en `http://localhost:3090` o siguiente libre (URL real impresa). El puerto web proxifica `/api` y `/socket.io` al backend real; el cliente resuelve la URL del backend en runtime vía `PACKET_TOOLS_BACKEND_URL` |
 | Datos y configuración | `%APPDATA%\Packet Tools` (base de datos, `uploads/`, `logs/` y secreto JWT generado automáticamente) |
 | Otras plataformas | El mismo pipeline genera `AppImage` y `.deb` para Linux |
 
@@ -45,6 +45,7 @@ Los artefactos quedan en `packages/desktop/dist/`. El proceso descarga Electron,
 
 ## Solución de problemas
 
-- **"El puerto ya está en uso"**: cierra el programa que ocupe el `7531` o el `3090` (otro Packet Tools, un dev con `npm run dev`) y vuelve a abrir la aplicación.
+- **"El puerto ya está en uso"**: en la app de escritorio no hace falta cerrar nada: backend y frontend prefieren `7531`/`3090` y, si están ocupados, el lanzador toma el siguiente libre (el cambio del backend se registra en el log) y abre la URL impresa. El desarrollo con `npm run dev` sí usa los puertos del `.env` fijos: libera el puerto o exporta otro `SERVER_PORT`/`PORT`.
+- **La extensión de Packet Tracer no conecta**: apunta a `127.0.0.1:7531`; si el backend tomó otro puerto, la integración la conserva la instancia que quedó en `7531` (normalmente la primera) y no hay autodetección.
 - **La ventana muestra "No se pudo cargar la interfaz"**: el frontend no terminó de arrancar; revisa el log correspondiente en `%APPDATA%\Packet Tools\logs\` (`server.log`, `web.log`, `bootstrap.log`).
 - **Chat con "Autenticación requerida" o terminal en "Conectando…"**: abre siempre la aplicación desde su propia ventana (va por `localhost`); no la sustituyas por `127.0.0.1` en el navegador, la cookie de sesión no se enviaría.

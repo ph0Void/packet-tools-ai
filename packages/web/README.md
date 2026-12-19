@@ -59,7 +59,6 @@ Todas las variables viven en el `.env` de la raíz del monorepo (se carga con `d
 | `PORT` | Puerto del frontend | `3090` |
 | `NEXT_PUBLIC_API_URL` | URL base del backend; alimenta el rewrite de `/api` y `NEXT_PUBLIC_BACKEND_URL` | `http://localhost:7531` |
 | `NEXT_PUBLIC_COOKIE_NAME` | Nombre de la cookie de sesión | `packet-tools-cookie` |
-| `NEXT_PUBLIC_PROYECT_NAME` | Nombre visible del proyecto | `Packet Tools` |
 | `VERSION` | Versión mostrada en la interfaz | `1.2.0` |
 | `NODE_ENV` | Entorno de ejecución; el `.env` raíz usa `development` | `development` |
 

@@ -2,12 +2,18 @@
 
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { APP_PACKAGE, DOCS_URL, MCP_NPX_ARGS, RELEASES_URL, ROOT_PACKAGE } from "./config.mjs";
 import { configureAgent, listAgents, resultDetail, resultIcon } from "./lib/agents.mjs";
+import {
+  appInstallCommand,
+  appStartHint,
+  detectApp,
+  findInstalledApp,
+  installManagedApp,
+} from "./lib/app.mjs";
 import {
   renderBanner,
   renderHelp,
@@ -16,7 +22,8 @@ import {
 import { getLang, isLang, loadLang, saveLang, setLang, t } from "./lib/i18n.mjs";
 import { openUrl } from "./lib/open.mjs";
 import { askChoice, askMultiSelect, closePrompts, supportsInteractive } from "./lib/prompt.mjs";
-import { runUpdate } from "./lib/update.mjs";
+import { checkForMenuUpdates, detectMode, runUpdate } from "./lib/update.mjs";
+import { installCommandFor, primaryBinName } from "./lib/version.mjs";
 import {
   PALETTE,
   accent,
@@ -34,7 +41,6 @@ import {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, "..");
 const MCP_COMMAND_LINE = `npx ${MCP_NPX_ARGS.join(" ")}`;
-const APP_COMMAND_LINE = `npx -y --package=${APP_PACKAGE} packet-tools-ai-app`;
 const LANGUAGE_QUESTION = "Selecciona idioma / Select language:";
 
 const SIGNAL_CODES = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
@@ -140,27 +146,42 @@ async function flowWeb() {
     }
     console.log(t("web.launcher.missing", { path: custom }));
   }
-  let installedLauncher = null;
-  try {
-    const require = createRequire(import.meta.url);
-    const appPackageJson = require.resolve(`${APP_PACKAGE}/package.json`);
-    const candidate = path.join(path.dirname(appPackageJson), "bin", "launch.mjs");
-    if (existsSync(candidate)) installedLauncher = candidate;
-  } catch {}
-  if (installedLauncher) {
-    console.log(t("web.starting"));
-    const { code } = await spawnInherit(process.execPath, [installedLauncher]);
-    return code;
+
+  let app = detectApp();
+  if (!app) {
+    const manual = appInstallCommand("fallback");
+    console.log(t("web.installing", { package: APP_PACKAGE }));
+    const result = await installManagedApp({ tag: "latest" });
+    app = findInstalledApp();
+    if (result.code !== 0 || !app) {
+      console.log(t("web.installFailed", { command: manual }));
+      return typeof result.code === "number" && result.code !== 0 ? result.code : 1;
+    }
+    console.log(
+      t("web.installed", {
+        kind: app.kind,
+        dir: app.packageDir,
+        version: app.version ?? t("update.versionUnknown"),
+      }),
+    );
+    const mode = detectMode(packageRoot);
+    const binName = primaryBinName(packageRoot);
+    console.log(t("web.launchHint", { command: appStartHint(mode, { binName }) }));
+    if (mode !== "global") {
+      console.log(
+        t("web.shortCommandHint", {
+          install: installCommandFor("global"),
+          command: appStartHint("global", { binName }),
+        }),
+      );
+    }
   }
-  console.log(t("web.npx", { package: APP_PACKAGE }));
-  const { code } = await spawnInherit(
-    "npx",
-    ["-y", `--package=${APP_PACKAGE}`, "packet-tools-ai-app"],
-    { shell: process.platform === "win32" },
-  );
+
+  console.log(t("web.starting"));
+  const { code } = await spawnInherit(process.execPath, [app.launcher]);
   if (code !== 0) {
-    console.log(t("web.notPublished", { command: APP_COMMAND_LINE }));
-    return 1;
+    console.log(t("web.startFailed", { code, command: appInstallCommand("fallback") }));
+    return code;
   }
   return 0;
 }
@@ -232,6 +253,13 @@ function flowMcpServer() {
 export async function runMenu() {
   const version = readVersion();
   process.stdout.write(renderBanner({ version, showLinks: true }));
+
+  const canCheckUpdates =
+    !process.env.PACKET_TOOLS_NO_UPDATE_CHECK &&
+    !process.env.CI &&
+    (supportsInteractive() || process.env.PACKET_TOOLS_UPDATE_CHECK === "1");
+  const updateCheck = canCheckUpdates ? checkForMenuUpdates({ packageRoot }) : null;
+
   const lang = await askChoice(
     LANGUAGE_QUESTION,
     [
@@ -247,10 +275,24 @@ export async function runMenu() {
   setLang(lang);
   saveLang(lang);
   console.log("");
+
+  const available = updateCheck ? await updateCheck : null;
+  if (available?.updateAvailable) {
+    console.log(warning(t("menu.notice.root", { version: available.latest })));
+  }
+  if (available?.app?.updateAvailable) {
+    console.log(warning(t("menu.notice.app", { version: available.app.latest })));
+  }
+
   if (supportsInteractive()) {
     process.stdout.write(renderSection(t("menu.question"), t("menu.question.hint")));
     console.log("");
   }
+  const updateHint = available?.updateAvailable
+    ? t("menu.update.hint.available", { version: available.latest })
+    : available?.app?.updateAvailable
+      ? t("menu.update.hint.appAvailable", { version: available.app.latest })
+      : t("menu.update.hint");
   const choice = await askChoice(
     t("menu.question"),
     [
@@ -269,6 +311,7 @@ export async function runMenu() {
         label: t("menu.desktop.label"),
         hint: t("menu.desktop.hint"),
       },
+      { value: "update", label: t("menu.update.label"), hint: updateHint },
       { value: "exit", label: t("menu.exit.label"), hint: t("menu.exit.hint") },
     ],
     { defaultValue: "exit" },
@@ -280,6 +323,7 @@ export async function runMenu() {
   if (choice === "web") return flowWeb();
   if (choice === "mcp") return flowMcp();
   if (choice === "desktop") return flowDesktop();
+  if (choice === "update") return runUpdate({ args: [], packageRoot });
   console.log(t("menu.goodbye"));
   return 0;
 }

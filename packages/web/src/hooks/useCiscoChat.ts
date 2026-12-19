@@ -16,6 +16,7 @@ import { useChatStore } from "@/store/chatStore";
 import { interp } from "@/i18n/interp";
 import { useT } from "@/hooks/useT";
 import type { LineasTailTerminal } from "@/store/terminal.store";
+import { backendUrl } from "@/service/client/BackendUrl";
 
 export type ChatRole = "user" | "assistant";
 export type ChatAttachmentType = "IMAGE" | "DOCUMENT";
@@ -921,10 +922,7 @@ export async function streamChatMessage(
   options: StreamChatOptions = {},
   t: ReturnType<typeof useT>,
 ): Promise<void> {
-  const apiBase = (process.env.NEXT_PUBLIC_BACKEND_URL ?? "").replace(
-    /\/+$/,
-    "",
-  );
+  const apiBase = backendUrl();
   const mensajeUsuarioId = options.retry?.mensajeUsuarioId;
   const ruta = mensajeUsuarioId
     ? `${apiBase}/api/chats/${chatId}/messages/${encodeURIComponent(mensajeUsuarioId)}/retry`
@@ -1393,10 +1391,7 @@ export function useAgentChat() {
       const chatId = useChatStore.getState().activeChatId;
       if (chatId) {
         void fetch(
-          urlCancelarTurno(
-            process.env.NEXT_PUBLIC_BACKEND_URL ?? "",
-            chatId,
-          ),
+          urlCancelarTurno(backendUrl(), chatId),
           opcionesCancelacionTurno(),
         ).catch(() => undefined);
       }
@@ -1493,10 +1488,7 @@ export async function sendApprovalDecision(
   t: ReturnType<typeof useT>,
 ): Promise<{ success: boolean; message: string; decision?: ApprovalDecision }> {
   try {
-    const apiBase = (process.env.NEXT_PUBLIC_BACKEND_URL ?? "").replace(
-      /\/+$/,
-      "",
-    );
+    const apiBase = backendUrl();
     const res = await fetch(`${apiBase}/api/chats/approvals/${approvalId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

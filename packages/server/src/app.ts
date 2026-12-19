@@ -27,9 +27,28 @@ function origenesPermitidos(): string[] {
   return crudo.split(",").map((o) => o.trim()).filter(Boolean);
 }
 
+/**
+ * Detecta orígenes de bucle local (localhost, 127.0.0.1, ::1) en cualquier puerto y con
+ * protocolo http/https. El frontend (Next standalone) puede arrancar en un puerto libre
+ * distinto de 3090, así que el puerto no se restringe.
+ */
+function esOrigenLocal(origin: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+  const host = url.hostname;
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+}
+
 function origenPermitido(origin: string | undefined): boolean {
   if (!origin) return true;
-  return origenesPermitidos().includes(origin);
+  const permitidos = origenesPermitidos();
+  if (permitidos.includes("*") || permitidos.includes(origin)) return true;
+  return esOrigenLocal(origin);
 }
 
 app.use(
@@ -43,7 +62,7 @@ app.use(
 );
 
 app.use((req, res, next) => {
-  if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method) && req.headers.origin && !origenesPermitidos().includes(String(req.headers.origin))) {
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method) && req.headers.origin && !origenPermitido(String(req.headers.origin))) {
     return res.status(403).json({ success: false, message: "Origen no permitido" });
   }
   next();

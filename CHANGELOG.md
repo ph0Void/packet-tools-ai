@@ -2,6 +2,23 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.3.12 — 2026-12-18
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.12.
+
+- **Dynamic backend and frontend ports**: the npm web app launcher, the desktop app and the development scripts (`npm run dev`, `dev:web`, `dev:server`) now pick the next free port for the backend (starting at 7531) as well as for the frontend (starting at 3090), using the `.env`/environment values as preferences. Development also rewires `NEXT_PUBLIC_API_URL`/`PACKET_TOOLS_BACKEND_URL`, uses a per-port Next `distDir` and lets `dev:web` reuse the running dev backend. In the packaged apps, the Next standalone server runs on an internal ephemeral port behind a streaming HTTP proxy that forwards `/api` and `/socket.io` to the real backend.
+- **Runtime backend URL**: `PACKET_TOOLS_BACKEND_URL` and `window.__PACKET_TOOLS_RUNTIME__` propagate the chosen backend port to server actions, SSE, HITL approvals, autonomous mode and Socket.IO, while dev and manual builds keep the `NEXT_PUBLIC_BACKEND_URL` (7531) fallback.
+- **App inner-port behind the scenes**: the backend still prefers 7531 and the frontend still prefers 3090, so single-instance setups and the Packet Tracer extension keep working unchanged.
+
+## v1.3.11 — 2026-12-18
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.11.
+
+- **Web app launcher self-heals native ABI mismatches**: `@packet-tools-ai/app` checks `better-sqlite3` before boot and runs `npm rebuild better-sqlite3` automatically when the binary was compiled for another Node version (common after upgrading Node with an npx cache), then retries.
+- **Persistent web install and updater**: the CLI installs the web app persistently in `~/.packet-tools/app-runtime` when missing, prints the configured relaunch command, and `update` now detects and updates the installed web app (root and app use their own npm tag). `update --json` includes an `app` object.
+- **Update menu and version notice**: the interactive menu adds an **Update** option and warns when a newer root or web app version is available on npm.
+- **Dynamic frontend port and local CORS**: the backend stays on 7531 while the web frontend (npm app and desktop) takes 3090 or the next free port; the backend accepts local `localhost`/`127.0.0.1`/`::1` origins on any port while external origins remain blocked unless listed in `CORS_ORIGINS`.
+
 ## v1.3.10 — 2026-12-18
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.10.

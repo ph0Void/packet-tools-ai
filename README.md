@@ -37,13 +37,17 @@ npm i -g @packet-tools-ai/root   # instala los binarios packet-tools-ai y packet
 packet-tools-ai                  # abre el menú
 ```
 
-El comando pide primero el idioma (**Español** / **English**), lo recuerda en `~/.packet-tools/preferences.json` (por defecto, español) y después abre un menú con tres opciones. El menú se maneja con las **flechas** (`↑` / `↓`), se elige con **Enter** y se cancela con `Ctrl+C`; la opción múltiple del MCP se marca con **Espacio** (aparece una `x`), `A` marca todas y **Enter** confirma:
+El comando pide primero el idioma (**Español** / **English**), lo recuerda en `~/.packet-tools/preferences.json` (por defecto, español) y después abre un menú con cinco opciones: **Web**, **MCP**, **Desktop**, **Actualizar** y **Salir**. El menú se maneja con las **flechas** (`↑` / `↓`), se elige con **Enter** y se cancela con `Ctrl+C`; la opción múltiple del MCP se marca con **Espacio** (aparece una `x`), `A` marca todas y **Enter** confirma:
 
-| Opción      | Qué hace                                                                                                                                                                                                 |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Web**     | Instala y arranca la aplicación completa (backend + frontend) y abre el navegador en `http://localhost:3090`. Usa el paquete [`@packet-tools-ai/app`](https://www.npmjs.com/package/@packet-tools-ai/app). |
-| **MCP**     | Configura el servidor MCP en tus agentes de código: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code y Codex CLI. Cuenta con 155 herramientas MCP agrupadas en 11 dominios.       |
-| **Desktop** | Abre la página de [Releases](https://github.com/ph0Void/packet-tools-ai/releases) para descargar el instalador de Windows; Linux disponible como AppImage / `.deb`.                                        |
+| Opción        | Qué hace                                                                                                                                                                                                 |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Web**       | Instala la app de forma persistente en `~/.packet-tools/app-runtime` (si aún no está) y arranca la aplicación completa (backend + frontend), abriendo el navegador en la URL impresa (`http://localhost:3090` o el siguiente puerto libre). Usa [`@packet-tools-ai/app`](https://www.npmjs.com/package/@packet-tools-ai/app). |
+| **MCP**       | Configura el servidor MCP en tus agentes de código: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code y Codex CLI. Cuenta con 155 herramientas MCP agrupadas en 11 dominios.       |
+| **Desktop**   | Abre la página de [Releases](https://github.com/ph0Void/packet-tools-ai/releases) para descargar el instalador de Windows; Linux disponible como AppImage / `.deb`.                                        |
+| **Actualizar** | Ejecuta el mismo flujo que `packet-tools-ai update` (con confirmación): actualiza el paquete raíz y la app web instalada.                                                                              |
+| **Salir**      | Cierra el instalador.                                                                                                                                                                                    |
+
+Tras instalar la app desde el menú **Web**, el CLI imprime el comando para relanzarla (`packet-tools-ai --web`, o su equivalente con `npx` si no está en global, con la sugerencia `npm install -g @packet-tools-ai/root` para usar el comando corto).
 
 Opciones del instalador:
 
@@ -54,6 +58,9 @@ Opciones del instalador:
 - `--help` / `--version`: muestran la ayuda o la versión.
 - `PACKET_TOOLS_LANG=es|en`: variable de entorno equivalente a `--lang`.
 - `PACKET_TOOLS_NO_TUI=1`: fuerza el modo de texto (números + Enter) aunque haya terminal.
+- `PACKET_TOOLS_NO_UPDATE_CHECK=1`: desactiva la comprobación de actualizaciones al abrir el menú (también se desactiva con `CI`).
+
+Al abrir el menú se comprueba si hay una versión nueva en npm (también de la app web instalada) y se muestra un aviso si existe. La comprobación no bloquea más de ~2 s y puedes desactivarla con `PACKET_TOOLS_NO_UPDATE_CHECK=1`.
 
 Si solo quieres una de las dos piezas, sin menú:
 
@@ -76,7 +83,7 @@ Hay cuatro formas de instalar Packet Tools. Elige la que corresponda a lo que ne
 ### Requisitos comunes
 
 - **Node.js 22.12 o superior** (LTS recomendado: 24) y **npm 10+**. Comprueba con `node -v` y `npm -v`. AI SDK 7 es ESM-only y se carga desde CommonJS con `require(esm)`, que exige Node 22.12+.
-- **Puertos `7531`** (API) y **`3090`** (web) libres. Si están ocupados puedes cambiarlos: `SERVER_PORT` y `PORT` en la app web, o el `.env` en el código fuente.
+- **Puertos `7531` (API) y `3090` (frontend) preferidos**: en la app web y el escritorio, si un puerto está ocupado el lanzador toma el siguiente libre (el cambio del backend se registra en el log) e imprime la URL real, que se abre en el navegador. Lo mismo aplica en desarrollo: `npm run dev`, `dev:web` y `dev:server` usan `SERVER_PORT` y `PORT` del `.env`/entorno como puertos preferidos y toman el siguiente libre si están ocupados. Para fijar un preferido, exporta la variable o edita `.env`.
 - **~250 MB de disco** para cachear la app web. El instalador de escritorio no necesita Node.js.
 - Conexión a internet la primera vez (descarga de paquetes desde npm).
 
@@ -102,13 +109,13 @@ Usa `↑` / `↓` para mover el cursor y `Enter` para confirmar. En la lista de 
 
 | Opción | Qué ocurre |
 | --- | --- |
-| **Web** | Descarga `@packet-tools-ai/app`, arranca backend y frontend, y abre `http://localhost:3090`. Los datos quedan en `~/.packet-tools/app`. Se detiene con `Ctrl+C`. |
+| **Web** | Instala `@packet-tools-ai/app` de forma persistente en `~/.packet-tools/app-runtime` (si aún no está instalada), arranca backend y frontend y abre la URL impresa (`http://localhost:3090` o el siguiente puerto libre). Los datos quedan en `~/.packet-tools/app`. Se detiene con `Ctrl+C`. |
 | **MCP** | Muestra los agentes detectados, escribe su configuración y deja el servidor listo para usar. |
 | **Desktop** | Abre la página de [Releases](https://github.com/ph0Void/packet-tools-ai/releases) para descargar el instalador de Windows. |
 
 Si prefieres saltarte el menú, usa los atajos: `--web`, `--mcp`, `--desktop`, `--mcp-server`, `--lang es|en`, `--no-color`, `--help` y `--version` (`-v`).
 
-**Mantener el instalador al día.** `update` consulta npm, detecta si el paquete está instalado en global, como dependencia local o ejecutándose con `npx`, y actualiza tras pedir confirmación. Con `npx` no instala nada: imprime el comando con `@latest`.
+**Mantener el instalador al día.** La opción **Actualizar** del menú y `update` ejecutan el mismo flujo: consultan npm, detectan si el paquete está instalado en global, como dependencia local o ejecutándose con `npx`, y actualizan tras pedir confirmación. Con `npx` no instalan nada: imprimen el comando con `@latest`. También reconocen la app web instalada (en `~/.packet-tools/app-runtime` o en global), muestran su versión y la actualizan si hay una nueva; el MCP se actualiza por separado.
 
 ```bash
 packet-tools-ai update          # comprueba y actualiza (pide confirmación)
@@ -118,9 +125,9 @@ packet-tools-ai update --yes    # actualiza sin confirmación
 packet-tools-ai update --pre    # permite una versión prerelease (@next)
 ```
 
-`update --json` (y `update --check --json`) no instala nada: devuelve `{ current, latest, updateAvailable, mode, action }`.
+`update --json` (y `update --check --json`) no instala nada: devuelve `{ current, latest, updateAvailable, mode, action, app }`, donde `app` describe la app web (`{ installed, kind, dir, current, latest, updateAvailable, action }`; `app: null` y `error` si falla la consulta al registro de npm del root).
 
-`update` solo actualiza el paquete raíz; MCP y la app web se actualizan por separado. Si no se puede leer `package.json`, `--version` imprime `0.0.0` y sale con 0. En modo desconocido no instala: muestra el comando y sale con 1; con `--json` informa `action: null` y sale con 0. Las variables `PACKET_TOOLS_REGISTRY_URL`, `PACKET_TOOLS_REGISTRY_TAGS_URL`, `PACKET_TOOLS_NPM_BIN` y `PACKET_TOOLS_INSTALL_TIMEOUT_MS` existen solo para tests/CI.
+`update` actualiza el paquete raíz y también la app web instalada; MCP se actualiza por separado. Si no se puede leer `package.json`, `--version` imprime `0.0.0` y sale con 0. En modo desconocido no instala: muestra el comando y sale con 1; con `--json` informa `action: null` y sale con 0. Las variables `PACKET_TOOLS_REGISTRY_URL`, `PACKET_TOOLS_REGISTRY_TAGS_URL`, `PACKET_TOOLS_NPM_BIN`, `PACKET_TOOLS_INSTALL_TIMEOUT_MS`, `PACKET_TOOLS_APP_REGISTRY_URL`, `PACKET_TOOLS_APP_REGISTRY_TAGS_URL`, `PACKET_TOOLS_APP_RUNTIME_DIR` y `PACKET_TOOLS_GLOBAL_ROOT` existen solo para tests/CI.
 
 **Paso 5 — Inicia sesión** con `admin` / `admin123` y ve a **Configuración** para añadir tu proveedor de IA. Cambia la contraseña si vas a usarlo fuera de tu equipo.
 
@@ -136,7 +143,8 @@ Al arrancar:
 
 - crea los datos (SQLite, `uploads/`, `logs/` y el secreto JWT) en `~/.packet-tools/app`;
 - aplica migraciones y seed automáticamente;
-- levanta la API en `http://localhost:7531` y abre `http://localhost:3090`.
+- si `better-sqlite3` falla por una ABI distinta (típico tras actualizar Node con caché de npx), ejecuta `npm rebuild better-sqlite3` en la instalación y reintenta;
+- levanta la API en `http://localhost:7531` o el siguiente puerto libre (lo registra en el log) y abre el frontend en `http://localhost:3090` o el siguiente libre, excluyendo el del backend (imprime la URL real). El puerto web es un proxy HTTP: reenvía `/api/*` y `/socket.io/*` al backend real y el resto al Next interno, sin bufferizar (streaming y descargas); el backend escucha en su puerto dinámico y el lanzador le pasa esa URL al cliente en runtime.
 
 Variables útiles:
 
@@ -144,10 +152,10 @@ Variables útiles:
 | --- | --- | --- |
 | `PACKET_TOOLS_APP_DATA_DIR` | Carpeta de datos (base SQLite, `uploads/`, `logs/`, JWT) | `~/.packet-tools/app` |
 | `PACKET_TOOLS_NO_OPEN` | `1` = no abre el navegador (modo headless) | desactivado |
-| `SERVER_PORT` | Puerto de la API | `7531` |
-| `PORT` | Puerto del frontend | `3090` |
+| `SERVER_PORT` | Puerto preferido del backend (si está ocupado toma el siguiente libre) | `7531` |
+| `PORT` | Puerto preferido del frontend (si está ocupado toma el siguiente libre) | `3090` |
 
-> Abre siempre la interfaz con `localhost`, nunca con `127.0.0.1`: el backend compila la URL y las cookies están atadas a ese host.
+> Abre siempre la interfaz con `localhost`, nunca con `127.0.0.1`: la URL del backend se resuelve en runtime y la cookie de sesión está atada a ese host.
 
 ### 3. Servidor MCP en tu agente de código
 
@@ -181,11 +189,11 @@ Detalle por cliente (Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code
 ### Verificar la instalación
 
 ```bash
-packet-tools-ai --version                  # 1.3.7
+packet-tools-ai --version                  # 1.3.12
 curl http://localhost:7531/api/health      # {"success":true,...}
 ```
 
-- **Web**: `http://localhost:3090` debe mostrar la pantalla de acceso.
+- **Web**: la URL impresa por el lanzador (por defecto `http://localhost:3090`) debe mostrar la pantalla de acceso.
 - **MCP**: `npx -y @packet-tools-ai/mcp` debe imprimir `MCP server ready (stdio): 155 tools from 11 domains`.
 
 ### Solución de problemas
@@ -193,12 +201,14 @@ curl http://localhost:7531/api/health      # {"success":true,...}
 | Síntoma | Causa y solución |
 | --- | --- |
 | `npm error could not determine executable to run` | Falta `--package=`. Usa `npx -y --package=@packet-tools-ai/root packet-tools-ai`. |
-| `EADDRINUSE` en `7531` o `3090` | Otro proceso usa el puerto (a veces una instancia anterior). Ciérralo o exporta `SERVER_PORT` / `PORT` distintos. |
-| El navegador no abre o la web da error de conexión | Abre `http://localhost:3090` (no `127.0.0.1`) y confirma que el proceso sigue vivo en la terminal. |
+| `EADDRINUSE` en `7531` o `3090` | No hay que cerrar nada: los lanzadores y los scripts de desarrollo (`npm run dev`, `dev:web`, `dev:server`) eligen el siguiente puerto libre desde los preferidos del `.env` (el backend lo registra en el log) e imprimen la URL real. `dev:web` puede lanzarse junto a `npm run dev`: toma el siguiente puerto web y reutiliza el backend activo. Para fijar un preferido, exporta `SERVER_PORT`/`PORT` o edita `.env`. |
+| El navegador no abre o la web da error de conexión | Abre la URL impresa por el lanzador (por defecto `http://localhost:3090`, no `127.0.0.1`) y confirma que el proceso sigue vivo en la terminal. |
+| Error al cargar `better-sqlite3` (ABI) tras actualizar Node | El lanzador ejecuta `npm rebuild better-sqlite3` en la instalación y reintenta automáticamente; si persiste, reinstala la app. |
 | `Packet Tools AI necesita Node >= 22.12` | Actualiza Node.js a 22.12+ (`node -v`) y repite el comando. |
 | La ejecución con `npx` tarda mucho cada vez | Instala en global (`npm i -g @packet-tools-ai/root`) o `npm i -g @packet-tools-ai/app` para evitar la descarga repetida. |
 | El agente no detecta el servidor MCP | Reinicia el agente tras escribir la configuración y revisa que `npx -y @packet-tools-ai/mcp` arranque sin errores. |
 | Los `packet_tracer_*` fallan con `EADDRINUSE` en `7532` | Hay otra instancia del MCP o el backend ocupando el puente. Cierra la otra instancia o define `MCP_BRIDGE_PORT`. |
+| La extensión de Packet Tracer no conecta | La extensión apunta fijamente a `127.0.0.1:7531`. Si el backend tomó otro puerto, la integración la mantiene la instancia que sí quedó en `7531` (normalmente la primera); no hay autodetección. |
 
 ## Descripción
 
@@ -329,7 +339,7 @@ packet-tools-ai/
 │   ├── desktop/                # Instalador de escritorio Electron (NSIS, AppImage, deb; ver packages/desktop/README.md)
 │   └── mcp/                    # Servidor MCP (Model Context Protocol; ver packages/mcp/README.md)
 ├── extension-packetracer/      # Extensión nativa de Cisco Packet Tracer (JavaScript, cliente Socket.IO)
-├── bin/                        # CLI del instalador (menú Web/MCP/Desktop, i18n ES/EN)
+├── bin/                        # CLI del instalador (menú Web/MCP/Desktop/Actualizar/Salir, i18n ES/EN)
 ├── scripts/                    # Verificación del instalador y configuración de MCP
 ├── docs/                       # Guías específicas (containerlab.md, ...)
 ├── dockerfile                  # Imagen todo-en-uno (backend + frontend)
@@ -386,7 +396,7 @@ npm run dev        # backend + frontend en paralelo (Turborepo)
 | Frontend (dashboard)      | `http://localhost:3090` |
 | Backend (API + Socket.IO) | `http://localhost:7531` |
 
-Los puertos se definen en el `.env` raíz (`PORT` y `SERVER_PORT`).
+Los puertos preferidos se definen en el `.env` raíz (`PORT` y `SERVER_PORT`); si están ocupados, `npm run dev` toma el siguiente libre y ajusta la URL del backend automáticamente.
 
 ### 4. Iniciar sesión
 
@@ -420,9 +430,9 @@ Packet Tools incluye un **instalador de escritorio** (Electron + electron-builde
 
 | Detalle               | Valor                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
-| Requisitos            | Windows 10/11 (x64); puertos `7531` y `3090` libres                                                  |
+| Requisitos            | Windows 10/11 (x64); sin puerto obligatorio: backend y frontend prefieren `7531`/`3090` y toman el siguiente libre si están ocupados |
 | Datos y configuración | `%APPDATA%\Packet Tools` (base de datos, `uploads/`, `logs/` y secreto JWT generado automáticamente) |
-| Servicios             | Backend en `http://localhost:7531` y frontend en `http://localhost:3090`                             |
+| Servicios             | Backend en `http://localhost:7531` o siguiente libre; frontend en `http://localhost:3090` o siguiente libre (URL real impresa; el puerto web proxifica `/api` y `/socket.io` al backend real) |
 | Otras plataformas     | El mismo pipeline genera `AppImage` y `.deb` para Linux                                              |
 
 Para generar el instalador desde el código fuente:
@@ -473,10 +483,10 @@ Todas viven en el `.env` de la raíz del monorepo. Plantilla: [`.example.env`](.
 | Variable                   | Descripción                                                                | Valor por defecto               |
 | -------------------------- | -------------------------------------------------------------------------- | ------------------------------- |
 | `NAME`                     | Nombre del proyecto                                                        | `Packet Tools`                  |
-| `VERSION`                  | Versión visible                                                            | `1.3.7`                         |
-| `URL_GITHUB`               | URL del repositorio                                                        | `https://github.com/ph0Void/packet-tools-ai` |
-| `SERVER_PORT`              | Puerto del backend                                                         | `7531`                          |
-| `PORT`                     | Puerto del frontend                                                        | `3090`                          |
+| `VERSION`                  | Versión visible                                                            | `1.3.12`                         |
+| `SERVER_PORT`              | Puerto preferido del backend (siguiente libre si está ocupado)             | `7531`                          |
+| `PORT`                     | Puerto preferido del frontend (si está ocupado toma el siguiente libre)    | `3090`                          |
+| `CORS_ORIGINS`             | Orígenes permitidos además de los locales (`localhost`/`127.0.0.1`/`::1`, cualquier puerto) | `http://localhost:3090,http://localhost:7531` |
 | `NODE_ENV`                 | Entorno (`development` / `production` / `test`)                            | `development`                   |
 | `DATABASE_URL`             | Ruta del archivo SQLite (relativa a `packages/server`)                     | `file:.packet_tool_database.db` |
 | `JWT_SECRET`               | Clave de firma de los JWT                                                  | cadena aleatoria larga          |
@@ -484,7 +494,6 @@ Todas viven en el `.env` de la raíz del monorepo. Plantilla: [`.example.env`](.
 | `RATE_LIMIT_REFRESH`       | Ventana del rate limit en ms                                               | `900000`                        |
 | `RATE_LIMIT_REQUESTS`      | Peticiones por ventana                                                     | `100`                           |
 | `NEXT_PUBLIC_API_URL`      | URL base del backend                                                       | `http://localhost:7531`         |
-| `NEXT_PUBLIC_PROYECT_NAME` | Nombre mostrado en el frontend                                             | `Packet Tools AI`               |
 | `DESKTOP_OBFUSCATE`        | Compila backend y frontend a bytecode V8 antes de empaquetar el instalador | `true`                          |
 | `NEXT_PUBLIC_COOKIE_NAME`  | Nombre de la cookie de sesión                                              | `packet-tools-cookie`           |
 
@@ -497,7 +506,8 @@ Desde la raíz del monorepo:
 | Script                                                                                         | Descripción                                                                            |
 | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `npm run init`                                                                                 | Copia `.example.env` a `.env` e instala dependencias                                   |
-| `npm run dev`                                                                                  | Levanta backend y frontend en paralelo                                                 |
+| `npm run dev`                                                                                  | Levanta backend y frontend en paralelo (puertos preferidos del `.env`, siguiente libre si ocupados) |
+| `npm run dev:web` / `dev:server`                                                               | Levanta solo el frontend / backend; `dev:web` puede correr junto a `npm run dev` (siguiente puerto web y backend activo) |
 | `npm run build`                                                                                | Compila backend, frontend y servidor MCP                                               |
 | `npm run build:mcp`                                                                            | Compila sólo el servidor MCP (`packages/mcp`)                                          |
 | `npm run build-desktop`                                                                        | Genera el instalador de escritorio (Electron); acepta `-- --win` / `-- --linux`        |
@@ -508,7 +518,7 @@ Desde la raíz del monorepo:
 | `npm run seed`                                                                                 | Carga los datos iniciales                                                              |
 | `npm run studio`                                                                               | Abre Prisma Studio                                                                     |
 | `npm test`                                                                                     | Ejecuta la suite de pruebas del backend (87 suites)                                    |
-| `npm run test:installer`                                                                       | Verifica el instalador CLI (menú Web/MCP/Desktop, ES/EN)                               |
+| `npm run test:installer`                                                                       | Verifica el instalador CLI (menú Web/MCP/Desktop/Actualizar/Salir, ES/EN)              |
 | `npm run test-pt` / `test-terminal` / `test-telnet` / `test-ssh` / `test-serial` / `test-gns3` | Suites en vivo contra transportes reales (requieren hardware o simuladores conectados) |
 
 Pruebas:

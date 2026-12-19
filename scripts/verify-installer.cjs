@@ -58,7 +58,7 @@ function describe(result) {
   return `status=${result.status} signal=${result.signal ?? ""} ${JSON.stringify((result.stdout || "").slice(-160))}`;
 }
 
-function runNodeAsync(script, args, envOverrides = {}) {
+function runNodeAsync(script, args, envOverrides = {}, input = "") {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [script, ...args], {
       cwd: sandboxWork,
@@ -80,7 +80,7 @@ function runNodeAsync(script, args, envOverrides = {}) {
     child.on("close", (code, signal) => {
       resolve({ status: code, signal, stdout, stderr });
     });
-    child.stdin.end();
+    child.stdin.end(input ?? "");
   });
 }
 
@@ -175,12 +175,24 @@ async function main() {
         payload.action === `npm install -g ${config.ROOT_PACKAGE}@latest`,
       describe(result),
     );
-    const expectedKeys = ["action", "current", "latest", "mode", "updateAvailable"];
+    const expectedKeys = ["action", "app", "current", "latest", "mode", "updateAvailable"];
     check(
       "update --json devuelve claves exactas y sin ANSI",
       Boolean(payload) &&
         JSON.stringify(Object.keys(payload).sort()) === JSON.stringify(expectedKeys) &&
         !/\u001b\[/.test(result.stdout),
+      describe(result),
+    );
+    check(
+      "update --json en sandbox devuelve app no instalada",
+      Boolean(payload?.app) &&
+        payload.app.installed === false &&
+        payload.app.kind === null &&
+        payload.app.dir === null &&
+        payload.app.current === null &&
+        payload.app.latest === null &&
+        payload.app.updateAvailable === false &&
+        payload.app.action === null,
       describe(result),
     );
 
@@ -263,12 +275,38 @@ async function main() {
       result.status === 0 && !/DEP0190|DeprecationWarning/.test(result.stderr),
       describe(result),
     );
+
+    registryState = stableRegistry("9.9.9");
+    result = await runNodeAsync(
+      cliPath,
+      [],
+      {
+        ...updateEnv,
+        PACKET_TOOLS_UPDATE_CHECK: "1",
+        PACKET_TOOLS_NO_UPDATE_CHECK: "",
+        PACKET_TOOLS_APP_RUNTIME_DIR: path.join(tmpBase, "menu-no-app"),
+        CI: "",
+      },
+      "1\n5\n",
+    );
+    check(
+      "Menú: avisa de una versión nueva con PACKET_TOOLS_UPDATE_CHECK=1",
+      result.status === 0 &&
+        result.stdout.includes("Hay una versión nueva") &&
+        result.stdout.includes("9.9.9"),
+      describe(result),
+    );
   } finally {
     await new Promise((resolve) => registry.close(resolve));
   }
 
-  result = runNode(cliPath, [], "1\n4\n");
-  check("Menú: Salir (4) termina con exit 0", result.status === 0, describe(result));
+  result = runNode(cliPath, [], "1\n5\n");
+  check("Menú: Salir (5) termina con exit 0", result.status === 0, describe(result));
+  check(
+    "Menú: incluye la opción Actualizar",
+    result.stdout.includes("Actualizar"),
+    describe(result),
+  );
   check(
     "Menú: Salir no escribe ninguna configuración",
     !fs.existsSync(path.join(sandboxWork, ".mcp.json")) &&
@@ -353,6 +391,108 @@ async function main() {
     describe(result),
   );
 
+  {
+    const normalizeDir = (value) =>
+      String(value ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+    const installedCliRoot = path.join(tmpBase, "installed-cli");
+    const webRuntimeDir = path.join(tmpBase, "web-runtime");
+    const fakeNpmScript = path.join(tmpBase, "fake-npm-web.mjs");
+    const fakeNpmMarker = path.join(tmpBase, "fake-npm-web.json");
+    fs.mkdirSync(installedCliRoot, { recursive: true });
+    fs.cpSync(path.join(root, "bin"), path.join(installedCliRoot, "bin"), { recursive: true });
+    fs.copyFileSync(path.join(root, "package.json"), path.join(installedCliRoot, "package.json"));
+    fs.writeFileSync(
+      fakeNpmScript,
+      [
+        'import { mkdirSync, readFileSync, writeFileSync } from "node:fs";',
+        'import path from "node:path";',
+        "const args = process.argv.slice(2);",
+        "const marker = process.env.PACKET_TOOLS_FAKE_NPM_MARKER;",
+        "const entry = { args, cwd: process.cwd() };",
+        "if (marker) {",
+        "  let calls = [];",
+        '  try { calls = JSON.parse(readFileSync(marker, "utf8")).calls ?? []; } catch {}',
+        "  calls.push(entry);",
+        '  writeFileSync(marker, JSON.stringify({ ...entry, calls }), "utf8");',
+        "}",
+        'if (args.includes("install")) {',
+        '  const dir = path.join(process.cwd(), "node_modules", "@packet-tools-ai", "app");',
+        '  mkdirSync(path.join(dir, "bin"), { recursive: true });',
+        '  writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "@packet-tools-ai/app", version: "9.9.9", bin: { "packet-tools-ai-app": "bin/launch.mjs" } }), "utf8");',
+        '  writeFileSync(path.join(dir, "bin", "launch.mjs"), \'console.log("WEB INSTALLED OK");\\n\', "utf8");',
+        "}",
+        "process.exit(0);",
+      ].join("\n"),
+      "utf8",
+    );
+    let fakeNpmWrapper;
+    if (process.platform === "win32") {
+      fakeNpmWrapper = path.join(tmpBase, "fake-npm-web.cmd");
+      fs.writeFileSync(
+        fakeNpmWrapper,
+        `@echo off\r\n"${process.execPath}" "%~dp0fake-npm-web.mjs" %*\r\n`,
+        "utf8",
+      );
+    } else {
+      fakeNpmWrapper = path.join(tmpBase, "fake-npm-web");
+      fs.writeFileSync(
+        fakeNpmWrapper,
+        `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/fake-npm-web.mjs" "$@"\n`,
+        "utf8",
+      );
+      fs.chmodSync(fakeNpmWrapper, 0o755);
+    }
+    const installedCli = path.join(installedCliRoot, "bin", "cli.mjs");
+    const webEnv = {
+      PACKET_TOOLS_APP_RUNTIME_DIR: webRuntimeDir,
+      PACKET_TOOLS_NPM_BIN: fakeNpmWrapper,
+      PACKET_TOOLS_FAKE_NPM_MARKER: fakeNpmMarker,
+      PACKET_TOOLS_APP_LAUNCHER: "",
+      PACKET_TOOLS_GLOBAL_ROOT: "",
+      npm_config_global: "",
+      npm_config_user_agent: "npm/10.8.2 npx/10 node/v22.0.0",
+    };
+
+    fs.rmSync(webRuntimeDir, { recursive: true, force: true });
+    fs.rmSync(fakeNpmMarker, { force: true });
+    result = runNode(installedCli, ["--web"], "", webEnv);
+    let markerPayload = null;
+    try {
+      markerPayload = JSON.parse(fs.readFileSync(fakeNpmMarker, "utf8"));
+    } catch {}
+    check(
+      "Web persistente: instala la app managed con npm y la arranca",
+      result.status === 0 &&
+        JSON.stringify(markerPayload?.args) ===
+          JSON.stringify(["install", "--no-audit", "--no-fund", "@packet-tools-ai/app@latest"]) &&
+        normalizeDir(markerPayload?.cwd) === normalizeDir(webRuntimeDir),
+      `${describe(result)} args=${JSON.stringify(markerPayload?.args)} cwd=${markerPayload?.cwd}`,
+    );
+    check(
+      "Web persistente: imprime la instalación, versión y hint de relanzamiento",
+      result.stdout.includes("App web instalada") &&
+        result.stdout.includes("9.9.9") &&
+        result.stdout.includes("packet-tools-ai --web"),
+      describe(result),
+    );
+    check(
+      "Web persistente: ejecuta el launcher de la app instalada",
+      result.stdout.includes("WEB INSTALLED OK"),
+      describe(result),
+    );
+
+    fs.rmSync(fakeNpmMarker, { force: true });
+    result = runNode(installedCli, ["--web"], "", webEnv);
+    check(
+      "Web persistente: segunda ejecución reutiliza la app y no invoca npm",
+      result.status === 0 &&
+        result.stdout.includes("WEB INSTALLED OK") &&
+        !result.stdout.includes("Instalando la app web") &&
+        !fs.existsSync(fakeNpmMarker),
+      `${describe(result)} marker=${fs.existsSync(fakeNpmMarker)}`,
+    );
+  }
+
   const installedRoot = path.join(tmpBase, "installed");
   fs.mkdirSync(path.join(installedRoot, "bin", "lib"), { recursive: true });
   fs.copyFileSync(postinstallPath, path.join(installedRoot, "bin", "postinstall.mjs"));
@@ -404,7 +544,7 @@ async function main() {
   };
 
   fs.rmSync(prefsDir, { recursive: true, force: true });
-  result = runNode(cliPath, [], "1\n4\n");
+  result = runNode(cliPath, [], "1\n5\n");
   check(
     "Menú: pregunta el idioma (bilingüe) y sigue en español",
     result.status === 0 &&
@@ -415,12 +555,17 @@ async function main() {
   );
   check("Menú: guarda la preferencia de idioma es", readPrefs()?.lang === "es", `prefs=${JSON.stringify(readPrefs())}`);
 
-  result = runNode(cliPath, [], "2\n4\n");
+  result = runNode(cliPath, [], "2\n5\n");
   check(
     "Menú: eligiendo English el menú se muestra en inglés",
     result.status === 0 &&
       result.stdout.includes("What do you want to install?") &&
       result.stdout.includes("See you soon."),
+    describe(result),
+  );
+  check(
+    "Menú: el menú en inglés incluye la opción Update",
+    result.stdout.includes("Update"),
     describe(result),
   );
   check("Menú: actualiza la preferencia a en", readPrefs()?.lang === "en", `prefs=${JSON.stringify(readPrefs())}`);

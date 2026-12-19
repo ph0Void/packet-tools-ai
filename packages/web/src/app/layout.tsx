@@ -45,6 +45,12 @@ interface RootLayoutProps {
 
 export default async function RootLayout({ children }: RootLayoutProps) {
   const locale = await getServerLocale();
+  const runtimeBackendUrl = (
+    process.env.PACKET_TOOLS_BACKEND_URL ?? ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const RUNTIME_CONFIG_SCRIPT = `window.__PACKET_TOOLS_RUNTIME__=${JSON.stringify({ backendUrl: runtimeBackendUrl }).replace(/</g, "\\u003c")};`;
 
   return (
     <html
@@ -53,6 +59,9 @@ export default async function RootLayout({ children }: RootLayoutProps) {
       className={`${archivo.variable} ${plexSans.variable} ${plexMono.variable} h-full antialiased`}
     >
       <head>
+        <Script id="runtime-config" strategy="beforeInteractive">
+          {RUNTIME_CONFIG_SCRIPT}
+        </Script>
         <Script id="theme-init" strategy="beforeInteractive">
           {THEME_INIT_SCRIPT}
         </Script>
