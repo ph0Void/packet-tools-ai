@@ -51,10 +51,7 @@ import {
   ConversationScrollButton,
   ConversationEmptyState,
 } from "@/components/ai-elements/conversation";
-import {
-  Message,
-  MessageResponse,
-} from "@/components/ai-elements/message";
+import { Message, MessageResponse } from "@/components/ai-elements/message";
 import {
   Reasoning,
   ReasoningContent,
@@ -291,10 +288,13 @@ function textoVisibleDelStream(
 
 function formatoHora(fecha: string | Date, locale: string): string {
   try {
-    return new Date(fecha).toLocaleTimeString(locale === "en" ? "en-US" : "es-ES", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    return new Date(fecha).toLocaleTimeString(
+      locale === "en" ? "en-US" : "es-ES",
+      {
+        hour: "2-digit",
+        minute: "2-digit",
+      },
+    );
   } catch {
     return "";
   }
@@ -358,7 +358,9 @@ function AttachmentsRow({
   role: "user" | "assistant";
 }) {
   if (!attachments || attachments.length === 0) return null;
-  const images = attachments.filter((attachment) => attachment.fileType === "IMAGE");
+  const images = attachments.filter(
+    (attachment) => attachment.fileType === "IMAGE",
+  );
   return (
     <div
       className={cn(
@@ -453,7 +455,6 @@ function AssistantSegments({
               </div>
             ) : null
           ) : segment.kind === "plan" ? (
-
             <PlanTodos
               key={`plan-${message.id}-${idx}`}
               todos={segment.todos}
@@ -487,10 +488,9 @@ function AssistantSegments({
         )
       ) : (
         <>
-
           {segments?.map((segment, idx) =>
             segment.kind === "text" &&
-              sinAvisoCorte(segment.text, message.turnoCorte).trim() ? (
+            sinAvisoCorte(segment.text, message.turnoCorte).trim() ? (
               <ParsedContentComponent
                 key={`text-${idx}`}
                 text={sinAvisoCorte(segment.text, message.turnoCorte)}
@@ -528,7 +528,6 @@ function AssistantSegments({
 export type ChatPrincipalVariant = "page" | "panel";
 
 interface ChatPrincipalWraperProps {
-
   variant?: ChatPrincipalVariant;
 }
 
@@ -702,9 +701,7 @@ export default function ChatPrincipalWraper({
             useChatStore.getState().pruneChatConnections(list.map((d) => d.id));
           }
         }
-      } catch {
-
-      }
+      } catch {}
     })();
     return () => {
       active = false;
@@ -717,9 +714,7 @@ export default function ChatPrincipalWraper({
       try {
         const sessions = await getActiveSessions();
         if (active) setActiveSessions(sessions);
-      } catch {
-
-      }
+      } catch {}
     };
     void loadSessions();
     const interval = setInterval(() => void loadSessions(), 15000);
@@ -755,7 +750,6 @@ export default function ChatPrincipalWraper({
 
     const guardada = chatId ? store.chatConnections[chatId] : undefined;
     if (guardada !== undefined && guardada !== null) {
-
       if (!devices.some((d) => d.id === guardada)) {
         if (chatId) store.setChatConnection(chatId, null);
         store.setSelectedConnectionId(null);
@@ -818,7 +812,7 @@ export default function ChatPrincipalWraper({
   );
   const selectedDeviceLive = selectedDevice
     ? liveProviderIds.has(selectedDevice.id) ||
-    liveDeviceNames.has(selectedDevice.name)
+      liveDeviceNames.has(selectedDevice.name)
     : false;
 
   const aprobacionesVisibles = useMemo<Record<string, ApprovalRequest>>(
@@ -923,7 +917,6 @@ export default function ChatPrincipalWraper({
           !isPanel && "panel",
         )}
       >
-
         {!isPanel && (
           <aside
             className={cn(
@@ -934,7 +927,6 @@ export default function ChatPrincipalWraper({
             )}
           >
             <div className="flex h-11 shrink-0 items-center justify-between border-b border-border px-3">
-
               <span className="eyebrow">
                 {interp(t.chat.main.history, { count: chats.length })}
               </span>
@@ -1013,7 +1005,8 @@ export default function ChatPrincipalWraper({
                   className={cn(
                     "flex h-8 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-full border px-2 pl-2.5 transition-colors",
                     modoAutonomoVisible
-                      ? "border-warning/40 bg-warning/10 text-warning"
+                      ? // ? "border-warning/40 bg-warning/10 text-warning"
+                        "border-border text-muted-foreground"
                       : "border-border bg-transparent text-muted-foreground hover:bg-muted/60",
                   )}
                 >
@@ -1058,7 +1051,6 @@ export default function ChatPrincipalWraper({
           </header>
 
           <Conversation className="flex-1 min-h-0 custom-scrollbar">
-
             <ConversationContent className="mx-auto w-full max-w-[52rem] gap-6 px-4 py-6 sm:px-6">
               {aprobacionesSueltas.length > 0 && (
                 <section
@@ -1077,7 +1069,9 @@ export default function ChatPrincipalWraper({
                       key={approval.approvalId}
                       approval={approval}
                       canApprove={canApprove}
-                      resolving={resolvingApprovals[approval.toolCallId] === true}
+                      resolving={
+                        resolvingApprovals[approval.toolCallId] === true
+                      }
                       onApprove={() => void approveTool(approval.toolCallId)}
                       onReject={() => void rejectTool(approval.toolCallId)}
                     />
@@ -1125,9 +1119,7 @@ export default function ChatPrincipalWraper({
                     </div>
 
                     <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-                      <span className="eyebrow">
-                        {t.chat.main.moreIdeas}
-                      </span>
+                      <span className="eyebrow">{t.chat.main.moreIdeas}</span>
                       {moreIdeas.map(({ label, prompt }) => (
                         <button
                           key={label}
@@ -1186,7 +1178,9 @@ export default function ChatPrincipalWraper({
                                 respondidas={respondidasPorMensaje.get(m.id)}
                                 showStreaming={showStreaming}
                                 elegirOpcionPlan={elegirOpcionPlan}
-                                escribirRespuestaPropia={escribirRespuestaPropia}
+                                escribirRespuestaPropia={
+                                  escribirRespuestaPropia
+                                }
                               />
                             </div>
                             {textoVisibleDelMensaje(m) && (
@@ -1205,9 +1199,8 @@ export default function ChatPrincipalWraper({
                                 reintentando={isStreaming}
                                 {...(esReintentable(m.turnoCorte)
                                   ? {
-
-                                    onReintentar: () => reintentarTurno(m.id),
-                                  }
+                                      onReintentar: () => reintentarTurno(m.id),
+                                    }
                                   : {})}
                               />
                             )}
@@ -1222,7 +1215,6 @@ export default function ChatPrincipalWraper({
                       <div className="flex items-start gap-3">
                         <Avatar role="assistant" />
                         <div className="min-w-0 flex-1 flex flex-col items-start gap-3">
-
                           {handoff && (
                             <Badge
                               variant="outline"
@@ -1233,7 +1225,8 @@ export default function ChatPrincipalWraper({
                                 agent:
                                   handoff.to === "general"
                                     ? t.chat.main.handoff.general
-                                    : (HANDOFF_LABELS[handoff.to] ?? handoff.to),
+                                    : (HANDOFF_LABELS[handoff.to] ??
+                                      handoff.to),
                               })}
                             </Badge>
                           )}
@@ -1322,7 +1315,6 @@ export default function ChatPrincipalWraper({
                                   />
                                 </div>
                               ) : segment.kind === "plan" ? (
-
                                 <PlanTodos
                                   key={`seg-plan-${idx}`}
                                   todos={segment.todos}
@@ -1363,7 +1355,6 @@ export default function ChatPrincipalWraper({
                               ) : null,
                             )
                           ) : (
-
                             <div className="w-full min-w-0 text-[14px] leading-[1.72]">
                               <Shimmer as="span" className="text-sm">
                                 {toolsInFlight.some(
@@ -1379,19 +1370,19 @@ export default function ChatPrincipalWraper({
                             streamSegments,
                             streamingText,
                           ) && (
-                              <BotonCopiarRespuesta
-                                copied={copiedId === `stream-${activeChatId}`}
-                                onCopy={() =>
-                                  handleCopy(
-                                    `stream-${activeChatId}`,
-                                    textoVisibleDelStream(
-                                      streamSegments,
-                                      streamingText,
-                                    ),
-                                  )
-                                }
-                              />
-                            )}
+                            <BotonCopiarRespuesta
+                              copied={copiedId === `stream-${activeChatId}`}
+                              onCopy={() =>
+                                handleCopy(
+                                  `stream-${activeChatId}`,
+                                  textoVisibleDelStream(
+                                    streamSegments,
+                                    streamingText,
+                                  ),
+                                )
+                              }
+                            />
+                          )}
                         </div>
                       </div>
                     </Message>
@@ -1404,7 +1395,6 @@ export default function ChatPrincipalWraper({
 
           <footer id="chat-composer" className="shrink-0">
             <ChatInputComponent>
-
               <Select
                 value={modeloVisible ?? "default"}
                 onValueChange={(v) =>
@@ -1476,7 +1466,7 @@ export default function ChatPrincipalWraper({
                           className="font-mono text-xs cursor-pointer"
                         >
                           {liveProviderIds.has(device.id) ||
-                            liveDeviceNames.has(device.name)
+                          liveDeviceNames.has(device.name)
                             ? "● "
                             : ""}
                           {device.name}
