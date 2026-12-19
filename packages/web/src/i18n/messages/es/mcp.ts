@@ -1,11 +1,10 @@
 const mcp = {
   title: "Servidores MCP",
-  subtitle:
-    "Servidores MCP externos que el agente puede usar desde el chat con @mcp:<slug>. La configuración se guarda en el servidor y los secretos nunca se devuelven al navegador.",
+  subtitle: "Conecta servidores MCP externos para el agente.",
   new: "Nuevo servidor MCP",
   empty: {
     title: "Todavía no hay servidores MCP.",
-    hint: "Crea uno con el formulario o importa un JSON en la pestaña JSON.",
+    hint: "Crea uno o importa un JSON.",
   },
   status: {
     ONLINE: "En línea",
@@ -59,23 +58,19 @@ const mcp = {
     description: "Descripción",
     descriptionPlaceholder: "Para qué sirve este servidor…",
     slugLabel: "Identificador",
-    slugHintStart: "No cambia al renombrar; invócalo con",
-    slugHintEnd: ".",
     transport: "Transporte",
     transportStdio: "stdio (proceso local)",
     transportHttp: "HTTP (streamable)",
     transportSse: "SSE",
     url: "URL",
     urlPlaceholder: "http://localhost:3000/mcp",
-    urlHint:
-      "Debe empezar por http:// o https://. Si viene enmascarada con [configured] y no la cambias, se conserva la guardada.",
+    urlHint: "Usa http:// o https://. Si no la cambias, se conserva.",
     command: "Comando",
     commandPlaceholder: "npx",
     args: "Argumentos",
     argsPlaceholder: "-y\n@modelcontextprotocol/server-everything",
     argsHint: "Un argumento por línea.",
-    stdioWarning:
-      "stdio ejecuta procesos en el servidor y solo un ADMIN puede guardarlo.",
+    stdioWarning: "Solo un ADMIN puede guardar stdio.",
     env: "Variables de entorno",
     headers: "Cabeceras",
     keyPlaceholder: "CLAVE",
@@ -84,24 +79,19 @@ const mcp = {
     removePair: "Quitar fila",
     configuredValue: "[configured]",
     secretHint:
-      "Los secretos guardados nunca se muestran: solo verás sus claves con [configured]. Al guardar, los valores nuevos se fusionan con los guardados y los que no toques se conservan. Quitar una fila solo elimina esa clave al guardar; para borrarlas todas usa «Borrar todos los secretos» y guarda.",
-    secretsUnlistable:
-      "Hay secretos configurados que no se pueden listar; se conservan tal cual al guardar.",
+      "Los secretos guardados no se muestran: [configured] es un valor guardado (déjalo intacto). Los cambios se aplican al guardar.",
+    secretsUnlistable: "Hay secretos que no se pueden mostrar; se conservan al guardar.",
     clearAllSecrets: "Borrar todos los secretos",
-    clearAllSecretsActive:
-      "Al guardar se borrarán todos los secretos de este servidor.",
+    clearAllSecretsActive: "Se borrarán al guardar.",
     autoLoad: "Carga automática",
-    autoLoadHint: "Se carga en todos los turnos del chat.",
     autoApprove: "Aprobación automática",
-    autoApproveHint: "No pide aprobación salvo en tools destructivas.",
     enabled: "Habilitado",
-    enabledHint: "Si está deshabilitado, el agente no puede usarlo.",
     saveChanges: "Guardar cambios",
     create: "Crear servidor",
   },
   json: {
     label: "Configuración JSON",
-    hint: "Acepta { mcpServers: { … } }, un servidor suelto con command/url o un array de servidores.",
+    hint: "Acepta mcpServers, un servidor o un array.",
     placeholder:
       '{\n  "mcpServers": {\n    "everything": {\n      "command": "npx",\n      "args": ["-y", "@modelcontextprotocol/server-everything"]\n    }\n  }\n}',
     validate: "Validar",

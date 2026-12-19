@@ -1,11 +1,10 @@
 const mcp = {
   title: "MCP servers",
-  subtitle:
-    "External MCP servers the agent can use from the chat with @mcp:<slug>. Configuration is stored on the server and secrets are never returned to the browser.",
+  subtitle: "Connect external MCP servers for the agent.",
   new: "New MCP server",
   empty: {
     title: "There are no MCP servers yet.",
-    hint: "Create one with the form or import a JSON in the JSON tab.",
+    hint: "Create one or import a JSON.",
   },
   status: {
     ONLINE: "Online",
@@ -59,23 +58,19 @@ const mcp = {
     description: "Description",
     descriptionPlaceholder: "What this server is for…",
     slugLabel: "Identifier",
-    slugHintStart: "It does not change on rename; invoke it with",
-    slugHintEnd: ".",
     transport: "Transport",
     transportStdio: "stdio (local process)",
     transportHttp: "HTTP (streamable)",
     transportSse: "SSE",
     url: "URL",
     urlPlaceholder: "http://localhost:3000/mcp",
-    urlHint:
-      "Must start with http:// or https://. If it arrives masked with [configured] and you do not change it, the saved value is kept.",
+    urlHint: "Use http:// or https://. Leave it unchanged to keep it.",
     command: "Command",
     commandPlaceholder: "npx",
     args: "Arguments",
     argsPlaceholder: "-y\n@modelcontextprotocol/server-everything",
     argsHint: "One argument per line.",
-    stdioWarning:
-      "stdio runs processes on the server and only an ADMIN can save it.",
+    stdioWarning: "Only an ADMIN can save stdio.",
     env: "Environment variables",
     headers: "Headers",
     keyPlaceholder: "KEY",
@@ -84,23 +79,19 @@ const mcp = {
     removePair: "Remove row",
     configuredValue: "[configured]",
     secretHint:
-      "Saved secrets are never shown: you only see their keys marked [configured]. On save, new values are merged with the saved ones and untouched values are kept. Removing a row only deletes that key when you save; to delete them all use “Clear all secrets” and save.",
-    secretsUnlistable:
-      "Configured secrets exist that cannot be listed; they are kept as-is when you save.",
+      "Saved secrets are not shown: [configured] is a stored value (leave it as is). Changes apply when you save.",
+    secretsUnlistable: "Some secrets cannot be shown; they are kept when you save.",
     clearAllSecrets: "Clear all secrets",
-    clearAllSecretsActive: "Saving will delete every secret of this server.",
+    clearAllSecretsActive: "They will be deleted when you save.",
     autoLoad: "Auto-load",
-    autoLoadHint: "It is loaded on every chat turn.",
     autoApprove: "Auto-approve",
-    autoApproveHint: "It does not ask for approval except for destructive tools.",
     enabled: "Enabled",
-    enabledHint: "When disabled, the agent cannot use it.",
     saveChanges: "Save changes",
     create: "Create server",
   },
   json: {
     label: "JSON configuration",
-    hint: "Accepts { mcpServers: { … } }, a single server with command/url or an array of servers.",
+    hint: "Accepts mcpServers, a single server, or an array.",
     placeholder:
       '{\n  "mcpServers": {\n    "everything": {\n      "command": "npx",\n      "args": ["-y", "@modelcontextprotocol/server-everything"]\n    }\n  }\n}',
     validate: "Validate",
