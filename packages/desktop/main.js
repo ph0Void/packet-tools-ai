@@ -22,6 +22,8 @@ const WEB_TIMEOUT_MS = 90000;
 const children = new Map();
 let mainWindow = null;
 let isClosing = false;
+let webProxyServer = null;
+const webProxySockets = new Set();
 function log(message) {
   console.log(`[main] ${message}`);
 }
@@ -53,14 +55,21 @@ function getJwtSecret(userDir) {
   fs.writeFileSync(secretPath, secret, { mode: 0o600 });
   return secret;
 }
-function isPortAvailable(port) {
+function testListenPort(port, host) {
   return new Promise((resolve) => {
     const testServer = net.createServer();
     testServer.unref();
-    testServer.once("error", () => resolve(false));
-    testServer.once("listening", () => testServer.close(() => resolve(true)));
-    testServer.listen(port, "127.0.0.1");
+    testServer.once("error", (error) => resolve(error.code ?? "ERROR"));
+    testServer.once("listening", () => testServer.close(() => resolve(null)));
+    if (host) testServer.listen(port, host);
+    else testServer.listen(port);
   });
+}
+async function isPortAvailable(port) {
+  const wildcardError = await testListenPort(port);
+  const wildcardUnavailable = ["EADDRNOTAVAIL", "EAFNOSUPPORT", "EACCES"].includes(wildcardError);
+  if (wildcardError !== null && !wildcardUnavailable) return false;
+  return (await testListenPort(port, "127.0.0.1")) === null;
 }
 async function findFreePort(startPort, exclude = [], maxTries = 50) {
   const excluded = new Set(exclude.map(Number));
@@ -86,6 +95,26 @@ async function findFreePort(startPort, exclude = [], maxTries = 50) {
     acquire();
   });
 }
+function getEphemeralPort() {
+  return new Promise((resolve, reject) => {
+    const testServer = net.createServer();
+    testServer.unref();
+    testServer.once("error", reject);
+    testServer.once("listening", () => {
+      const { port } = testServer.address();
+      testServer.close(() => resolve(port));
+    });
+    testServer.listen(0, "127.0.0.1");
+  });
+}
+async function findEphemeralPort(exclude = []) {
+  const excluded = new Set(exclude.map(Number));
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const port = await getEphemeralPort();
+    if (!excluded.has(port) && (await isPortAvailable(port))) return port;
+  }
+  throw new Error("No se pudo asignar un puerto interno libre para el frontend.");
+}
 function readLastLines(logPath, limit = 40) {
   try {
     const lines = fs.readFileSync(logPath, "utf8").trimEnd().split(/\r?\n/);
@@ -97,6 +126,19 @@ function readLastLines(logPath, limit = 40) {
 function killChildren() {
   if (isClosing) return;
   isClosing = true;
+  if (webProxyServer) {
+    try {
+      webProxyServer.close();
+      if (typeof webProxyServer.closeAllConnections === "function") {
+        webProxyServer.closeAllConnections();
+      }
+    } catch (error) {
+      console.error(`[main] No se pudo detener el proxy del frontend: ${error.message}`);
+    }
+    webProxyServer = null;
+  }
+  for (const socket of webProxySockets) socket.destroy();
+  webProxySockets.clear();
   for (const [name, entry] of children) {
     try {
       if (entry.childProcess.exitCode === null && !entry.childProcess.killed) {
@@ -200,6 +242,102 @@ function waitForHttp(url, timeoutMs) {
       });
     };
     attempt();
+  });
+}
+function shouldProxyToBackend(url) {
+  const pathname = String(url || "").split("?")[0];
+  return (
+    pathname === "/api" ||
+    pathname.startsWith("/api/") ||
+    pathname === "/socket.io" ||
+    pathname.startsWith("/socket.io/")
+  );
+}
+function proxyRequest(request, response, targetPort) {
+  const headers = { ...request.headers };
+  for (const name of [
+    "connection",
+    "keep-alive",
+    "proxy-connection",
+    "transfer-encoding",
+    "upgrade",
+    "te",
+    "trailer",
+    "proxy-authenticate",
+    "proxy-authorization",
+  ]) {
+    delete headers[name];
+  }
+  headers["x-forwarded-host"] = headers["x-forwarded-host"] || request.headers.host || `localhost:${targetPort}`;
+  headers["x-forwarded-proto"] = headers["x-forwarded-proto"] || "http";
+  headers["x-forwarded-for"] = headers["x-forwarded-for"] || request.socket?.remoteAddress || "127.0.0.1";
+  const upstreamRequest = http.request(
+    {
+      host: "127.0.0.1",
+      port: targetPort,
+      method: request.method,
+      path: request.url,
+      headers,
+    },
+    (upstreamResponse) => {
+      response.writeHead(upstreamResponse.statusCode, upstreamResponse.headers);
+      upstreamResponse.pipe(response);
+    },
+  );
+  upstreamRequest.on("error", (error) => {
+    log(`Error de proxy hacia el puerto ${targetPort}: ${error.message}`);
+    if (!response.headersSent) {
+      response.writeHead(502, { "Content-Type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ error: "El servicio de destino no está disponible." }));
+    } else {
+      response.destroy();
+    }
+  });
+  request.pipe(upstreamRequest);
+}
+function startWebProxy(webPort, serverPort, internalWebPort) {
+  const proxyServer = http.createServer((request, response) => {
+    const targetPort = shouldProxyToBackend(request.url) ? serverPort : internalWebPort;
+    proxyRequest(request, response, targetPort);
+  });
+  proxyServer.on("upgrade", (request, socket, head) => {
+    const targetPort = shouldProxyToBackend(request.url) ? serverPort : internalWebPort;
+    const headers = { ...request.headers };
+    delete headers["proxy-connection"];
+    delete headers["proxy-authorization"];
+    headers["x-forwarded-host"] = headers["x-forwarded-host"] || request.headers.host || `localhost:${targetPort}`;
+    headers["x-forwarded-proto"] = headers["x-forwarded-proto"] || "http";
+    headers["x-forwarded-for"] = headers["x-forwarded-for"] || request.socket?.remoteAddress || "127.0.0.1";
+    webProxySockets.add(socket);
+    socket.once("close", () => webProxySockets.delete(socket));
+    const upstreamSocket = net.connect(targetPort, "127.0.0.1", () => {
+      const lines = [`${request.method} ${request.url} HTTP/${request.httpVersion}\r\n`];
+      for (const [name, value] of Object.entries(headers)) {
+        lines.push(`${name}: ${Array.isArray(value) ? value.join(", ") : value}\r\n`);
+      }
+      lines.push("\r\n");
+      upstreamSocket.write(lines.join(""));
+      if (head && head.length > 0) upstreamSocket.write(head);
+      socket.pipe(upstreamSocket);
+      upstreamSocket.pipe(socket);
+    });
+    const onError = () => {
+      upstreamSocket.destroy();
+      socket.destroy();
+    };
+    upstreamSocket.on("error", onError);
+    socket.on("error", onError);
+    upstreamSocket.on("close", () => socket.destroy());
+    socket.on("close", () => upstreamSocket.destroy());
+  });
+  return new Promise((resolve, reject) => {
+    proxyServer.once("error", reject);
+    proxyServer.listen(webPort, () => {
+      proxyServer.removeListener("error", reject);
+      proxyServer.on("error", (error) => log(`Error del proxy del frontend: ${error.message}`));
+      webProxyServer = proxyServer;
+      resolve(proxyServer);
+    });
   });
 }
 function locateWebServer(appResources) {
@@ -310,21 +448,17 @@ async function startProduction() {
   fs.mkdirSync(path.join(userDir, "uploads", "documents"), { recursive: true });
   fs.mkdirSync(logsDir, { recursive: true });
   const buildInfo = readBuildInfo(appResources);
-  const serverPort = Number(buildInfo.serverPort) || DEFAULT_SERVER_PORT;
-  const requestedWebPort = Number(buildInfo.webPort) || DEFAULT_WEB_PORT;
-  if (!(await isPortAvailable(serverPort))) {
-    dialog.showErrorBox(
-      "Puerto ocupado",
-      `El puerto ${serverPort} ya está en uso por otro programa.\n\n` +
-        `Cierra ese programa y vuelve a abrir ${APP_NAME}.`,
-    );
-    app.exit(1);
-    return;
+  const requestedServerPort = Number(buildInfo.serverPort) || DEFAULT_SERVER_PORT;
+  const serverPort = await findFreePort(requestedServerPort, []);
+  if (serverPort !== requestedServerPort) {
+    log(`El puerto ${requestedServerPort} del backend está ocupado; usando ${serverPort}.`);
   }
+  const requestedWebPort = Number(buildInfo.webPort) || DEFAULT_WEB_PORT;
   const webPort = await findFreePort(requestedWebPort, [serverPort]);
   if (webPort !== requestedWebPort) {
     log(`El puerto ${requestedWebPort} del frontend está ocupado; usando ${webPort}.`);
   }
+  const internalWebPort = await findEphemeralPort([serverPort, webPort]);
   const corsOrigins = [
     ...String(process.env.CORS_ORIGINS || "")
       .split(",")
@@ -401,18 +535,25 @@ async function startProduction() {
     path.dirname(webScript),
     {
       NODE_ENV: "production",
-      PORT: String(webPort),
-      HOSTNAME: "::",
+      PORT: String(internalWebPort),
+      HOSTNAME: "127.0.0.1",
+      PACKET_TOOLS_BACKEND_URL: `http://localhost:${serverPort}`,
     },
     logsDir,
   );
   try {
-    await waitForHttp(`http://localhost:${webPort}/`, WEB_TIMEOUT_MS);
-    log(`Frontend disponible en http://localhost:${webPort}`);
+    await waitForHttp(`http://127.0.0.1:${internalWebPort}/`, WEB_TIMEOUT_MS);
   } catch (error) {
     failWithError("El frontend no respondió", error, webEntry.logPath);
     return;
   }
+  try {
+    await startWebProxy(webPort, serverPort, internalWebPort);
+  } catch (error) {
+    failWithError("No se pudo iniciar el proxy del frontend", error, webEntry.logPath);
+    return;
+  }
+  log(`Frontend disponible en http://localhost:${webPort}`);
   createWindow(`http://localhost:${webPort}`, appResources);
 }
 const gotLock = app.requestSingleInstanceLock();

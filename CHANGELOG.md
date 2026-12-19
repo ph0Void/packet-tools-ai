@@ -2,6 +2,14 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.3.12 — 2026-12-18
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.12.
+
+- **Dynamic backend and frontend ports**: the npm web app launcher, the desktop app and the development scripts (`npm run dev`, `dev:web`, `dev:server`) now pick the next free port for the backend (starting at 7531) as well as for the frontend (starting at 3090), using the `.env`/environment values as preferences. Development also rewires `NEXT_PUBLIC_API_URL`/`PACKET_TOOLS_BACKEND_URL`, uses a per-port Next `distDir` and lets `dev:web` reuse the running dev backend. In the packaged apps, the Next standalone server runs on an internal ephemeral port behind a streaming HTTP proxy that forwards `/api` and `/socket.io` to the real backend.
+- **Runtime backend URL**: `PACKET_TOOLS_BACKEND_URL` and `window.__PACKET_TOOLS_RUNTIME__` propagate the chosen backend port to server actions, SSE, HITL approvals, autonomous mode and Socket.IO, while dev and manual builds keep the `NEXT_PUBLIC_BACKEND_URL` (7531) fallback.
+- **App inner-port behind the scenes**: the backend still prefers 7531 and the frontend still prefers 3090, so single-instance setups and the Packet Tracer extension keep working unchanged.
+
 ## v1.3.11 — 2026-12-18
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.11.

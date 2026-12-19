@@ -6,11 +6,12 @@ Next.js 16 (App Router) + React 19 with React Compiler (`reactCompiler: true`), 
 
 | Script | Real command | Note |
 | --- | --- | --- |
-| `dev` | `next dev` | uses the `PORT` env (e.g. 3090) |
+| `dev` | `next dev` (via `scripts/dev.mjs`) | prefers `PORT` (e.g. 3090), takes the next free one if busy |
 | `build` | `node scripts/build.mjs` | **always use this one**; forces `NODE_ENV=production` before compiling |
 | `start` | `next start` | serves the build |
 | `lint` | `eslint` | |
 
+- `npm run dev`, `dev:web` and `dev:server` (root `scripts/dev.mjs`) now also pick the next free port starting from `.env`/env preferences (`SERVER_PORT` 7531, `PORT` 3090), as the packaged launchers (`packages/app`, `packages/desktop`) already did. `dev:web` can run alongside `npm run dev`: it takes the next web port and reuses the active backend (remembered in `node_modules/.cache/packet-tools-dev.json`); each dev instance uses its own `distDir` (`.next-dev/<port>`, gitignored) via `PACKET_TOOLS_DEV_DIST_DIR` so Next locks do not clash. The dev script injects `PACKET_TOOLS_BACKEND_URL` / `NEXT_PUBLIC_API_URL` with the real backend port so the `/api` rewrite, clients and server actions point at it. To pin a preferred port, export `PORT`/`SERVER_PORT` or edit `.env`.
 - No typecheck or test script. Verify with `npx tsc --noEmit` and `npx eslint <file>` inside `packages/web`.
 - Tool-output parsers do have a runnable check, because they are pure functions without React: `npx tsx scripts/check-tooloutput.ts` (145 checks; exits 1 on failure). Versioned on purpose (`.gitignore` exception), so **when you add a backend `code` or a new field in `toolOutput.ts`, add its check there**. Besides the `configure_device` / `send_command` contract it covers approval expiry, human-readable tool titles, short errors and the Containerlab schema output.
 - Turn ending (cancel/budget/error) plus the **real retry** have another check, for the same reason (pure logic, no React): `npx tsx scripts/check-turno-corte.ts` (94 checks). Its last block **verifies the client's durable notices match the backend's literally** (`continuation.ts`): change either copy and the check goes red.
@@ -30,9 +31,10 @@ Next.js 16 (App Router) + React 19 with React Compiler (`reactCompiler: true`), 
 
 ## How it talks to the backend
 
-- Server actions: `ApiClient.api()` (`src/service/client/ApiClient.ts`) against `NEXT_PUBLIC_BACKEND_URL` with `Authorization` read from the cookie.
-- Client-safe services: relative `fetch` through the `/api/:path*` rewrite in `next.config.ts`.
-- Chat SSE and HITL approvals: **direct** `fetch` to the backend (no rewrite) on purpose, so the stream is never buffered. Socket.IO also direct with `withCredentials`. Do not route them through the rewrite.
+- Server actions: `ApiClient.api()` (`src/service/client/ApiClient.ts`) and `AuthService` read `PACKET_TOOLS_BACKEND_URL` at runtime (set by the `packages/app` / `packages/desktop` launchers and by the root dev script) and fall back to `NEXT_PUBLIC_BACKEND_URL` / `http://localhost:7531` in dev; `Authorization` comes from the cookie.
+- Client-safe services: relative `fetch` through the `/api/:path*` rewrite in `next.config.ts` (kept for dev/Docker/manual mode).
+- Chat SSE, HITL approvals, autonomous mode and Socket.IO: **direct** calls to the backend URL resolved at runtime from `window.__PACKET_TOOLS_RUNTIME__.backendUrl` (injected by the root layout with a `beforeInteractive` script), falling back to `NEXT_PUBLIC_BACKEND_URL` in dev. No rewrite on purpose, so the stream is never buffered; Socket.IO uses `withCredentials`. Do not route them through the rewrite.
+- When launched by `packages/app` or `packages/desktop` the backend may sit on a fallback port and Next on an internal one: the launcher exposes a public HTTP proxy that forwards `/api/*` and `/socket.io/*` (including WebSocket upgrades) to the real backend and the rest to internal Next, without buffering; `PACKET_TOOLS_BACKEND_URL` is the real backend URL.
 
 ## UI conventions
 

@@ -1,4 +1,5 @@
 import type { ApprovalDecision, ApprovalRequest } from "@/hooks/useCiscoChat";
+import { backendUrl } from "@/service/client/BackendUrl";
 
 interface EnvelopeAprobaciones {
   success?: boolean;
@@ -65,10 +66,7 @@ export async function fetchAprobacionesPendientes(
   chatId: string,
 ): Promise<ApprovalRequest[] | null> {
   try {
-    const apiBase = (process.env.NEXT_PUBLIC_BACKEND_URL ?? "").replace(
-      /\/+$/,
-      "",
-    );
+    const apiBase = backendUrl();
     const res = await fetch(
       `${apiBase}/api/chats/${chatId}/approvals`,
       { credentials: "include", cache: "no-store" },

@@ -2,6 +2,7 @@ import {
   numeroAprobaciones,
   urlModoAutonomo,
 } from "@/component/chat/modoAutonomo";
+import { backendUrl } from "@/service/client/BackendUrl";
 
 interface EnvelopeModoAutonomo {
   success?: boolean;
@@ -11,7 +12,7 @@ interface EnvelopeModoAutonomo {
 }
 
 function apiBase(): string {
-  return process.env.NEXT_PUBLIC_BACKEND_URL ?? "";
+  return backendUrl();
 }
 
 function habilitadoDe(json: EnvelopeModoAutonomo | null): boolean | null {

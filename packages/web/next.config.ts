@@ -1,8 +1,11 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 
+const devDistDir = process.env.PACKET_TOOLS_DEV_DIST_DIR?.trim();
+
 // COREGIR
 const nextConfig: NextConfig = {
+  ...(devDistDir ? { distDir: devDistDir } : {}),
   reactCompiler: true,
   // Build autocontenido para el instalador Electron: .next/standalone incluye
   // server.js + dependencias trazadas. La raíz de trazado es el monorepo

@@ -1,8 +1,7 @@
 import { envConfig } from "@/config/EnvConfig";
 import { api, type ApiResponse } from "@/service/client/ApiClient";
 import { getServerDictionary } from "@/i18n/server";
-
-const BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "";
+import { serverBackendUrl } from "@/service/serverBackendUrl";
 const COOKIE_NAME = envConfig.NEXT_PUBLIC_COOKIE_NAME ?? "packet-tools-cookie";
 
 export interface SessionUser {
@@ -32,7 +31,7 @@ export async function loginAuthService(
   const t = await getServerDictionary();
 
   try {
-    const res = await fetch(`${BASE_URL}/api/auth/login`, {
+    const res = await fetch(`${serverBackendUrl()}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),

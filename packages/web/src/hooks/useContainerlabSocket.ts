@@ -5,12 +5,13 @@ import { io, type Socket } from "socket.io-client";
 import { notifyError } from "@/lib/notify";
 import { useContainerlabStore } from "@/store/containerlabStore";
 import { normalizarLineaLog } from "@/component/containerlab/contract";
+import { backendUrl } from "@/service/client/BackendUrl";
 
 let socket: Socket | null = null;
 
 function getSocket(): Socket {
   if (!socket) {
-    socket = io(process.env.NEXT_PUBLIC_BACKEND_URL, {
+    socket = io(backendUrl(), {
       withCredentials: true,
       autoConnect: true,
     });

@@ -83,7 +83,7 @@ There are four ways to install Packet Tools. Pick the one that fits what you nee
 ### Common requirements
 
 - **Node.js 22.12 or higher** (recommended LTS: 24) and **npm 10+**. Check with `node -v` and `npm -v`. AI SDK 7 is ESM-only and is loaded from CommonJS with `require(esm)`, which needs Node 22.12+.
-- **Port `7531` (API) free**: it is fixed (`SERVER_PORT`). The frontend uses `3090` or the next free port; the real URL is printed at startup and opened in the browser. With the source code the ports are defined in the `.env`.
+- **Preferred ports `7531` (API) and `3090` (frontend)**: in the web app and the desktop app, if a port is busy the launcher takes the next free one (the backend logs the change) and prints the real URL, which is opened in the browser. The same applies in development: `npm run dev`, `dev:web` and `dev:server` use `SERVER_PORT` and `PORT` from `.env`/the environment as preferred ports and take the next free one if busy. To pin one, export the variable or edit `.env`.
 - **~250 MB of disk** to cache the web app. The desktop installer does not need Node.js.
 - Internet connection the first time (packages are downloaded from npm).
 
@@ -144,7 +144,7 @@ On startup it:
 - creates the data (SQLite, `uploads/`, `logs/` and the JWT secret) in `~/.packet-tools/app`;
 - applies migrations and the seed automatically;
 - if `better-sqlite3` fails because of a mismatched ABI (typically after updating Node with an npx cache), it runs `npm rebuild better-sqlite3` in the installation and retries;
-- starts the API at `http://localhost:7531` (fixed) and opens the frontend at `http://localhost:3090` or the next free port (the real URL is printed).
+- starts the API at `http://localhost:7531` or the next free port (logged) and opens the frontend at `http://localhost:3090` or the next free port, excluding the backend's (the real URL is printed). The web port is an HTTP proxy: it forwards `/api/*` and `/socket.io/*` to the real backend and the rest to the internal Next, without buffering (streaming/downloads); the backend listens on its dynamic port and the launcher passes that URL to the client at runtime.
 
 Useful variables:
 
@@ -152,10 +152,10 @@ Useful variables:
 | --- | --- | --- |
 | `PACKET_TOOLS_APP_DATA_DIR` | Data folder (SQLite database, `uploads/`, `logs/`, JWT) | `~/.packet-tools/app` |
 | `PACKET_TOOLS_NO_OPEN` | `1` = do not open the browser (headless mode) | disabled |
-| `SERVER_PORT` | API port (fixed) | `7531` |
+| `SERVER_PORT` | Preferred backend port (next free one if busy) | `7531` |
 | `PORT` | Preferred frontend port (takes the next free one if busy) | `3090` |
 
-> Always open the UI through `localhost`, never `127.0.0.1`: the backend bakes that URL and the cookies are bound to that host.
+> Always open the UI through `localhost`, never `127.0.0.1`: the backend URL is resolved at runtime and the session cookie is bound to that host.
 
 ### 3. MCP server in your coding agent
 
@@ -189,7 +189,7 @@ Per-client details (Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code,
 ### Verify the installation
 
 ```bash
-packet-tools-ai --version                  # 1.3.7
+packet-tools-ai --version                  # 1.3.12
 curl http://localhost:7531/api/health      # {"success":true,...}
 ```
 
@@ -201,13 +201,14 @@ curl http://localhost:7531/api/health      # {"success":true,...}
 | Symptom | Cause and fix |
 | --- | --- |
 | `npm error could not determine executable to run` | `--package=` is missing. Use `npx -y --package=@packet-tools-ai/root packet-tools-ai`. |
-| `EADDRINUSE` on `7531` | Another process is using the API port (sometimes a previous instance). Close it or export a different `SERVER_PORT`. The frontend does not require `3090`: if it is busy, the launcher takes the next free port. |
+| `EADDRINUSE` on `7531` or `3090` | Nothing to close: both the launchers and the dev scripts (`npm run dev`, `dev:web`, `dev:server`) pick the next free port from the `.env` preferences (the backend logs it) and print the real URL. `dev:web` can run alongside `npm run dev`: it takes the next web port and reuses the active backend. To pin a preferred port, export `SERVER_PORT`/`PORT` or edit `.env`. |
 | The browser does not open or the web app fails to connect | Open the URL printed by the launcher (by default `http://localhost:3090`, not `127.0.0.1`) and confirm the process is still running in the terminal. |
 | Error loading `better-sqlite3` (ABI) after updating Node | The launcher runs `npm rebuild better-sqlite3` in the installation and retries automatically; if it persists, reinstall the app. |
 | `Packet Tools AI necesita Node >= 22.12` | Upgrade Node.js to 22.12+ (`node -v`) and run the command again. |
 | `npx` is slow on every run | Install globally (`npm i -g @packet-tools-ai/root` or `npm i -g @packet-tools-ai/app`) to avoid downloading each time. |
 | The agent does not detect the MCP server | Restart the agent after writing the configuration and check that `npx -y @packet-tools-ai/mcp` starts without errors. |
 | `packet_tracer_*` tools fail with `EADDRINUSE` on `7532` | Another MCP instance or the backend is holding the bridge. Close the other instance or set `MCP_BRIDGE_PORT`. |
+| The Packet Tracer extension does not connect | The extension always points to `127.0.0.1:7531`. If the backend took another port, the integration is kept by the instance that did land on `7531` (usually the first one); there is no auto-detection. |
 
 ## Description
 
@@ -389,7 +390,7 @@ npm run dev        # backend + frontend in parallel (Turborepo)
 | Frontend (dashboard) | `http://localhost:3090` |
 | Backend (API + Socket.IO) | `http://localhost:7531` |
 
-Ports are defined in the root `.env` (`PORT` and `SERVER_PORT`).
+Preferred ports are defined in the root `.env` (`PORT` and `SERVER_PORT`); if busy, `npm run dev` takes the next free port and adjusts the backend URL automatically.
 
 ### 4. Sign in
 
@@ -423,9 +424,9 @@ Packet Tools includes a **desktop installer** (Electron + electron-builder) that
 
 | Detail | Value |
 | --- | --- |
-| Requirements | Windows 10/11 (x64); port `7531` free (the frontend uses `3090` or the next free one) |
+| Requirements | Windows 10/11 (x64); no mandatory port: backend and frontend prefer `7531`/`3090` and take the next free one if busy |
 | Data and configuration | `%APPDATA%\Packet Tools` (database, `uploads/`, `logs/` and automatically generated JWT secret) |
-| Services | Backend at `http://localhost:7531` (fixed) and frontend at `http://localhost:3090` or the next free port |
+| Services | Backend at `http://localhost:7531` or next free port; frontend at `http://localhost:3090` or next free port (real URL printed; the web port proxies `/api` and `/socket.io` to the real backend) |
 | Other platforms | The same pipeline generates `AppImage` and `.deb` for Linux |
 
 To build the installer from the source code:
@@ -476,9 +477,9 @@ All of them live in the root `.env` of the monorepo. Template: [`.example.env`](
 | Variable | Description | Default value |
 | --- | --- | --- |
 | `NAME` | Project name | `Packet Tools` |
-| `VERSION` | Visible version | `1.3.7` |
+| `VERSION` | Visible version | `1.3.12` |
 | `URL_GITHUB` | Repository URL | `https://github.com/ph0Void/packet-tools-ai` |
-| `SERVER_PORT` | Backend port | `7531` |
+| `SERVER_PORT` | Preferred backend port (next free one if busy) | `7531` |
 | `PORT` | Preferred frontend port (takes the next free one if busy) | `3090` |
 | `CORS_ORIGINS` | Allowed origins besides the local ones (`localhost`/`127.0.0.1`/`::1`, any port) | `http://localhost:3090,http://localhost:7531` |
 | `NODE_ENV` | Environment (`development` / `production` / `test`) | `development` |
@@ -501,7 +502,8 @@ From the monorepo root:
 | Script | Description |
 | --- | --- |
 | `npm run init` | Copies `.example.env` to `.env` and installs dependencies |
-| `npm run dev` | Starts backend and frontend in parallel |
+| `npm run dev` | Starts backend and frontend in parallel (preferred `.env` ports, next free one if busy) |
+| `npm run dev:web` / `dev:server` | Starts only the frontend / backend; `dev:web` can run alongside `npm run dev` (next web port and active backend) |
 | `npm run build` | Compiles backend, frontend and MCP server |
 | `npm run build:mcp` | Compiles only the MCP server (`packages/mcp`) |
 | `npm run build-desktop` | Builds the desktop installer (Electron); accepts `-- --win` / `-- --linux` |
