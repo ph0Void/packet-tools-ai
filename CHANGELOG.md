@@ -2,6 +2,13 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.3.13
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.13.
+
+- **Complete v1.3.12 installer published**: `@packet-tools-ai/root@1.3.12` was published to npm before the final v1.3.12 installer changes landed, so 1.3.13 republishes every package with the global Web install (`npm install -g @packet-tools-ai/root @packet-tools-ai/app`), the `v{current} -> v{latest}` banner, `-update`/`-version` and the other single-dash aliases, plus the EVE-NG/PNetLab/Containerlab package metadata.
+- **Reported issue fixes re-released**: bundles the v1.3.10-v1.3.12 fixes for the open reports: missing app runtime dependencies (`MODULE_NOT_FOUND` in `topology.js`, #2), resilient `task` delegation with `repairToolCall` for `AI_InvalidToolInputError` on local models (#3), and local CORS, dynamic backend/frontend ports and runtime backend URL for login connectivity (#5).
+
 ## v1.3.12
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.12.

@@ -191,7 +191,7 @@ Per-client details (Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code,
 ### Verify the installation
 
 ```bash
-packet-tools-ai --version                  # 1.3.12
+packet-tools-ai --version                  # 1.3.13
 curl http://localhost:7531/api/health      # {"success":true,...}
 ```
 
@@ -479,7 +479,7 @@ All of them live in the root `.env` of the monorepo. Template: [`.example.env`](
 | Variable | Description | Default value |
 | --- | --- | --- |
 | `NAME` | Project name | `Packet Tools` |
-| `VERSION` | Visible version | `1.3.12` |
+| `VERSION` | Visible version | `1.3.13` |
 | `SERVER_PORT` | Preferred backend port (next free one if busy) | `7531` |
 | `PORT` | Preferred frontend port (takes the next free one if busy) | `3090` |
 | `CORS_ORIGINS` | Allowed origins besides the local ones (`localhost`/`127.0.0.1`/`::1`, any port) | `http://localhost:3090,http://localhost:7531` |
