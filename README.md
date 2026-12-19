@@ -484,7 +484,6 @@ Todas viven en el `.env` de la raíz del monorepo. Plantilla: [`.example.env`](.
 | -------------------------- | -------------------------------------------------------------------------- | ------------------------------- |
 | `NAME`                     | Nombre del proyecto                                                        | `Packet Tools`                  |
 | `VERSION`                  | Versión visible                                                            | `1.3.12`                         |
-| `URL_GITHUB`               | URL del repositorio                                                        | `https://github.com/ph0Void/packet-tools-ai` |
 | `SERVER_PORT`              | Puerto preferido del backend (siguiente libre si está ocupado)             | `7531`                          |
 | `PORT`                     | Puerto preferido del frontend (si está ocupado toma el siguiente libre)    | `3090`                          |
 | `CORS_ORIGINS`             | Orígenes permitidos además de los locales (`localhost`/`127.0.0.1`/`::1`, cualquier puerto) | `http://localhost:3090,http://localhost:7531` |
@@ -495,7 +494,6 @@ Todas viven en el `.env` de la raíz del monorepo. Plantilla: [`.example.env`](.
 | `RATE_LIMIT_REFRESH`       | Ventana del rate limit en ms                                               | `900000`                        |
 | `RATE_LIMIT_REQUESTS`      | Peticiones por ventana                                                     | `100`                           |
 | `NEXT_PUBLIC_API_URL`      | URL base del backend                                                       | `http://localhost:7531`         |
-| `NEXT_PUBLIC_PROYECT_NAME` | Nombre mostrado en el frontend                                             | `Packet Tools AI`               |
 | `DESKTOP_OBFUSCATE`        | Compila backend y frontend a bytecode V8 antes de empaquetar el instalador | `true`                          |
 | `NEXT_PUBLIC_COOKIE_NAME`  | Nombre de la cookie de sesión                                              | `packet-tools-cookie`           |
 

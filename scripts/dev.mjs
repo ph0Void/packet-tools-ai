@@ -141,7 +141,6 @@ const childEnv = {
   SERVER_PORT: String(backendPort),
   PORT: String(webPort),
   NEXT_PUBLIC_API_URL: `http://localhost:${backendPort}`,
-  NEXT_PUBLIC_BACKEND_URL: `http://localhost:${backendPort}`,
   PACKET_TOOLS_BACKEND_URL: `http://localhost:${backendPort}`,
 };
 if (includesWeb) childEnv.PACKET_TOOLS_DEV_DIST_DIR = `.next-dev/${webPort}`;

@@ -478,7 +478,6 @@ All of them live in the root `.env` of the monorepo. Template: [`.example.env`](
 | --- | --- | --- |
 | `NAME` | Project name | `Packet Tools` |
 | `VERSION` | Visible version | `1.3.12` |
-| `URL_GITHUB` | Repository URL | `https://github.com/ph0Void/packet-tools-ai` |
 | `SERVER_PORT` | Preferred backend port (next free one if busy) | `7531` |
 | `PORT` | Preferred frontend port (takes the next free one if busy) | `3090` |
 | `CORS_ORIGINS` | Allowed origins besides the local ones (`localhost`/`127.0.0.1`/`::1`, any port) | `http://localhost:3090,http://localhost:7531` |
@@ -489,7 +488,6 @@ All of them live in the root `.env` of the monorepo. Template: [`.example.env`](
 | `RATE_LIMIT_REFRESH` | Rate limit window in ms | `900000` |
 | `RATE_LIMIT_REQUESTS` | Requests per window | `100` |
 | `NEXT_PUBLIC_API_URL` | Backend base URL | `http://localhost:7531` |
-| `NEXT_PUBLIC_PROYECT_NAME` | Name displayed in the frontend | `Packet Tools AI` |
 | `DESKTOP_OBFUSCATE` | Compiles backend and frontend to V8 bytecode before packaging the installer | `true` |
 | `NEXT_PUBLIC_COOKIE_NAME` | Session cookie name | `packet-tools-cookie` |
 

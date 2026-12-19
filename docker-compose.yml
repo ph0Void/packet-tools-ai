@@ -6,7 +6,6 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:7531}
         NEXT_PUBLIC_COOKIE_NAME: ${NEXT_PUBLIC_COOKIE_NAME:-packet-tools-cookie}
-        NEXT_PUBLIC_PROYECT_NAME: ${NEXT_PUBLIC_PROYECT_NAME:-Packet Tools}
     image: packet-tools:latest
     container_name: packet-tools
     restart: unless-stopped
@@ -19,7 +18,6 @@ services:
       DATABASE_URL: file:/app/data/packet_tools.db
       NEXT_PUBLIC_API_URL: http://localhost:7531
       NEXT_PUBLIC_COOKIE_NAME: packet-tools-cookie
-      NEXT_PUBLIC_PROYECT_NAME: Packet Tools
     ports:
       - "${SERVER_PORT:-7531}:7531"
       - "${PORT:-3090}:3090"

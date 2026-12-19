@@ -43,7 +43,6 @@
     "test-serial": "dotenv -e .env -- npm run test-serial --workspace=@packet-tools/server",
     "test-gns3": "dotenv -e .env -- npm run test-gns3 --workspace=@packet-tools/server",
     "test-labs": "dotenv -e .env -- npm run test-labs --workspace=@packet-tools/server",
-    "test-eve": "dotenv -e .env -- npm run test-labs --workspace=@packet-tools/server",
     "test:installer": "node scripts/verify-installer.cjs && node scripts/verify-tui.mjs && node scripts/verify-update.mjs",
     "postinstall": "node bin/postinstall.mjs"
   },

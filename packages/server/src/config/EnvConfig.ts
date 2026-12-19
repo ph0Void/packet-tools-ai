@@ -112,19 +112,12 @@ export const envConfig = {
 
   AGENT_BUDGET_FORCE_RATIO: 0.95,
 
-  AGENT_CONTEXT_EDIT_TOKENS:
-    Number(process.env.AGENT_CONTEXT_EDIT_TOKENS) || 48000,
-
   AGENT_TOKEN_LOGGING: process.env.AGENT_TOKEN_LOGGING === "true",
 
   AGENT_PROMPT_CACHING: process.env.AGENT_PROMPT_CACHING !== "false",
 
   TERMINAL_SNIPPET_MAX_CHARS:
     Number(process.env.TERMINAL_SNIPPET_MAX_CHARS) || 4000,
-
-  FAST_PATH_ENABLED: process.env.FAST_PATH_ENABLED === "true",
-
-  AGENT_LAZY_TOOLS: process.env.AGENT_LAZY_TOOLS !== "false",
 
   AGENT_SUBAGENT_LOGGING: process.env.AGENT_SUBAGENT_LOGGING !== "false",
 
