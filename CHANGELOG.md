@@ -2,6 +2,13 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## Unreleased
+
+- **Web installs globally**: choosing Web (menu, `--web`) now installs `@packet-tools-ai/root` and `@packet-tools-ai/app` with a single `npm install -g ...` call when missing (only the missing one otherwise); a global app takes priority over the old managed `~/.packet-tools/app-runtime` install. After installing, the CLI shows the `packet-tools-ai --web` / `packet-tools --web` hint and asks whether to open the app now (`n` exits 0 without launching); Ctrl+C on the app is a clean exit.
+- **Installer banner and aliases**: the menu banner paints `v{current} → v{latest}` when the update check answers within ~0.9 s, the technologies line includes PNetLab, and `-update`/`-version` (plus single-dash aliases for the documented flags and `update` flags) work as their double-dash counterparts.
+- **Root package metadata**: description and keywords now mention EVE-NG, PNetLab and Containerlab.
+- **Installer robustness**: Ctrl+C/Ctrl+Break (SIGINT, SIGTERM, SIGHUP and Windows SIGBREAK) are forwarded to the launched app and exit cleanly; menu update checks resolve `npm root -g` asynchronously so the banner still paints within ~900 ms, and both sync/async resolution honor `PACKET_TOOLS_NPM_BIN`. `update --version` / `-v` keep printing the version.
+
 ## v1.3.12 — 2026-12-18
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.12.

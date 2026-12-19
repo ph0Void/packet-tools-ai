@@ -17,10 +17,12 @@ const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), "packet-tools-verify-"));
 const sandboxHome = path.join(tmpBase, "home");
 const sandboxWork = path.join(tmpBase, "work");
 const launcherStub = path.join(tmpBase, "stub-launcher.mjs");
+const waitingLauncher = path.join(tmpBase, "waiting-launcher.mjs");
 
 fs.mkdirSync(sandboxHome, { recursive: true });
 fs.mkdirSync(sandboxWork, { recursive: true });
 fs.writeFileSync(launcherStub, 'console.log("WEB READY");\n', "utf8");
+fs.writeFileSync(waitingLauncher, "setInterval(() => {}, 1000);\n", "utf8");
 
 process.env.PACKET_TOOLS_HOME = sandboxHome;
 process.chdir(sandboxWork);
@@ -87,6 +89,7 @@ function runNodeAsync(script, args, envOverrides = {}, input = "") {
 async function main() {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   const config = await import(pathToFileURL(path.join(root, "bin", "config.mjs")).href);
+  const cliModule = await import(pathToFileURL(cliPath).href);
   const agentsModule = await import(pathToFileURL(path.join(root, "bin", "lib", "agents.mjs")).href);
   const agents = agentsModule.listAgents();
   const agentById = (id) => agents.find((agent) => agent.id === id);
@@ -103,6 +106,7 @@ async function main() {
     help.includes("web") && help.includes("mcp") && help.includes("desktop"),
   );
   check("--help menciona el bin del servidor MCP", help.includes("packet-tools-mcp"));
+  check("--help menciona PNetLab", help.includes("pnetlab"));
 
   result = runNode(cliPath, ["--version"], "");
   check(
@@ -119,6 +123,38 @@ async function main() {
       result.stdout.trim().split(/\s+/).length === 1,
     describe(result),
   );
+
+  result = runNode(cliPath, ["-version"], "");
+  check(
+    "-version imprime la misma versión que --version",
+    result.status === 0 && result.stdout.trim() === pkg.version,
+    describe(result),
+  );
+
+  for (const args of [["update", "--version"], ["update", "-v"], ["-update", "-version"], ["--update", "--version"]]) {
+    result = runNode(cliPath, args, "");
+    check(
+      `${args.join(" ")} imprime la versión y sale 0`,
+      result.status === 0 && result.stdout.trim() === pkg.version,
+      describe(result),
+    );
+  }
+
+  result = runNode(cliPath, ["-update", "-help"], "");
+  check(
+    "-update -help muestra la ayuda de update",
+    result.status === 0 && result.stdout.includes("packet-tools-ai update"),
+    describe(result),
+  );
+
+  for (const alias of ["-h", "-help"]) {
+    result = runNode(cliPath, [alias], "");
+    check(
+      `${alias} muestra la ayuda`,
+      result.status === 0 && result.stdout.includes("packet-tools-ai --web"),
+      describe(result),
+    );
+  }
 
   result = runNode(cliPath, ["--version"], "", { NO_COLOR: "1" });
   check(
@@ -296,6 +332,52 @@ async function main() {
         result.stdout.includes("9.9.9"),
       describe(result),
     );
+    check(
+      "Menú: banner muestra v{actual} → v{nueva} antes de elegir idioma",
+      result.status === 0 && result.stdout.includes("→") && result.stdout.includes("v9.9.9"),
+      describe(result),
+    );
+    check(
+      "Menú: banner y menú mencionan PNetLab",
+      result.stdout.includes("PNetLab"),
+      describe(result),
+    );
+
+    result = await runNodeAsync(
+      cliPath,
+      [],
+      {
+        ...updateEnv,
+        PACKET_TOOLS_UPDATE_CHECK: "1",
+        PACKET_TOOLS_NO_UPDATE_CHECK: "",
+        CI: "",
+        NO_COLOR: "1",
+      },
+      "1\n5\n",
+    );
+    check(
+      "Menú: banner con NO_COLOR muestra la flecha sin secuencias ANSI",
+      result.status === 0 &&
+        result.stdout.includes("v9.9.9") &&
+        result.stdout.includes("→") &&
+        !/\u001b\[/.test(result.stdout),
+      describe(result),
+    );
+
+    result = await runNodeAsync(cliPath, ["-update", "-check", "-json"], updateEnv);
+    payload = parseJson(result.stdout);
+    check(
+      "-update -check -json ejecuta el flujo de actualización",
+      result.status === 0 && payload?.updateAvailable === true && payload.latest === "9.9.9",
+      describe(result),
+    );
+    result = await runNodeAsync(cliPath, ["--update", "-check", "-json"], updateEnv);
+    payload = parseJson(result.stdout);
+    check(
+      "--update -check -json ejecuta el flujo de actualización",
+      result.status === 0 && payload?.updateAvailable === true && payload.latest === "9.9.9",
+      describe(result),
+    );
   } finally {
     await new Promise((resolve) => registry.close(resolve));
   }
@@ -364,6 +446,8 @@ async function main() {
 
   result = runNode(cliPath, ["--mcp"], "todos\n");
   check("--mcp con \"todos\" termina con exit 0", result.status === 0, describe(result));
+  result = runNode(cliPath, ["-mcp"], "todos\n");
+  check("-mcp con \"todos\" termina con exit 0", result.status === 0, describe(result));
   check("--mcp con \"todos\" imprime el cierre esperado", result.stdout.includes("✅ MCP instalado"));
   const allConfigured = ["claude-desktop", "windsurf", "lm-studio", "opencode", "vscode"].every((id) =>
     fs.existsSync(agentById(id).file),
@@ -390,12 +474,40 @@ async function main() {
     result.status === 0 && result.stdout.includes("WEB READY"),
     describe(result),
   );
+  const interruptedLauncher = path.join(tmpBase, "interrupted-launcher.mjs");
+  fs.writeFileSync(interruptedLauncher, "process.exit(130);\n", "utf8");
+  result = runNode(cliPath, ["--web"], "", { PACKET_TOOLS_APP_LAUNCHER: interruptedLauncher });
+  check(
+    "Web: launcher con código 130 (Ctrl+C) sale limpio sin web.startFailed",
+    result.status === 0 &&
+      !result.stdout.includes("terminó con el código") &&
+      !result.stderr.includes("Error inesperado"),
+    describe(result),
+  );
+  for (const signal of process.platform === "win32" ? ["SIGINT", "SIGBREAK"] : ["SIGINT", "SIGHUP"]) {
+    const before = process.listenerCount(signal);
+    const pending = cliModule.spawnInherit(process.execPath, [waitingLauncher]);
+    const emitted = setTimeout(() => process.emit(signal), 100);
+    emitted.unref?.();
+    const outcome = await pending;
+    clearTimeout(emitted);
+    check(
+      `spawnInherit: ${signal} se reenvía al hijo y limpia los listeners`,
+      outcome.interrupted === true && process.listenerCount(signal) === before,
+      JSON.stringify(outcome),
+    );
+  }
+  result = runNode(cliPath, ["-web"], "");
+  check(
+    "-web directo ejecuta el launcher y termina con exit 0",
+    result.status === 0 && result.stdout.includes("WEB READY"),
+    describe(result),
+  );
 
   {
-    const normalizeDir = (value) =>
-      String(value ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
     const installedCliRoot = path.join(tmpBase, "installed-cli");
     const webRuntimeDir = path.join(tmpBase, "web-runtime");
+    const globalRoot = path.join(tmpBase, "global-root");
     const fakeNpmScript = path.join(tmpBase, "fake-npm-web.mjs");
     const fakeNpmMarker = path.join(tmpBase, "fake-npm-web.json");
     fs.mkdirSync(installedCliRoot, { recursive: true });
@@ -408,6 +520,7 @@ async function main() {
         'import path from "node:path";',
         "const args = process.argv.slice(2);",
         "const marker = process.env.PACKET_TOOLS_FAKE_NPM_MARKER;",
+        "const root = process.env.PACKET_TOOLS_GLOBAL_ROOT;",
         "const entry = { args, cwd: process.cwd() };",
         "if (marker) {",
         "  let calls = [];",
@@ -415,11 +528,18 @@ async function main() {
         "  calls.push(entry);",
         '  writeFileSync(marker, JSON.stringify({ ...entry, calls }), "utf8");',
         "}",
-        'if (args.includes("install")) {',
-        '  const dir = path.join(process.cwd(), "node_modules", "@packet-tools-ai", "app");',
-        '  mkdirSync(path.join(dir, "bin"), { recursive: true });',
-        '  writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "@packet-tools-ai/app", version: "9.9.9", bin: { "packet-tools-ai-app": "bin/launch.mjs" } }), "utf8");',
-        '  writeFileSync(path.join(dir, "bin", "launch.mjs"), \'console.log("WEB INSTALLED OK");\\n\', "utf8");',
+        'if (args.includes("install") && root) {',
+        '  for (const spec of args.filter((arg) => arg.startsWith("@packet-tools-ai/"))) {',
+        '    const name = spec.slice(0, spec.lastIndexOf("@"));',
+        '    const dir = path.join(root, ...name.split("/"));',
+        '    mkdirSync(path.join(dir, "bin"), { recursive: true });',
+        '    const isApp = name === "@packet-tools-ai/app";',
+        "    const metadata = isApp",
+        '      ? { name, version: "9.9.9", bin: { "packet-tools-ai-app": "bin/launch.mjs" } }',
+        '      : { name, version: "9.9.9", bin: { "packet-tools-ai": "bin/cli.mjs" } };',
+        '    writeFileSync(path.join(dir, "package.json"), JSON.stringify(metadata), "utf8");',
+        '    if (isApp) writeFileSync(path.join(dir, "bin", "launch.mjs"), \'console.log("WEB INSTALLED OK");\\n\', "utf8");',
+        "  }",
         "}",
         "process.exit(0);",
       ].join("\n"),
@@ -442,17 +562,37 @@ async function main() {
       );
       fs.chmodSync(fakeNpmWrapper, 0o755);
     }
+    const fakeNpmEmptyScript = path.join(tmpBase, "fake-npm-empty-web.mjs");
+    fs.writeFileSync(fakeNpmEmptyScript, "process.exit(0);\n", "utf8");
+    let fakeNpmEmptyWrapper;
+    if (process.platform === "win32") {
+      fakeNpmEmptyWrapper = path.join(tmpBase, "fake-npm-empty-web.cmd");
+      fs.writeFileSync(
+        fakeNpmEmptyWrapper,
+        `@echo off\r\n"${process.execPath}" "%~dp0fake-npm-empty-web.mjs" %*\r\n`,
+        "utf8",
+      );
+    } else {
+      fakeNpmEmptyWrapper = path.join(tmpBase, "fake-npm-empty-web");
+      fs.writeFileSync(
+        fakeNpmEmptyWrapper,
+        `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/fake-npm-empty-web.mjs" "$@"\n`,
+        "utf8",
+      );
+      fs.chmodSync(fakeNpmEmptyWrapper, 0o755);
+    }
     const installedCli = path.join(installedCliRoot, "bin", "cli.mjs");
     const webEnv = {
       PACKET_TOOLS_APP_RUNTIME_DIR: webRuntimeDir,
       PACKET_TOOLS_NPM_BIN: fakeNpmWrapper,
       PACKET_TOOLS_FAKE_NPM_MARKER: fakeNpmMarker,
       PACKET_TOOLS_APP_LAUNCHER: "",
-      PACKET_TOOLS_GLOBAL_ROOT: "",
+      PACKET_TOOLS_GLOBAL_ROOT: globalRoot,
       npm_config_global: "",
       npm_config_user_agent: "npm/10.8.2 npx/10 node/v22.0.0",
     };
 
+    fs.rmSync(globalRoot, { recursive: true, force: true });
     fs.rmSync(webRuntimeDir, { recursive: true, force: true });
     fs.rmSync(fakeNpmMarker, { force: true });
     result = runNode(installedCli, ["--web"], "", webEnv);
@@ -461,36 +601,114 @@ async function main() {
       markerPayload = JSON.parse(fs.readFileSync(fakeNpmMarker, "utf8"));
     } catch {}
     check(
-      "Web persistente: instala la app managed con npm y la arranca",
+      "Web global: desde npx instala root+app con npm -g y arranca la app global",
       result.status === 0 &&
         JSON.stringify(markerPayload?.args) ===
-          JSON.stringify(["install", "--no-audit", "--no-fund", "@packet-tools-ai/app@latest"]) &&
-        normalizeDir(markerPayload?.cwd) === normalizeDir(webRuntimeDir),
-      `${describe(result)} args=${JSON.stringify(markerPayload?.args)} cwd=${markerPayload?.cwd}`,
+          JSON.stringify([
+            "install",
+            "-g",
+            "@packet-tools-ai/root@latest",
+            "@packet-tools-ai/app@latest",
+          ]) &&
+        result.stdout.includes("WEB INSTALLED OK"),
+      `${describe(result)} args=${JSON.stringify(markerPayload?.args)}`,
     );
     check(
-      "Web persistente: imprime la instalación, versión y hint de relanzamiento",
+      "Web global: imprime instalación, versión, kind global y hint con ambos binarios",
       result.stdout.includes("App web instalada") &&
+        result.stdout.includes("(global)") &&
         result.stdout.includes("9.9.9") &&
-        result.stdout.includes("packet-tools-ai --web"),
+        result.stdout.includes("packet-tools-ai --web") &&
+        result.stdout.includes("packet-tools --web"),
       describe(result),
     );
     check(
-      "Web persistente: ejecuta el launcher de la app instalada",
-      result.stdout.includes("WEB INSTALLED OK"),
+      "Web global: pregunta si abrir ahora y con EOF lanza la app",
+      result.stdout.includes("Abrir la aplicación web ahora") &&
+        result.stdout.includes("WEB INSTALLED OK"),
       describe(result),
     );
 
     fs.rmSync(fakeNpmMarker, { force: true });
     result = runNode(installedCli, ["--web"], "", webEnv);
     check(
-      "Web persistente: segunda ejecución reutiliza la app y no invoca npm",
+      "Web global: segunda ejecución reutiliza la app global sin invocar npm",
       result.status === 0 &&
         result.stdout.includes("WEB INSTALLED OK") &&
-        !result.stdout.includes("Instalando la app web") &&
+        !result.stdout.includes("Instalando globalmente") &&
         !fs.existsSync(fakeNpmMarker),
       `${describe(result)} marker=${fs.existsSync(fakeNpmMarker)}`,
     );
+
+    fs.rmSync(globalRoot, { recursive: true, force: true });
+    fs.rmSync(fakeNpmMarker, { force: true });
+    result = runNode(installedCli, ["--web"], "", {
+      ...webEnv,
+      npm_config_global: "true",
+      npm_config_user_agent: "npm/10.8.2 node/v22.0.0 win32 x64",
+    });
+    try {
+      markerPayload = JSON.parse(fs.readFileSync(fakeNpmMarker, "utf8"));
+    } catch {
+      markerPayload = null;
+    }
+    check(
+      "Web global: con CLI global instala solo la app con npm -g",
+      result.status === 0 &&
+        JSON.stringify(markerPayload?.args) ===
+          JSON.stringify(["install", "-g", "@packet-tools-ai/app@latest"]) &&
+        result.stdout.includes("WEB INSTALLED OK"),
+      `${describe(result)} args=${JSON.stringify(markerPayload?.args)}`,
+    );
+
+    fs.rmSync(globalRoot, { recursive: true, force: true });
+    fs.rmSync(fakeNpmMarker, { force: true });
+    result = runNode(installedCli, ["--web"], "n\n", webEnv);
+    check(
+      "Web global: responder 'n' no lanza la app, imprime el hint y sale 0",
+      result.status === 0 &&
+        !result.stdout.includes("WEB INSTALLED OK") &&
+        !result.stdout.includes("Iniciando la aplicación web") &&
+        result.stdout.includes("más tarde") &&
+        result.stdout.includes("packet-tools --web"),
+      describe(result),
+    );
+
+    fs.rmSync(globalRoot, { recursive: true, force: true });
+    fs.rmSync(fakeNpmMarker, { force: true });
+    result = runNode(installedCli, ["--web"], "", {
+      ...webEnv,
+      PACKET_TOOLS_NPM_BIN: fakeNpmEmptyWrapper,
+    });
+    check(
+      "Web global: npm exit 0 sin app global falla con exit 1 y comando manual",
+      result.status === 1 &&
+        result.stdout.includes("No se pudo instalar la app web") &&
+        result.stdout.includes(`npm install -g ${config.ROOT_PACKAGE}@latest ${config.APP_PACKAGE}@latest`),
+      describe(result),
+    );
+
+    fs.rmSync(globalRoot, { recursive: true, force: true });
+    const managedAppDir = path.join(webRuntimeDir, "node_modules", "@packet-tools-ai", "app");
+    fs.mkdirSync(path.join(managedAppDir, "bin"), { recursive: true });
+    fs.writeFileSync(
+      path.join(managedAppDir, "package.json"),
+      JSON.stringify({ name: config.APP_PACKAGE, version: "1.0.0", bin: { "packet-tools-ai-app": "bin/launch.mjs" } }),
+      "utf8",
+    );
+    fs.writeFileSync(path.join(managedAppDir, "bin", "launch.mjs"), 'console.log("MANAGED APP OK");\n', "utf8");
+    fs.rmSync(fakeNpmMarker, { force: true });
+    result = runNode(installedCli, ["--web"], "", webEnv);
+    check(
+      "Web global: una app managed previa no impide instalar y usar la global",
+      result.status === 0 &&
+        result.stdout.includes("WEB INSTALLED OK") &&
+        !result.stdout.includes("MANAGED APP OK") &&
+        result.stdout.includes("App web instalada (global)"),
+      describe(result),
+    );
+
+    fs.rmSync(webRuntimeDir, { recursive: true, force: true });
   }
 
   const installedRoot = path.join(tmpBase, "installed");
@@ -591,6 +809,13 @@ async function main() {
   result = runNode(cliPath, ["--lang", "en", "--help"], "", { PACKET_TOOLS_LANG: "" });
   check(
     "--lang en → --help en inglés y no modifica la preferencia",
+    result.status === 0 && result.stdout.includes("Usage:") && readPrefs()?.lang === "es",
+    describe(result),
+  );
+
+  result = runNode(cliPath, ["-lang", "en", "--help"], "", { PACKET_TOOLS_LANG: "" });
+  check(
+    "-lang en → --help en inglés y no modifica la preferencia",
     result.status === 0 && result.stdout.includes("Usage:") && readPrefs()?.lang === "es",
     describe(result),
   );

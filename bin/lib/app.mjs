@@ -59,16 +59,27 @@ function inspectApp(packageDir, kind) {
   }
 }
 
-export function findInstalledApp({ globalRoot } = {}) {
-  const managed = inspectApp(path.join(appRuntimeDir(), APP_RELATIVE_DIR), "managed");
-  if (managed) return managed;
+function globalRootFor(globalRoot) {
   const root = globalRoot !== undefined ? globalRoot : readGlobalRoot();
   const override = Object.prototype.hasOwnProperty.call(process.env, "PACKET_TOOLS_GLOBAL_ROOT");
-  if (root && (!isSandboxed() || override)) {
-    const global = inspectApp(path.join(root, "@packet-tools-ai", "app"), "global");
-    if (global) return global;
-  }
-  return null;
+  if (!root || (isSandboxed() && !override)) return "";
+  return root;
+}
+
+export function findGlobalApp({ globalRoot } = {}) {
+  const root = globalRootFor(globalRoot);
+  return root ? inspectApp(path.join(root, "@packet-tools-ai", "app"), "global") : null;
+}
+
+export function findGlobalRootPackage({ globalRoot } = {}) {
+  const root = globalRootFor(globalRoot);
+  if (!root) return null;
+  const dir = path.join(root, "@packet-tools-ai", "root");
+  return existsSync(path.join(dir, "package.json")) ? dir : null;
+}
+
+export function findInstalledApp({ globalRoot } = {}) {
+  return findGlobalApp({ globalRoot }) ?? inspectApp(path.join(appRuntimeDir(), APP_RELATIVE_DIR), "managed");
 }
 
 export function findBundledApp() {
@@ -122,6 +133,22 @@ export async function installManagedApp({ tag = "latest", out = console.log, err
   }
   const spec = `${APP_PACKAGE}@${tag}`;
   const code = await runNpmInstall(["install", "--no-audit", "--no-fund", spec], { cwd: dir });
+  return { code };
+}
+
+export function globalInstallSpecs({ includeRoot = false, tag = "latest" } = {}) {
+  return [
+    ...(includeRoot ? [`${ROOT_PACKAGE}@${tag}`] : []),
+    `${APP_PACKAGE}@${tag}`,
+  ];
+}
+
+export function globalInstallCommand(options) {
+  return `npm install -g ${globalInstallSpecs(options).join(" ")}`;
+}
+
+export async function installGlobalPackages(options) {
+  const code = await runNpmInstall(["install", "-g", ...globalInstallSpecs(options)]);
   return { code };
 }
 

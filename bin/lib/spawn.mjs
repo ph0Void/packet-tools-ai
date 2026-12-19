@@ -1,19 +1,15 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
-import { shellCommandToken, shellQuote } from "./version.mjs";
+import { npmBin, shellCommandToken, shellQuote } from "./version.mjs";
 
-export { shellCommandToken };
+export { npmBin, shellCommandToken };
 
 const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;
 
 export function installTimeoutMs() {
   const parsed = Number.parseInt(String(process.env.PACKET_TOOLS_INSTALL_TIMEOUT_MS ?? ""), 10);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_TIMEOUT_MS;
-}
-
-export function npmBin() {
-  return process.env.PACKET_TOOLS_NPM_BIN || "npm";
 }
 
 export function killTree(child, signal) {
@@ -50,6 +46,14 @@ export function spawnCommandLine(
       killTree(child, "SIGTERM");
       finish(143);
     };
+    const onSighup = () => {
+      killTree(child, "SIGHUP");
+      finish(129);
+    };
+    const onSigbreak = () => {
+      killTree(child, "SIGBREAK");
+      finish(130);
+    };
     const finish = (result) => {
       if (settled) return;
       settled = true;
@@ -57,6 +61,8 @@ export function spawnCommandLine(
       if (killTimer) clearTimeout(killTimer);
       process.removeListener("SIGINT", onSigint);
       process.removeListener("SIGTERM", onSigterm);
+      process.removeListener("SIGHUP", onSighup);
+      if (process.platform === "win32") process.removeListener("SIGBREAK", onSigbreak);
       resolve(result);
     };
     try {
@@ -73,6 +79,8 @@ export function spawnCommandLine(
     }
     process.on("SIGINT", onSigint);
     process.on("SIGTERM", onSigterm);
+    process.on("SIGHUP", onSighup);
+    if (process.platform === "win32") process.on("SIGBREAK", onSigbreak);
     child.on("error", (error) => finish(error?.code === "ENOENT" ? "ENOENT" : 1));
     child.on("exit", (code) => finish(timedOut ? 1 : code === 127 ? "ENOENT" : code ?? 1));
     timer = setTimeout(() => {
