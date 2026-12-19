@@ -2,22 +2,19 @@
 
 Release notes for Packet Tools AI, newest first.
 
-## Unreleased
+## v1.3.12
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.12.
 
 - **Web installs globally**: choosing Web (menu, `--web`) now installs `@packet-tools-ai/root` and `@packet-tools-ai/app` with a single `npm install -g ...` call when missing (only the missing one otherwise); a global app takes priority over the old managed `~/.packet-tools/app-runtime` install. After installing, the CLI shows the `packet-tools-ai --web` / `packet-tools --web` hint and asks whether to open the app now (`n` exits 0 without launching); Ctrl+C on the app is a clean exit.
 - **Installer banner and aliases**: the menu banner paints `v{current} → v{latest}` when the update check answers within ~0.9 s, the technologies line includes PNetLab, and `-update`/`-version` (plus single-dash aliases for the documented flags and `update` flags) work as their double-dash counterparts.
 - **Root package metadata**: description and keywords now mention EVE-NG, PNetLab and Containerlab.
 - **Installer robustness**: Ctrl+C/Ctrl+Break (SIGINT, SIGTERM, SIGHUP and Windows SIGBREAK) are forwarded to the launched app and exit cleanly; menu update checks resolve `npm root -g` asynchronously so the banner still paints within ~900 ms, and both sync/async resolution honor `PACKET_TOOLS_NPM_BIN`. `update --version` / `-v` keep printing the version.
-
-## v1.3.12 — 2026-12-18
-
-All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.12.
-
 - **Dynamic backend and frontend ports**: the npm web app launcher, the desktop app and the development scripts (`npm run dev`, `dev:web`, `dev:server`) now pick the next free port for the backend (starting at 7531) as well as for the frontend (starting at 3090), using the `.env`/environment values as preferences. Development also rewires `NEXT_PUBLIC_API_URL`/`PACKET_TOOLS_BACKEND_URL`, uses a per-port Next `distDir` and lets `dev:web` reuse the running dev backend. In the packaged apps, the Next standalone server runs on an internal ephemeral port behind a streaming HTTP proxy that forwards `/api` and `/socket.io` to the real backend.
 - **Runtime backend URL**: `PACKET_TOOLS_BACKEND_URL` and `window.__PACKET_TOOLS_RUNTIME__` propagate the chosen backend port to server actions, SSE, HITL approvals, autonomous mode and Socket.IO, while dev and manual builds keep the `NEXT_PUBLIC_BACKEND_URL` (7531) fallback.
 - **App inner-port behind the scenes**: the backend still prefers 7531 and the frontend still prefers 3090, so single-instance setups and the Packet Tracer extension keep working unchanged.
 
-## v1.3.11 — 2026-12-18
+## v1.3.11
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.11.
 
@@ -26,7 +23,7 @@ All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.
 - **Update menu and version notice**: the interactive menu adds an **Update** option and warns when a newer root or web app version is available on npm.
 - **Dynamic frontend port and local CORS**: the backend stays on 7531 while the web frontend (npm app and desktop) takes 3090 or the next free port; the backend accepts local `localhost`/`127.0.0.1`/`::1` origins on any port while external origins remain blocked unless listed in `CORS_ORIGINS`.
 
-## v1.3.10 — 2026-12-18
+## v1.3.10
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.10.
 
@@ -34,7 +31,7 @@ All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.
 - **Resilient task delegation**: the `task` tool accepts specialist aliases and short briefs, and AI SDK `repairToolCall` repairs malformed/aliased/wrapped/plain-text tool calls from smaller/local models (e.g. `qwen3.5-4b`), preventing `AI_InvalidToolInputError` loops.
 - **Friendlier chat errors**: invalid tool-call errors are translated into an actionable message in tool cards instead of the generic failure text.
 
-## v1.3.8 — 2026-12-08
+## v1.3.8
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.8.
 
@@ -45,14 +42,14 @@ All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.
 - **Containerlab settings fully database-backed** from the Connections section: local/WSL/SSH mode, WSL distro, binaries, labs root, SSH credentials and default profile. WSL detection now ignores the `docker-desktop` distro.
 - **MCP**: Containerlab profiles live in their own database, and `connections_save`/`connections_test` no longer depend on `.env`.
 
-## v1.3.7 — 2026-12-07
+## v1.3.7
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.7.
 
 - Publishes the three npm packages together: `@packet-tools-ai/root` (installer + MCP runtime), `@packet-tools-ai/app` (web app with the AI SDK 7 backend) and `@packet-tools-ai/mcp`. The 1.3.6 release only published `root`, so 1.3.7 aligns the published artifacts with the repository version.
 - Requires **Node >= 22.12** for the web app and the desktop installer (AI SDK 7 is ESM-only and is loaded from CommonJS with `require(esm)`).
 
-## v1.3.6 — 2026-12-06
+## v1.3.6
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.6.
 
@@ -75,7 +72,7 @@ All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.
 
 - Node **>= 22.12** is enforced when launching the npm app and when packaging the desktop installer (the bundled Node is the build machine's runtime).
 
-## v1.3.5 — 2026-12-06
+## v1.3.5
 
 Accumulated changes since v1.3.0. All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.5; the Packet Tracer extension interfaces ships as v1.2.7.
 
@@ -122,7 +119,7 @@ Accumulated changes since v1.3.0. All packages (`root`, `server`, `web`, `mcp`, 
 
 - `packet-tools-ai update`: checks the npm registry, detects global/local/npx installs and updates with confirmation (`--check`, `--json`, `--yes`, `--pre`), covered by `scripts/verify-update.mjs`.
 
-## v1.3.0 — 2026-12-05
+## v1.3.0
 
 - Agent engine migrated to **AI SDK 6** (`ToolLoopAgent`); LangChain, LangGraph and Deep Agents removed.
 - Per-chat token usage with the `ChatContextMeter` in the chat header.
