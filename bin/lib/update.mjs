@@ -21,6 +21,7 @@ import {
   primaryBinName,
   projectRootFor,
   readGlobalRoot,
+  readGlobalRootAsync,
 } from "./version.mjs";
 
 function defaultRegistryUrl() {
@@ -190,17 +191,28 @@ function readInstalledVersion(mode, baseDir) {
   return null;
 }
 
+const FLAG_ALIASES = {
+  "-check": "--check",
+  "-json": "--json",
+  "-yes": "--yes",
+  "-y": "--yes",
+  "-pre": "--pre",
+  "-help": "--help",
+  "-h": "--help",
+};
+
 function parseFlags(args) {
   const options = { check: false, json: false, yes: false, pre: false, help: false };
   const unknown = [];
   for (const raw of args) {
-    const arg = String(raw);
+    const original = String(raw);
+    const arg = FLAG_ALIASES[original] ?? original;
     if (arg === "--check") options.check = true;
     else if (arg === "--json") options.json = true;
     else if (arg === "--yes" || arg === "-y") options.yes = true;
     else if (arg === "--pre") options.pre = true;
-    else if (arg === "--help" || arg === "-h") options.help = true;
-    else unknown.push(arg);
+    else if (arg === "--help") options.help = true;
+    else unknown.push(original);
   }
   return { options, unknown };
 }
@@ -251,7 +263,7 @@ export async function getUpdateStatus({
 } = {}) {
   const root = String(packageRoot ?? process.cwd());
   const current = currentVersion(root);
-  const globalRoot = readGlobalRoot({ timeoutMs: Math.min(timeoutMs, 2000) });
+  const globalRoot = await readGlobalRootAsync({ timeoutMs: Math.min(timeoutMs, 2000) });
   const mode = detectMode(root, { globalRoot });
   const installedApp = findInstalledApp({ globalRoot });
 

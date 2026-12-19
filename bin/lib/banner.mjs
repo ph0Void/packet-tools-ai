@@ -59,7 +59,7 @@ function layout() {
   return ["PACKET", "TOOLS", "AI"];
 }
 
-export function bannerLines({ version, compact = false } = {}) {
+export function bannerLines({ version, compact = false, latestVersion, latest } = {}) {
   const width = terminalWidth();
   const lines = [];
   for (const chunk of layout()) {
@@ -68,10 +68,16 @@ export function bannerLines({ version, compact = false } = {}) {
   }
   lines.push("");
   const tagline = "AI-powered network automation";
-  const versionTag = version ? `  ${muted(`v${version}`)}` : "";
+  const next = latestVersion ?? latest;
+  const hasUpdate = Boolean(version && next && next !== version);
+  const versionTag = version
+    ? hasUpdate
+      ? `  ${muted(`v${version}`)} ${muted("→")} ${bold(fg(`v${next}`, PALETTE.ok))}`
+      : `  ${muted(`v${version}`)}`
+    : "";
   lines.push(`${gradient(tagline, PALETTE.sky, PALETTE.ice, tagline.length)}${versionTag}`);
   if (!compact) {
-    lines.push(muted("Packet Tracer · GNS3 · SSH · Telnet · Serial · MCP"));
+    lines.push(muted("Packet Tracer · GNS3 · PNetLab · SSH · Telnet · Serial · MCP"));
   }
   return lines;
 }
@@ -80,8 +86,8 @@ function linkRow(label, value, labelWidth) {
   return `  ${accent(label.padEnd(labelWidth))}${fg(value, PALETTE.sky)}`;
 }
 
-export function renderBanner({ version, compact = false, showLinks = false } = {}) {
-  const lines = bannerLines({ version, compact });
+export function renderBanner({ version, compact = false, showLinks = false, latestVersion, latest } = {}) {
+  const lines = bannerLines({ version, compact, latestVersion, latest });
   if (showLinks) {
     const labelWidth = 9;
     lines.push("");

@@ -1,21 +1,28 @@
 #!/usr/bin/env node
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { ROOT_PACKAGE } from "../bin/config.mjs";
+import { APP_PACKAGE, ROOT_PACKAGE } from "../bin/config.mjs";
+import {
+  findInstalledApp,
+  globalInstallCommand,
+  globalInstallSpecs,
+} from "../bin/lib/app.mjs";
 import { buildUpdateAction, fetchDistTags, resolveLatestVersion } from "../bin/lib/update.mjs";
 import {
   compareVersions,
   detectInstallMode,
   installCommandFor,
   isPrerelease,
+  npmBin,
   projectRootFor,
 } from "../bin/lib/version.mjs";
+import { npmBin as spawnNpmBin } from "../bin/lib/spawn.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -143,6 +150,17 @@ check(
 check(
   "buildUpdateAction: modo global propone el comando global",
   buildUpdateAction({ mode: "global", updateAvailable: true }) === `npm install -g ${ROOT_PACKAGE}@latest`,
+);
+check(
+  "globalInstallCommand: root y app en una sola llamada",
+  globalInstallCommand({ includeRoot: true }) ===
+    `npm install -g ${ROOT_PACKAGE}@latest ${APP_PACKAGE}@latest` &&
+    JSON.stringify(globalInstallSpecs({ includeRoot: true })) ===
+      JSON.stringify([`${ROOT_PACKAGE}@latest`, `${APP_PACKAGE}@latest`]),
+);
+check(
+  "globalInstallCommand: solo app cuando el CLI ya es global",
+  globalInstallCommand() === `npm install -g ${APP_PACKAGE}@latest`,
 );
 
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "packet-tools-update-"));
@@ -436,6 +454,15 @@ check(
   `status=${checkOnly.status} ${JSON.stringify(checkOnly.stdout.slice(-160))}`,
 );
 
+fs.rmSync(marker, { force: true });
+const dashFlags = await runCli(["update", "-check", "-json"]);
+const dashPayload = JSON.parse(dashFlags.stdout);
+check(
+  "update -check -json acepta alias de un guion",
+  dashFlags.status === 0 && dashPayload.updateAvailable === true && !fs.existsSync(marker),
+  `status=${dashFlags.status} payload=${JSON.stringify(dashPayload)}`,
+);
+
 const appRuntimeDir = path.join(sandbox, "app-runtime");
 const appPackageDir = path.join(appRuntimeDir, "node_modules", "@packet-tools-ai", "app");
 const writeFakeApp = (version = "1.0.0") => {
@@ -454,6 +481,23 @@ const writeFakeApp = (version = "1.0.0") => {
 const appEnv = { PACKET_TOOLS_APP_RUNTIME_DIR: appRuntimeDir };
 
 writeFakeApp("1.0.0");
+const globalRootDir = path.join(sandbox, "global-root");
+const globalAppDir = path.join(globalRootDir, "@packet-tools-ai", "app");
+fs.mkdirSync(path.join(globalAppDir, "bin"), { recursive: true });
+fs.writeFileSync(
+  path.join(globalAppDir, "package.json"),
+  JSON.stringify({ name: APP_PACKAGE, version: "1.0.0", bin: { "packet-tools-ai-app": "bin/launch.mjs" } }),
+  "utf8",
+);
+fs.writeFileSync(path.join(globalAppDir, "bin", "launch.mjs"), 'console.log("GLOBAL APP OK");\n', "utf8");
+const preferredApp = findInstalledApp({ globalRoot: globalRootDir });
+check(
+  "findInstalledApp: prefiere la app global aunque exista la managed",
+  preferredApp?.kind === "global" &&
+    normalizeDir(preferredApp.packageDir) === normalizeDir(globalAppDir),
+  JSON.stringify(preferredApp),
+);
+
 fs.rmSync(marker, { force: true });
 const appJson = await runCli(["update", "--json"], appEnv);
 const appPayload = JSON.parse(appJson.stdout);
@@ -680,6 +724,49 @@ check(
   "update --help imprime el uso y sale con 0",
   (await runCli(["update", "--help"])).status === 0,
 );
+check(
+  "update -help imprime el uso y sale con 0",
+  (await runCli(["update", "-help"])).status === 0,
+);
+
+const previousNpmBin = process.env.PACKET_TOOLS_NPM_BIN;
+process.env.PACKET_TOOLS_NPM_BIN = path.join(sandbox, "override-npm");
+check(
+  "npmBin: override consistente entre version.mjs y spawn.mjs",
+  npmBin() === process.env.PACKET_TOOLS_NPM_BIN && spawnNpmBin() === npmBin(),
+);
+if (previousNpmBin === undefined) delete process.env.PACKET_TOOLS_NPM_BIN;
+else process.env.PACKET_TOOLS_NPM_BIN = previousNpmBin;
+
+const probeRoot = path.join(sandbox, "npm-root-probe");
+const probeScript = path.join(sandbox, "fake-npm-root.mjs");
+fs.writeFileSync(probeScript, `console.log(${JSON.stringify(probeRoot)});\n`, "utf8");
+let probeWrapper;
+if (process.platform === "win32") {
+  probeWrapper = path.join(sandbox, "fake-npm-root.cmd");
+  fs.writeFileSync(probeWrapper, `@echo off\r\n"${process.execPath}" "%~dp0fake-npm-root.mjs" %*\r\n`, "utf8");
+} else {
+  probeWrapper = path.join(sandbox, "fake-npm-root");
+  fs.writeFileSync(probeWrapper, `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/fake-npm-root.mjs" "$@"\n`, "utf8");
+  fs.chmodSync(probeWrapper, 0o755);
+}
+const versionModuleUrl = pathToFileURL(path.join(root, "bin", "lib", "version.mjs")).href;
+const probeEnv = { ...process.env, PACKET_TOOLS_HOME: "", PACKET_TOOLS_NPM_BIN: probeWrapper };
+delete probeEnv.PACKET_TOOLS_GLOBAL_ROOT;
+for (const [kind, expression] of [
+  ["sync", "m.readGlobalRoot({ timeoutMs: 2000 })"],
+  ["async", "await m.readGlobalRootAsync({ timeoutMs: 2000 })"],
+]) {
+  const code = `import(${JSON.stringify(versionModuleUrl)}).then(async (m) => {
+    process.stdout.write(String(${expression}));
+  }).catch((error) => { console.error(error); process.exitCode = 1; });`;
+  const probe = spawnSync(process.execPath, ["-e", code], { env: probeEnv, encoding: "utf8" });
+  check(
+    `readGlobalRoot ${kind} usa PACKET_TOOLS_NPM_BIN para npm root -g`,
+    probe.status === 0 && probe.stdout.trim() === probeRoot,
+    `status=${probe.status} stdout=${JSON.stringify(probe.stdout)} stderr=${JSON.stringify(probe.stderr.slice(-160))}`,
+  );
+}
 } finally {
   await new Promise((resolve) => registry.close(resolve));
 }

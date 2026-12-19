@@ -8,7 +8,7 @@ Aplicación web completa de **Packet Tools AI** para ejecutar en local: API Expr
 npx -y --package=@packet-tools-ai/app packet-tools-ai-app
 ```
 
-Cuando se lanza desde el menú del CLI, el instalador guarda `@packet-tools-ai/app` de forma persistente en `~/.packet-tools/app-runtime` (configurable con `PACKET_TOOLS_APP_RUNTIME_DIR`) y, tras instalar, imprime el comando para relanzarla (`packet-tools-ai --web`, o su equivalente con `npx` si no está en global, sugiriendo `npm install -g @packet-tools-ai/root` para el comando corto), sin depender de la caché efímera de `npx`. Si ya está instalada (en esa carpeta o en global), la usa directamente.
+Cuando se elige **Web** en el menú del CLI, el instalador instala `@packet-tools-ai/app` globalmente con `npm install -g` (junta `@packet-tools-ai/root@latest` en la misma llamada si el CLI no es global), sin depender de la caché efímera de `npx` ni de la instalación managed antigua en `~/.packet-tools/app-runtime` (configurable con `PACKET_TOOLS_APP_RUNTIME_DIR`, que se mantiene solo para `update` y compatibilidad). Si la app global ya está instalada, se reutiliza sin invocar npm. Tras instalar, el CLI imprime el comando para relanzarla (`packet-tools-ai --web` o `packet-tools --web`, y `packet-tools-ai` para el menú) y pregunta si abrirla ahora; con `n` imprime el hint para abrirla después y termina sin lanzarla.
 
 Al arrancar:
 

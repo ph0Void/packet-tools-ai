@@ -11,8 +11,12 @@ import {
   appInstallCommand,
   appStartHint,
   detectApp,
+  findGlobalApp,
+  findGlobalRootPackage,
   findInstalledApp,
-  installManagedApp,
+  globalInstallCommand,
+  globalInstallSpecs,
+  installGlobalPackages,
 } from "./lib/app.mjs";
 import {
   renderBanner,
@@ -21,9 +25,9 @@ import {
 } from "./lib/banner.mjs";
 import { getLang, isLang, loadLang, saveLang, setLang, t } from "./lib/i18n.mjs";
 import { openUrl } from "./lib/open.mjs";
-import { askChoice, askMultiSelect, closePrompts, supportsInteractive } from "./lib/prompt.mjs";
+import { askChoice, askConfirm, askMultiSelect, closePrompts, supportsInteractive } from "./lib/prompt.mjs";
 import { checkForMenuUpdates, detectMode, runUpdate } from "./lib/update.mjs";
-import { installCommandFor, primaryBinName } from "./lib/version.mjs";
+import { primaryBinName } from "./lib/version.mjs";
 import {
   PALETTE,
   accent,
@@ -43,7 +47,29 @@ const packageRoot = path.resolve(here, "..");
 const MCP_COMMAND_LINE = `npx ${MCP_NPX_ARGS.join(" ")}`;
 const LANGUAGE_QUESTION = "Selecciona idioma / Select language:";
 
-const SIGNAL_CODES = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
+const SIGNAL_CODES = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129, SIGBREAK: 130 };
+const INTERRUPT_CODES = new Set([129, 130, 143]);
+const INTERRUPT_SIGNALS = new Set(["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]);
+const FLAG_ALIASES = {
+  "-v": "--version",
+  "-version": "--version",
+  "-help": "--help",
+  "-h": "--help",
+  "-web": "--web",
+  "-mcp": "--mcp",
+  "-install-mcp": "--install-mcp",
+  "-desktop": "--desktop",
+  "-mcp-server": "--mcp-server",
+  "-lang": "--lang",
+  "-no-color": "--no-color",
+  "-no-colors": "--no-colors",
+  "-update": "--update",
+};
+
+function normalizeFlag(arg) {
+  const text = String(arg);
+  return FLAG_ALIASES[text] ?? text;
+}
 
 function readVersion() {
   try {
@@ -90,28 +116,32 @@ function helpText() {
       t("help.colorNote", { mode: colorSummary() }),
       `MCP   ${MCP_COMMAND_LINE}`,
       `Web   ${APP_PACKAGE}`,
+      t("help.tech"),
       t("help.docs", { url: DOCS_URL }),
     ],
   });
 }
 
-function spawnInherit(command, args, { shell = false } = {}) {
+export function spawnInherit(command, args, { shell = false } = {}) {
   return new Promise((resolve) => {
     let child;
+    let interruptedBy = null;
     const cleanup = () => {
       process.removeListener("SIGINT", onSigint);
       process.removeListener("SIGTERM", onSigterm);
+      process.removeListener("SIGHUP", onSighup);
+      if (process.platform === "win32") process.removeListener("SIGBREAK", onSigbreak);
     };
-    const onSigint = () => {
+    const forward = (name) => () => {
+      interruptedBy = name;
       try {
-        child.kill("SIGINT");
+        child.kill(name);
       } catch {}
     };
-    const onSigterm = () => {
-      try {
-        child.kill("SIGTERM");
-      } catch {}
-    };
+    const onSigint = forward("SIGINT");
+    const onSigterm = forward("SIGTERM");
+    const onSighup = forward("SIGHUP");
+    const onSigbreak = forward("SIGBREAK");
     try {
       child = spawn(command, args, { stdio: "inherit", cwd: process.cwd(), shell });
     } catch {
@@ -120,13 +150,20 @@ function spawnInherit(command, args, { shell = false } = {}) {
     }
     process.on("SIGINT", onSigint);
     process.on("SIGTERM", onSigterm);
+    process.on("SIGHUP", onSighup);
+    if (process.platform === "win32") process.on("SIGBREAK", onSigbreak);
     child.on("error", () => {
       cleanup();
       resolve({ code: 1 });
     });
     child.on("exit", (code, signal) => {
       cleanup();
-      resolve({ code: code ?? SIGNAL_CODES[signal] ?? 1, signal });
+      const interrupted = Boolean(interruptedBy) || INTERRUPT_SIGNALS.has(signal) || INTERRUPT_CODES.has(code);
+      resolve({
+        code: code ?? SIGNAL_CODES[interruptedBy ?? signal] ?? 1,
+        signal,
+        interrupted,
+      });
     });
   });
 }
@@ -141,46 +178,61 @@ async function flowWeb() {
   if (custom) {
     if (existsSync(custom)) {
       console.log(t("web.starting"));
-      const { code } = await spawnInherit(process.execPath, [custom]);
-      return code;
+      const { code, interrupted } = await spawnInherit(process.execPath, [custom]);
+      return interrupted ? 0 : code;
     }
     console.log(t("web.launcher.missing", { path: custom }));
   }
 
   let app = detectApp();
-  if (!app) {
-    const manual = appInstallCommand("fallback");
-    console.log(t("web.installing", { package: APP_PACKAGE }));
-    const result = await installManagedApp({ tag: "latest" });
-    app = findInstalledApp();
-    if (result.code !== 0 || !app) {
+  const mode = detectMode(packageRoot);
+  const needRoot = mode !== "global" && !findGlobalRootPackage();
+  const needApp = !findGlobalApp();
+  let justInstalled = false;
+  if (needRoot || needApp) {
+    const manual = globalInstallCommand({ includeRoot: needRoot });
+    const packages = globalInstallSpecs({ includeRoot: needRoot }).join(" ");
+    console.log(t(needRoot ? "web.installingGlobal" : "web.installingGlobalApp", { packages }));
+    const result = await installGlobalPackages({ includeRoot: needRoot });
+    if (result.code === "ENOENT") {
+      console.log(t("update.npmMissing"));
+      console.log(t("web.installFailed", { command: manual }));
+      return 1;
+    }
+    const found = needApp ? findInstalledApp() : app ?? findInstalledApp();
+    if ((typeof result.code === "number" && result.code !== 0) || (needApp && found?.kind !== "global")) {
       console.log(t("web.installFailed", { command: manual }));
       return typeof result.code === "number" && result.code !== 0 ? result.code : 1;
     }
-    console.log(
-      t("web.installed", {
-        kind: app.kind,
-        dir: app.packageDir,
-        version: app.version ?? t("update.versionUnknown"),
-      }),
-    );
-    const mode = detectMode(packageRoot);
-    const binName = primaryBinName(packageRoot);
-    console.log(t("web.launchHint", { command: appStartHint(mode, { binName }) }));
-    if (mode !== "global") {
+    app = found ?? app;
+    if (needApp) {
+      justInstalled = true;
       console.log(
-        t("web.shortCommandHint", {
-          install: installCommandFor("global"),
-          command: appStartHint("global", { binName }),
+        t("web.installed", {
+          kind: app.kind,
+          dir: app.packageDir,
+          version: app.version ?? t("update.versionUnknown"),
         }),
       );
+      const binName = primaryBinName(packageRoot);
+      console.log(t("web.launchHint", { command: appStartHint("global", { binName }) }));
+    }
+  }
+
+  if (justInstalled) {
+    console.log(t("web.openHint"));
+    const open = await askConfirm(t("web.openPrompt"), { defaultValue: true });
+    if (open === false) {
+      console.log(t("web.openLater"));
+      return 0;
     }
   }
 
   console.log(t("web.starting"));
-  const { code } = await spawnInherit(process.execPath, [app.launcher]);
-  if (code !== 0) {
-    console.log(t("web.startFailed", { code, command: appInstallCommand("fallback") }));
+  const { code, signal, interrupted: wasInterrupted } = await spawnInherit(process.execPath, [app.launcher]);
+  const interrupted = wasInterrupted || INTERRUPT_SIGNALS.has(signal) || INTERRUPT_CODES.has(code);
+  if (code !== 0 && !interrupted) {
+    console.log(t("web.startFailed", { code, command: appInstallCommand("global") }));
     return code;
   }
   return 0;
@@ -252,13 +304,31 @@ function flowMcpServer() {
 
 export async function runMenu() {
   const version = readVersion();
-  process.stdout.write(renderBanner({ version, showLinks: true }));
-
   const canCheckUpdates =
     !process.env.PACKET_TOOLS_NO_UPDATE_CHECK &&
     !process.env.CI &&
     (supportsInteractive() || process.env.PACKET_TOOLS_UPDATE_CHECK === "1");
+  let timer = null;
+  const deadline = canCheckUpdates
+    ? new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), 900);
+        timer.unref?.();
+      })
+    : null;
   const updateCheck = canCheckUpdates ? checkForMenuUpdates({ packageRoot }) : null;
+  let bannerUpdate = null;
+  if (updateCheck) {
+    bannerUpdate = await Promise.race([updateCheck, deadline]);
+    if (timer) clearTimeout(timer);
+  }
+
+  process.stdout.write(
+    renderBanner({
+      version,
+      showLinks: true,
+      latestVersion: bannerUpdate?.updateAvailable ? bannerUpdate.latest : undefined,
+    }),
+  );
 
   const lang = await askChoice(
     LANGUAGE_QUESTION,
@@ -276,7 +346,7 @@ export async function runMenu() {
   saveLang(lang);
   console.log("");
 
-  const available = updateCheck ? await updateCheck : null;
+  const available = updateCheck ? (bannerUpdate ?? await updateCheck) : null;
   if (available?.updateAvailable) {
     console.log(warning(t("menu.notice.root", { version: available.latest })));
   }
@@ -329,7 +399,7 @@ export async function runMenu() {
 }
 
 async function main() {
-  let args = process.argv.slice(2);
+  let args = process.argv.slice(2).map(normalizeFlag);
   loadLang();
   if (args.includes("--no-color") || args.includes("--no-colors")) {
     setColorLevel(0);
@@ -347,15 +417,16 @@ async function main() {
     args = [...args.slice(0, langIndex), ...args.slice(langIndex + 2)];
   }
   if (args.length === 0) return runMenu();
-  if ((args.includes("--help") || args.includes("-h")) && args[0] !== "update") {
+  const updateCommand = args[0] === "update" || args[0] === "--update";
+  if (!updateCommand && args.includes("--help")) {
     console.log(helpText());
     return 0;
   }
-  if (args.includes("--version") || args.includes("-v")) {
+  if (args.includes("--version")) {
     console.log(readVersion());
     return 0;
   }
-  if (args[0] === "update") return runUpdate({ args: args.slice(1), packageRoot });
+  if (updateCommand) return runUpdate({ args: args.slice(1), packageRoot });
   if (args.includes("--web")) return flowWeb();
   if (args.includes("--mcp") || args.includes("--install-mcp")) return flowMcp();
   if (args.includes("--desktop")) return flowDesktop();

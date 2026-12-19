@@ -41,13 +41,13 @@ The command asks for the interface language first (**Español** / **English**), 
 
 | Option | What it does |
 | --- | --- |
-| **Web** | Installs the app persistently in `~/.packet-tools/app-runtime` (if it is not installed yet) and starts the full application (backend + frontend), opening the browser at the printed URL (`http://localhost:3090` or the next free port). Uses [`@packet-tools-ai/app`](https://www.npmjs.com/package/@packet-tools-ai/app). |
+| **Web** | Installs `@packet-tools-ai/root` and [`@packet-tools-ai/app`](https://www.npmjs.com/package/@packet-tools-ai/app) globally (only the missing ones, in a single `npm install -g ...` call) and starts the full application (backend + frontend), opening the browser at the printed URL (`http://localhost:3090` or the next free port). |
 | **MCP** | Configures the MCP server in your coding agents: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code and Codex CLI. It ships 105 MCP tools grouped in 9 domains. |
 | **Desktop** | Opens the [Releases](https://github.com/ph0Void/packet-tools-ai/releases) page to download the Windows installer; Linux is available as AppImage / `.deb`. |
 | **Update** | Runs the same flow as `packet-tools-ai update` (with confirmation): updates the root package and the installed web app. |
 | **Exit** | Closes the installer. |
 
-After installing the app from the **Web** menu option, the CLI prints the command to relaunch it (`packet-tools-ai --web`, or its `npx` equivalent if it is not installed globally, with the suggestion `npm install -g @packet-tools-ai/root` for the short command).
+After installing the app from the **Web** menu option, the CLI prints the command to relaunch it (`packet-tools-ai --web` or `packet-tools --web`, plus `packet-tools-ai` to reopen the menu) and asks `Open the web app now? (Y/n)`. Answering `n` prints the hint again for later and exits without launching it; Enter or EOF (non-interactive) launches it right away. A global app takes priority over an old managed install in `~/.packet-tools/app-runtime`.
 
 Installer options:
 
@@ -55,12 +55,14 @@ Installer options:
 - `--mcp-server`: starts the MCP server over stdio (bin `packet-tools-mcp`).
 - `--lang es|en`: forces the language for that run only.
 - `--no-color`: disables colors for that run only (also `NO_COLOR=1`).
-- `--help` / `--version`: show the help or the version.
+- `--help` / `--version` (`-h`, `-help`, `-v`, `-version`): show the help or the version.
+- `update` / `--update` / `-update`: check for and install the latest version; accepts `-check`, `-json`, `-yes`, `-y`, `-pre` and `-help`.
+- All documented flags also accept single-dash aliases (`-web`, `-mcp`, `-desktop`, `-mcp-server`, `-lang`, `-no-color`).
 - `PACKET_TOOLS_LANG=es|en`: environment variable equivalent to `--lang`.
 - `PACKET_TOOLS_NO_TUI=1`: forces the plain-text mode (numbers + Enter) even on a terminal.
 - `PACKET_TOOLS_NO_UPDATE_CHECK=1`: disables the update check when opening the menu (also disabled with `CI`).
 
-When you open the menu, npm is checked for a newer version (including for the installed web app) and a notice is shown if one exists. The check never blocks for more than ~2 s and can be disabled with `PACKET_TOOLS_NO_UPDATE_CHECK=1`.
+When you open the menu, npm is checked for a newer version (including for the installed web app) and a notice is shown if one exists. The banner waits at most ~0.9 s to paint `v{current} → v{latest}` when the answer is already available; otherwise it paints the current version and shows the notices after the language prompt. Disable the check with `PACKET_TOOLS_NO_UPDATE_CHECK=1` (or `CI`).
 
 If you only want one of the two pieces, without the menu:
 
@@ -109,13 +111,13 @@ Use `↑` / `↓` to move the cursor and `Enter` to confirm. In the MCP agent li
 
 | Option | What happens |
 | --- | --- |
-| **Web** | Installs `@packet-tools-ai/app` persistently in `~/.packet-tools/app-runtime` (if it is not installed yet), starts backend and frontend and opens the printed URL (`http://localhost:3090` or the next free port). Data lives in `~/.packet-tools/app`. Stop it with `Ctrl+C`. |
+| **Web** | Installs `@packet-tools-ai/root` and `@packet-tools-ai/app` globally (only the missing ones), starts backend and frontend and opens the printed URL (`http://localhost:3090` or the next free port). After installing it asks whether to open it now; answering `n` leaves it to be opened later with `packet-tools-ai --web` or `packet-tools --web`. Data lives in `~/.packet-tools/app`. Stop it with `Ctrl+C` (without an error message). |
 | **MCP** | Lists the detected agents, writes their configuration and leaves the server ready to use. |
 | **Desktop** | Opens the [Releases](https://github.com/ph0Void/packet-tools-ai/releases) page to download the Windows installer. |
 
-If you prefer to skip the menu, use the shortcuts: `--web`, `--mcp`, `--desktop`, `--mcp-server`, `--lang es|en`, `--no-color`, `--help` and `--version` (`-v`).
+If you prefer to skip the menu, use the shortcuts: `--web`, `--mcp`, `--desktop`, `--mcp-server`, `--lang es|en`, `--no-color`, `--help`, `--version` (`-version`) and `-update` (alias of `update`). All of them accept single-dash aliases.
 
-**Keep the installer up to date.** The menu's **Update** option and `update` run the same flow: they check npm, detect whether the package is installed globally, as a local dependency or running through `npx`, and update after asking for confirmation. Under `npx` they install nothing: they print the command with `@latest`. They also detect the installed web app (in `~/.packet-tools/app-runtime` or globally), show its version and update it if a new one is available; MCP is updated separately.
+**Keep the installer up to date.** The menu's **Update** option and `update` (or `-update` / `--update`) run the same flow: they check npm, detect whether the package is installed globally, as a local dependency or running through `npx`, and update after asking for confirmation. Under `npx` they install nothing: they print the command with `@latest`. They also detect the installed web app (global first, then the old managed install in `~/.packet-tools/app-runtime`), show its version and update it if a new one is available; MCP is updated separately.
 
 ```bash
 packet-tools-ai update          # check and update (asks for confirmation)

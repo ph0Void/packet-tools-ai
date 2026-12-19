@@ -1,7 +1,7 @@
 {
   "name": "@packet-tools-ai/root",
   "version": "1.3.12",
-  "description": "AI-powered multi-agent network automation platform: manage Cisco Packet Tracer, GNS3, and physical devices (SSH, Telnet, Serial) via natural language chat, web terminal, topology workspace, and MCP server for AI coding assistants.",
+  "description": "AI-powered multi-agent network automation platform: manage Cisco Packet Tracer, GNS3, EVE-NG, PNetLab and Containerlab, plus physical devices (SSH, Telnet, Serial) via natural language chat, web terminal, topology workspace, and MCP server for AI coding assistants.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ph0Void/packet-tools-ai.git"
@@ -52,6 +52,9 @@
     "cisco",
     "packet-tracer",
     "gns3",
+    "eve-ng",
+    "pnetlab",
+    "containerlab",
     "huawei",
     "vmware",
     "juniper",

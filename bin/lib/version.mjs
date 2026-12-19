@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -6,6 +6,10 @@ import { ROOT_PACKAGE } from "../config.mjs";
 import { isSandboxed } from "./paths.mjs";
 
 const VERSION_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+
+export function npmBin() {
+  return process.env.PACKET_TOOLS_NPM_BIN || "npm";
+}
 
 export function shellQuote(value) {
   const text = String(value);
@@ -130,7 +134,7 @@ export function readGlobalRoot({ timeoutMs = 10000 } = {}) {
     globalRootCache = { key, value };
     return value;
   }
-  const command = [shellCommandToken("npm"), "root", "-g"].join(" ");
+  const command = [shellCommandToken(npmBin()), "root", "-g"].join(" ");
   let value;
   try {
     value = execFileSync(command, {
@@ -144,6 +148,35 @@ export function readGlobalRoot({ timeoutMs = 10000 } = {}) {
   }
   globalRootCache = { key, value };
   return value;
+}
+
+export function readGlobalRootAsync({ timeoutMs = 10000 } = {}) {
+  const hasOverride = Object.prototype.hasOwnProperty.call(process.env, "PACKET_TOOLS_GLOBAL_ROOT");
+  const override = hasOverride ? String(process.env.PACKET_TOOLS_GLOBAL_ROOT ?? "").trim() : "";
+  const sandboxed = isSandboxed();
+  const key = hasOverride ? `env:${override}` : sandboxed ? "sandbox:" : "npm:";
+  if (globalRootCache && globalRootCache.key === key) return Promise.resolve(globalRootCache.value);
+  if (hasOverride || sandboxed) {
+    const value = hasOverride ? override : "";
+    globalRootCache = { key, value };
+    return Promise.resolve(value);
+  }
+  const command = [shellCommandToken(npmBin()), "root", "-g"].join(" ");
+  return new Promise((resolve) => {
+    execFile(
+      command,
+      { shell: true, timeout: timeoutMs, windowsHide: true, encoding: "utf8" },
+      (error, stdout) => {
+        if (error) {
+          resolve("");
+          return;
+        }
+        const value = String(stdout ?? "").trim();
+        globalRootCache = { key, value };
+        resolve(value);
+      },
+    );
+  });
 }
 
 export function primaryBinName(packageRoot) {
