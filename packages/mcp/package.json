@@ -1,6 +1,6 @@
 {
   "name": "@packet-tools-ai/mcp",
-  "version": "1.3.12",
+  "version": "1.3.13",
   "description": "Servidor MCP de Packet Tools (stdio + HTTP /mcp y /sse)",
   "main": "dist/app.js",
   "bin": {
