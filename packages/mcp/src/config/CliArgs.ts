@@ -11,14 +11,17 @@ function readFlagValue(args: string[], index: number, flag: string): string | un
 }
 
 
-function mapCompactFlag(value: string): string {
+function mapModeFlag(value: string, flagMode: "compact" | "full"): string {
   const normalized = value.trim().toLowerCase();
-  if (normalized === "" || normalized === "true" || normalized === "compact" || normalized === "1") {
-    return "compact";
+  const opposite = flagMode === "compact" ? "full" : "compact";
+  if (normalized === "" || normalized === "true" || normalized === "1") {
+    return flagMode;
   }
-  if (normalized === "false" || normalized === "full" || normalized === "native" || normalized === "0") {
-    return "full";
+  if (normalized === "false" || normalized === "0") {
+    return opposite;
   }
+  if (normalized === "compact") return "compact";
+  if (normalized === "full" || normalized === "native") return "full";
   return value.trim();
 }
 
@@ -40,11 +43,21 @@ for (let index = 0; index < args.length; index++) {
 
   const compact = readFlagValue(args, index, "--compact");
   if (compact !== undefined) {
-    process.env.MCP_MODE = mapCompactFlag(compact);
+    process.env.MCP_MODE = mapModeFlag(compact, "compact");
     continue;
   }
   if (args[index] === "--compact") {
     process.env.MCP_MODE = "compact";
+    continue;
+  }
+
+  const full = readFlagValue(args, index, "--full");
+  if (full !== undefined) {
+    process.env.MCP_MODE = mapModeFlag(full, "full");
+    continue;
+  }
+  if (args[index] === "--full") {
+    process.env.MCP_MODE = "full";
     continue;
   }
 

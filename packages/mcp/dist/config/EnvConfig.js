@@ -88,12 +88,12 @@ function envPositiveInt(name, defaultValue) {
 }
 function resolveMcpMode() {
     const raw = (process.env.MCP_MODE ?? "").trim().toLowerCase();
-    if (raw === "" || raw === "full" || raw === "native")
-        return "full";
-    if (raw === "compact")
+    if (raw === "" || raw === "compact")
         return "compact";
-    configWarnings.push(`Invalid MCP_MODE value '${raw}': expected compact, full or native. Falling back to full.`);
-    return "full";
+    if (raw === "full" || raw === "native")
+        return "full";
+    configWarnings.push(`Invalid MCP_MODE value '${raw}': expected compact, full or native. Falling back to compact.`);
+    return "compact";
 }
 const OUTPUT_TRUNCATE_DEFAULT = 8_000;
 const OUTPUT_HEAD_DEFAULT = 3_000;

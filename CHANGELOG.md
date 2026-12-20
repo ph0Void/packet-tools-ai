@@ -2,20 +2,24 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.4.0
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.0.
+
+### MCP (`@packet-tools-ai/mcp`)
+
+- **Compact mode is now the default**: 177 tools across 11 domains (packet_tracer 45, gns3 35, labs 39, containerlab 28, serial 5, telnet 3, ssh 3, plan 4, report 1, skills 5, connections 9). With no env or flags, `tools/list` exposes only 4 meta-tools (`execute_tool`, `get_tool_schema`, `list_tools`, `read_output`), about 900 tokens instead of ~33k in full mode, so clients discover and call tools on demand. `--full` / `MCP_MODE=full` / `MCP_MODE=native` opts into full mode (177 domain tools plus `read_output` = 178); `--compact` / `MCP_MODE=compact` remain accepted. Flags override env, the last flag wins, and an invalid `MCP_MODE` warns and falls back to compact. The default startup log ends with `(compact mode: 4 meta-tools exposed)`.
+- **Domain filter**: `--domains <csv>` / `MCP_DOMAINS` restricts the exposed domains by prefix or module id, in both modes and over stdio and HTTP (`/mcp`, `/sse`); unknown names fail fast.
+- **Output middleware and `read_output`**: non-binary outputs above `MCP_OUTPUT_TRUNCATE_CHARS` (8000) are saved (up to the `MCP_MAX_OUTPUT_CHARS` hard cap) to a temp artifact (0700 dir / 0600 file, 24 h TTL, 50-file cap, strict id validation, cleanup on SIGINT/SIGTERM) and the model gets a header plus head/tail with instructions to keep reading. `read_output` paginates and greps in both modes, with `startChar` for long single-line output; `MCP_MAX_OUTPUT_CHARS` (20000) caps stored artifact content and thus readable output, and binary report resources are untouched. Removed the old pre-truncations in commandEngine/containerlab/labs.
+- **Determinism and prompt caching**: `tools/list` is sorted by name, JSON Schema keys are sorted recursively, schemas are reused across stdio and per-request HTTP builds, descriptions and `instructions` are static (no bridge-port interpolation) and stale names were fixed to `plan_execute`, `skills_list` and `skills_read`; JSON output is compact to save tokens.
+- **Docs and verification**: ES/EN root README, MCP README, `.example.env`, `turbo.json` and agent notes updated for the compact default and `--full` opt-out; the report client verification now expects 178 listed tools.
+
 ## v1.3.13
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.13.
 
 - **Complete v1.3.12 installer published**: `@packet-tools-ai/root@1.3.12` was published to npm before the final v1.3.12 installer changes landed, so 1.3.13 republishes every package with the global Web install (`npm install -g @packet-tools-ai/root @packet-tools-ai/app`), the `v{current} -> v{latest}` banner, `-update`/`-version` and the other single-dash aliases, plus the EVE-NG/PNetLab/Containerlab package metadata.
 - **Reported issue fixes re-released**: bundles the v1.3.10-v1.3.12 fixes for the open reports: missing app runtime dependencies (`MODULE_NOT_FOUND` in `topology.js`, #2), resilient `task` delegation with `repairToolCall` for `AI_InvalidToolInputError` on local models (#3), and local CORS, dynamic backend/frontend ports and runtime backend URL for login connectivity (#5).
-
-### MCP (`@packet-tools-ai/mcp`)
-
-- **Catalog and opt-in compact mode**: 177 tools across 11 domains (packet_tracer 45, gns3 35, labs 39, containerlab 28, serial 5, telnet 3, ssh 3, plan 4, report 1, skills 5, connections 9). `--compact` / `MCP_MODE=compact` exposes only 4 meta-tools (`list_tools`, `get_tool_schema`, `execute_tool`, `read_output`) so clients discover and call tools on demand and save context; `full`/`native` still lists the 177 domain tools plus `read_output` (178).
-- **Domain filter**: `--domains <csv>` / `MCP_DOMAINS` restricts the exposed domains by prefix or module id, in both modes and over stdio and HTTP (`/mcp`, `/sse`); unknown names fail fast.
-- **Output middleware and `read_output`**: non-binary outputs above `MCP_OUTPUT_TRUNCATE_CHARS` (8000) are saved (up to the `MCP_MAX_OUTPUT_CHARS` hard cap) to a temp artifact (0700 dir / 0600 file, 24 h TTL, 50-file cap, strict id validation, cleanup on SIGINT/SIGTERM) and the model gets a header plus head/tail with instructions to keep reading. `read_output` paginates and greps in both modes, with `startChar` for long single-line output; `MCP_MAX_OUTPUT_CHARS` (20000) caps stored artifact content and thus readable output, and binary report resources are untouched. Removed the old pre-truncations in commandEngine/containerlab/labs.
-- **Determinism and prompt caching**: `tools/list` is sorted by name, JSON Schema keys are sorted recursively, schemas are reused across stdio and per-request HTTP builds, descriptions and `instructions` are static (no bridge-port interpolation) and stale names were fixed to `plan_execute`, `skills_list` and `skills_read`; JSON output is compact to save tokens.
-- **Docs and verification**: ES/EN root README, MCP README, `.example.env`, `turbo.json` and agent notes updated; the report client verification now expects 178 listed tools.
 
 ## v1.3.12
 

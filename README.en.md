@@ -42,7 +42,7 @@ The command asks for the interface language first (**Español** / **English**), 
 | Option | What it does |
 | --- | --- |
 | **Web** | Installs `@packet-tools-ai/root` and [`@packet-tools-ai/app`](https://www.npmjs.com/package/@packet-tools-ai/app) globally (only the missing ones, in a single `npm install -g ...` call) and starts the full application (backend + frontend), opening the browser at the printed URL (`http://localhost:3090` or the next free port). |
-| **MCP** | Configures the MCP server in your coding agents: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code and Codex CLI. It ships 177 MCP tools grouped in 11 domains (optional compact mode with 4 meta-tools). |
+| **MCP** | Configures the MCP server in your coding agents: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code and Codex CLI. 177 tools in 11 domains; compact mode is the default (4 meta-tools, ~900 tokens vs ~33k), with `--full`/`MCP_MODE=full` to expose all 178. |
 | **Desktop** | Opens the [Releases](https://github.com/ph0Void/packet-tools-ai/releases) page to download the Windows installer; Linux is available as AppImage / `.deb`. |
 | **Update** | Runs the same flow as `packet-tools-ai update` (with confirmation): updates the root package and the installed web app. |
 | **Exit** | Closes the installer. |
@@ -191,12 +191,12 @@ Per-client details (Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code,
 ### Verify the installation
 
 ```bash
-packet-tools-ai --version                  # 1.3.13
+packet-tools-ai --version                  # 1.4.0
 curl http://localhost:7531/api/health      # {"success":true,...}
 ```
 
 - **Web**: the URL printed by the launcher (by default `http://localhost:3090`) should show the sign-in screen.
-- **MCP**: `npx -y @packet-tools-ai/mcp` should print `MCP server ready (stdio): 177 tools from 11 domains.` (`full` mode; `--compact` exposes 4 meta-tools instead).
+- **MCP**: `npx -y @packet-tools-ai/mcp` should print `MCP server ready (stdio): 177 tools from 11 domains. (compact mode: 4 meta-tools exposed)`; with `--full` the suffix is omitted.
 
 ### Troubleshooting
 
@@ -308,10 +308,10 @@ The agent is not a chatbot that only replies with text: it is a **console and si
   ```
 
 - The installer (`npx -y --package=@packet-tools-ai/root packet-tools-ai`, **MCP** option) configures it automatically in 8 clients: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code and Codex CLI.
-- **177 tools across 11 domains** (`packet_tracer_*`, `gns3_*`, `labs_*`, `containerlab_*`, `connections_*`, `serial_*`, `telnet_*`, `ssh_*`, `plan_*`, `report_*`, `skills_*`) over the **stdio** transport (`full` mode: 177 domain tools + `read_output` = 178 listed).
+- **177 tools across 11 domains** (`packet_tracer_*`, `gns3_*`, `labs_*`, `containerlab_*`, `connections_*`, `serial_*`, `telnet_*`, `ssh_*`, `plan_*`, `report_*`, `skills_*`) over the **stdio** transport; compact mode (the default) lists 4 meta-tools, while `full` lists 177 domain tools + `read_output` = 178.
 - The Packet Tracer integration requires the **extension v1.1.0 or higher**; the rest of the domains work without it. Details and per-client setup in [`packages/mcp/README.md`](./packages/mcp/README.md).
 - Besides **stdio**, it also exposes a **remote HTTP** transport (`/mcp` Streamable HTTP and legacy `/sse`), intended for web clients such as **Gemini Apps** (public HTTPS URL via tunnel); details in [`packages/mcp/README.md`](./packages/mcp/README.md).
-- **Optional compact mode** (`--compact` or `MCP_MODE=compact`): `tools/list` exposes only 4 meta-tools (`list_tools`, `get_tool_schema`, `execute_tool` and `read_output`) that discover and run tools on demand, saving context. `--domains` / `MCP_DOMAINS` filters domains in either mode.
+- **Compact mode by default**: `tools/list` exposes only 4 meta-tools (`execute_tool`, `get_tool_schema`, `list_tools` and `read_output`) that discover and run tools on demand (~900 tokens vs ~33k in full mode). `--full` (or `MCP_MODE=full`/`native`) opts into full mode; `--compact`/`MCP_MODE=compact` remain accepted. `--domains` / `MCP_DOMAINS` filters domains in either mode.
 - **Large outputs**: above `MCP_OUTPUT_TRUNCATE_CHARS` (8000) they are saved to a temporary artifact up to `MCP_MAX_OUTPUT_CHARS` (20000) characters (in full when below the cap) and a header plus head/tail is returned with `read_output` for pagination or grep; that cap also limits what can be read back.
 
 ## Tech stack
@@ -481,7 +481,7 @@ All of them live in the root `.env` of the monorepo. Template: [`.example.env`](
 | Variable | Description | Default value |
 | --- | --- | --- |
 | `NAME` | Project name | `Packet Tools` |
-| `VERSION` | Visible version | `1.3.13` |
+| `VERSION` | Visible version | `1.4.0` |
 | `SERVER_PORT` | Preferred backend port (next free one if busy) | `7531` |
 | `PORT` | Preferred frontend port (takes the next free one if busy) | `3090` |
 | `CORS_ORIGINS` | Allowed origins besides the local ones (`localhost`/`127.0.0.1`/`::1`, any port) | `http://localhost:3090,http://localhost:7531` |
@@ -495,7 +495,7 @@ All of them live in the root `.env` of the monorepo. Template: [`.example.env`](
 | `DESKTOP_OBFUSCATE` | Compiles backend and frontend to V8 bytecode before packaging the installer | `true` |
 | `NEXT_PUBLIC_COOKIE_NAME` | Session cookie name | `packet-tools-cookie` |
 
-The `AGENT_*` variables (context, token, retry and timeout limits) and the `MCP_*` ones (remote HTTP transport, compact mode, domain filter and output truncation: `MCP_MODE`, `MCP_DOMAINS`, `MCP_OUTPUT_TRUNCATE_CHARS`, `MCP_OUTPUT_HEAD_CHARS`, `MCP_OUTPUT_TAIL_CHARS` and `MCP_MAX_OUTPUT_CHARS`) are optional and documented — commented out — in [`.example.env`](./.example.env).
+The `AGENT_*` variables (context, token, retry and timeout limits) and the `MCP_*` ones (remote HTTP transport, compact mode by default, domain filter and output truncation: `MCP_MODE`, `MCP_DOMAINS`, `MCP_OUTPUT_TRUNCATE_CHARS`, `MCP_OUTPUT_HEAD_CHARS`, `MCP_OUTPUT_TAIL_CHARS` and `MCP_MAX_OUTPUT_CHARS`) are optional and documented — commented out — in [`.example.env`](./.example.env). The `packet-tools-mcp` binary flags `--full`, `--compact` and `--domains` override the environment.
 
 ## Available scripts
 

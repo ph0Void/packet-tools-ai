@@ -38,7 +38,7 @@ packages/mcp/
 └── src/
     ├── app.ts                # entrypoint (bin)
     ├── config/EnvConfig.ts   # configuración con defaults
-    ├── config/CliArgs.ts     # flags --transport / --http-port / --compact / --domains (mandan sobre el env)
+    ├── config/CliArgs.ts     # flags --transport / --http-port / --full / --compact / --domains (mandan sobre el env)
     ├── core/                 # McpServer, ToolRegistry, errores
     ├── core/MetaTools.ts     # modo compacto: list_tools / get_tool_schema / execute_tool / read_output
     ├── core/OutputLimit.ts   # truncado de salidas, artefactos temporales y lectura paginada
@@ -58,9 +58,10 @@ packages/mcp/
 ## 3. Herramientas expuestas
 
 **177 herramientas en 11 dominios.** El prefijo de cada nombre indica su dominio,
-para que el modelo lo deduzca sin leer la descripción. En modo `full`/`native` se
-listan las 177 de dominio más `read_output` (178 en total); en modo `compact` se
-listan solo 4 meta-tools (ver [§9](#9-modo-compacto-y-filtrado-de-dominios)).
+para que el modelo lo deduzca sin leer la descripción. Por defecto (`compact`)
+`tools/list` expone solo 4 meta-tools; con `--full`/`MCP_MODE=full` (o `native`)
+se listan las 177 de dominio más `read_output` (178 en total). Ver
+[§9](#9-modo-compacto-por-defecto-y-filtrado-de-dominios).
 
 ### `@connections` — 9 herramientas
 
@@ -585,11 +586,16 @@ Con flags (útiles si ya tienes el binario en el `PATH`):
 
 ```bash
 packet-tools-mcp --transport=both --http-port=7533
-packet-tools-mcp --compact --domains packet_tracer,gns3,labs
+packet-tools-mcp --domains packet_tracer,gns3,labs
+packet-tools-mcp --full
 ```
 
-`--compact`/`--domains` se combinan con cualquier transporte (stdio, `/mcp` y
-`/sse`); los flags mandan sobre `MCP_MODE`/`MCP_DOMAINS`. Detalle en [§9](#9-modo-compacto-y-filtrado-de-dominios).
+`--full` activa el modo completo (equivalente a `MCP_MODE=full`/`native`);
+`--compact` sigue aceptado pero es redundante porque el modo compacto es el
+default. `--full`/`--compact` y `--domains` se combinan con cualquier transporte
+(stdio, `/mcp` y `/sse`); los flags mandan sobre `MCP_MODE`/`MCP_DOMAINS` y, si
+se repiten, gana el último. Detalle en
+[§9](#9-modo-compacto-por-defecto-y-filtrado-de-dominios).
 
 El servidor HTTP escucha en `http://127.0.0.1:7533` por defecto
 (`MCP_HTTP_HOST` y `MCP_HTTP_PORT`); el modo `stdio` no abre ningún puerto. El
@@ -821,7 +827,7 @@ perfil guardado con `connections_save`:
 | `MCP_LEGACY_SSE`      | Activa el puente temporal HTTP+SSE (`/sse` y `/messages`)            | `false`                   |
 | `MCP_REPORTS_DIR`     | Carpeta de los informes PDF/DOCX (relativa a `MCP_DATA_DIR`)          | `reports`                 |
 | `MCP_REPORT_INLINE_MAX_BYTES` | Tope del informe que se devuelve en base64 en `returnMode=auto` | `5242880` (5 MB)    |
-| `MCP_MODE`            | Exposición de tools: `full` (todas), `native` o `compact` (4 meta-tools) | `full` |
+| `MCP_MODE`            | Exposición de tools: `compact` (4 meta-tools, default), `full`/`native` (178); valor inválido avisa y cae a `compact` | `compact` |
 | `MCP_DOMAINS`         | Filtro separado por comas/espacios de prefijos o ids de dominio; un nombre desconocido falla al arrancar | vacío (todos) |
 | `MCP_OUTPUT_TRUNCATE_CHARS` | Umbral de caracteres para truncar salidas no binarias y guardar un artefacto | `8000` |
 | `MCP_OUTPUT_HEAD_CHARS` | Caracteres del inicio devueltos con la salida truncada | `3000` |
@@ -846,14 +852,17 @@ perfil guardado con `connections_save`:
 
 ---
 
-## 9. Modo compacto y filtrado de dominios
+## 9. Modo compacto (por defecto) y filtrado de dominios
 
-Por defecto (`MCP_MODE=full`, equivalente a `native`), `tools/list` expone las 177
-herramientas de dominio más `read_output` (178 en total). El modo **compacto** es
-opcional y se activa con `--compact` o `MCP_MODE=compact` (acepta
-`full|native|compact`): `tools/list` expone solo 4 meta-tools y el modelo
-descarga los esquemas y ejecuta bajo demanda, lo que recorta mucho el payload
-inicial y ahorra contexto.
+El modo **compacto es el default**: sin env ni flags, `tools/list` expone solo 4
+meta-tools (un payload de ~900 tokens frente a ~33k del modo completo) y el modelo
+descarga los esquemas y ejecuta bajo demanda. Para exponer las 177 herramientas de
+dominio más `read_output` (178 en total), usa `--full` o `MCP_MODE=full`/`native`
+(`--compact` y `MCP_MODE=compact` siguen aceptados). Los flags mandan sobre el
+entorno y, si se repiten, gana el último; un `MCP_MODE` desconocido avisa por
+stderr y cae a `compact`. Al arrancar, el log por defecto termina en `(compact
+mode: 4 meta-tools exposed)`; en modo `full` se omite ese sufijo. Las
+`instructions` son estáticas y explican el flujo de los meta-tools.
 
 | Meta-tool | Para qué sirve |
 | --------- | -------------- |
@@ -862,20 +871,34 @@ inicial y ahorra contexto.
 | `execute_tool({ name, args? })` | Valida los argumentos con el esquema zod y usa el mismo pipeline de ejecución, errores y salidas que la tool directa. |
 | `read_output({ id, startLine?, lineCount?, startChar?, grep?, regex?, caseSensitive? })` | Lee los artefactos de salida; `startChar` desplaza el inicio dentro de la primera línea seleccionada (ver [§10](#10-truncado-de-salidas-artefactos-y-read_output)). |
 
-Ejemplo de configuración de cliente con los flags:
+Ejemplo de cliente con el modo compacto por defecto y el filtro de dominios:
 
 ```json
 {
   "mcpServers": {
-    "packet-tools-compact": {
+    "packet-tools": {
       "command": "npx",
-      "args": ["-y", "--package=@packet-tools-ai/mcp", "packet-tools-mcp", "--compact", "--domains", "packet_tracer,gns3,labs"]
+      "args": ["-y", "--package=@packet-tools-ai/mcp", "packet-tools-mcp", "--domains", "packet_tracer,gns3,labs"]
     }
   }
 }
 ```
 
-Equivalente por entorno: `MCP_MODE=compact` y `MCP_DOMAINS="packet_tracer,gns3,labs"`.
+Para exponer todas las tools, añade `--full` a `args` (o define `MCP_MODE=full` /
+`MCP_MODE=native` en el entorno del cliente):
+
+```json
+{
+  "mcpServers": {
+    "packet-tools-full": {
+      "command": "npx",
+      "args": ["-y", "--package=@packet-tools-ai/mcp", "packet-tools-mcp", "--full"]
+    }
+  }
+}
+```
+
+Equivalente por entorno para el filtro: `MCP_DOMAINS="packet_tracer,gns3,labs"`.
 Un flujo típico encadenado es `list_tools({ domain: "gns3", query: "snapshot" })`
 → `get_tool_schema({ names: [...] })` → `execute_tool({ name, args })`.
 

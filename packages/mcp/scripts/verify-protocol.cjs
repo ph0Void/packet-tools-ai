@@ -72,6 +72,7 @@ const child = spawn(process.execPath, [entrypoint], {
   env: {
     ...process.env,
     MCP_TRANSPORT: "stdio",
+    MCP_MODE: "full",
     MCP_BRIDGE_ENABLED: "false",
     MCP_DATA_DIR: tempRoot,
     MCP_SKILLS_DIR: skillsDir,

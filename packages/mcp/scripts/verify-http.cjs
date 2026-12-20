@@ -178,6 +178,7 @@ function startInstance(name, extraEnv, args) {
   const child = spawn(process.execPath, [entrypoint, ...args], {
     env: {
       ...process.env,
+      MCP_MODE: "full",
       MCP_BRIDGE_ENABLED: "false",
       MCP_BRIDGE_HOST: "127.0.0.1",
       MCP_BRIDGE_PORT: "",

@@ -737,7 +737,7 @@ async function testFullCatalogAndDeterminism(): Promise<void> {
       MCP_OUTPUT_HEAD_CHARS: "300",
       MCP_OUTPUT_TAIL_CHARS: "150",
     },
-    [],
+    ["--full"],
   );
   try {
     const init = await session.initialize();
@@ -747,6 +747,13 @@ async function testFullCatalogAndDeterminism(): Promise<void> {
     check("full: instructions name skills_list", fullInstructions.includes("skills_list"));
     check("full: instructions name skills_read", fullInstructions.includes("skills_read"));
     check("full: instructions are not compact", !fullInstructions.includes("Compact mode:"));
+    await delay(150);
+    check(
+      "full: startup log omits the compact mode suffix",
+      session.stderr.includes("MCP server ready (stdio):") &&
+        !session.stderr.includes("(compact mode: 4 meta-tools exposed)"),
+      session.stderr.split("\n").find((line) => line.includes("MCP server ready")),
+    );
 
     const list1 = await session.listToolsResult();
     fullTools = list1.tools;
@@ -952,7 +959,7 @@ async function testFullCatalogAndDeterminism(): Promise<void> {
       MCP_OUTPUT_HEAD_CHARS: "300",
       MCP_OUTPUT_TAIL_CHARS: "150",
     },
-    [],
+    ["--full"],
   );
   try {
     const init = await second.initialize();
@@ -987,11 +994,44 @@ async function testFullCatalogAndDeterminism(): Promise<void> {
 
 async function testCompactCatalogAndMetaTools(): Promise<void> {
   console.log("\n=== 3. Modo compacto: catálogo y meta-herramientas ===");
+  const defaultSession = new StdioRpc({}, []);
+  try {
+    const init = await defaultSession.initialize();
+    compactInstructions = init.instructions;
+    check(
+      "default (no flags/env): exposes compact instructions",
+      compactInstructions.includes("Compact mode: only 4 meta-tools are exposed"),
+      compactInstructions.split("\n").slice(0, 4),
+    );
+    check(
+      "default (no flags/env): instructions name the 4 meta-tools",
+      ["list_tools", "get_tool_schema", "execute_tool", "read_output"].every((name) =>
+        compactInstructions.includes(name),
+      ),
+    );
+    const list = await defaultSession.listToolsResult();
+    check(
+      "default (no flags/env): exposes exactly the 4 sorted meta-tools",
+      JSON.stringify(list.tools.map((tool: any) => tool.name)) ===
+        JSON.stringify(["execute_tool", "get_tool_schema", "list_tools", "read_output"]),
+      list.tools.map((tool: any) => tool.name),
+    );
+    await delay(150);
+    check(
+      "default (no flags/env): startup log includes the compact mode suffix",
+      defaultSession.stderr.includes(
+        "(compact mode: 4 meta-tools exposed)",
+      ),
+      defaultSession.stderr.split("\n").find((line) => line.includes("MCP server ready")),
+    );
+  } finally {
+    await defaultSession.close();
+  }
+
   const overrideCompact = new StdioRpc({ MCP_MODE: "full", MCP_BRIDGE_PORT: "7655" }, ["--compact"]);
   try {
     const init = await overrideCompact.initialize();
-    compactInstructions = init.instructions;
-    check("flag compact: MCP_MODE=full + --compact exposes compact instructions", compactInstructions.includes("Compact mode: only 4 meta-tools are exposed"));
+    check("flag compact: MCP_MODE=full + --compact exposes compact instructions", init.instructions === compactInstructions);
     check("flag compact: instructions name plan_execute", compactInstructions.includes("plan_execute"));
     check("flag compact: instructions name skills_list", compactInstructions.includes("skills_list"));
     check("flag compact: instructions name skills_read", compactInstructions.includes("skills_read"));
@@ -1322,7 +1362,7 @@ async function testDomainFiltersAndFlags(): Promise<void> {
 
   const filteredFull = new StdioRpc(
     { MCP_DOMAINS: "gns3" },
-    ["--domains=packet-tracer, skills_"],
+    ["--full", "--domains=packet-tracer, skills_"],
   );
   try {
     const init = await filteredFull.initialize();
@@ -1350,7 +1390,7 @@ async function testDomainFiltersAndFlags(): Promise<void> {
   }
 
   const filteredCompact = new StdioRpc(
-    { MCP_MODE: "compact", MCP_DOMAINS: "labs, plan" },
+    { MCP_DOMAINS: "labs, plan" },
     [],
   );
   try {
@@ -1422,17 +1462,123 @@ async function testDomainFiltersAndFlags(): Promise<void> {
 
   const invalidMode = new StdioRpc({ MCP_MODE: "bogus_mode" }, []);
   try {
-    await invalidMode.initialize();
+    const init = await invalidMode.initialize();
+    check("invalid MCP_MODE: falls back to compact instructions", init.instructions === compactInstructions);
     const list = await invalidMode.listToolsResult();
-    check("invalid MCP_MODE: falls back to full mode (178 tools)", list.tools.length === 178, list.tools.length);
     check(
-      "invalid MCP_MODE: logs a warning",
+      "invalid MCP_MODE: falls back to compact mode (4 meta-tools)",
+      JSON.stringify(list.tools.map((tool: any) => tool.name)) ===
+        JSON.stringify(["execute_tool", "get_tool_schema", "list_tools", "read_output"]),
+      list.tools.map((tool: any) => tool.name),
+    );
+    check(
+      "invalid MCP_MODE: logs a warning saying it falls back to compact",
       invalidMode.stderr.includes("Invalid MCP_MODE value 'bogus_mode'") &&
-        invalidMode.stderr.includes("Falling back to full."),
+        invalidMode.stderr.includes("Falling back to compact."),
       invalidMode.stderr.split("\n").find((line) => line.includes("MCP_MODE")),
     );
   } finally {
     await invalidMode.close();
+  }
+
+  const modeCases: Array<{
+    label: string;
+    env: Record<string, string>;
+    args: string[];
+    mode: "full" | "compact";
+  }> = [
+    { label: "env MCP_MODE=full", env: { MCP_MODE: "full" }, args: [], mode: "full" },
+    { label: "env MCP_MODE=native", env: { MCP_MODE: "native" }, args: [], mode: "full" },
+    { label: "env MCP_MODE=compact", env: { MCP_MODE: "compact" }, args: [], mode: "compact" },
+    { label: "env MCP_MODE empty defaults to compact", env: { MCP_MODE: "" }, args: [], mode: "compact" },
+    { label: "flag --full", env: {}, args: ["--full"], mode: "full" },
+    { label: "flag --full=true", env: {}, args: ["--full=true"], mode: "full" },
+    { label: "flag --full=1", env: {}, args: ["--full=1"], mode: "full" },
+    { label: "flag --full=full", env: {}, args: ["--full=full"], mode: "full" },
+    { label: "flag --full=native", env: {}, args: ["--full=native"], mode: "full" },
+    { label: "flag --full=false", env: {}, args: ["--full=false"], mode: "compact" },
+    { label: "flag --full=0", env: {}, args: ["--full=0"], mode: "compact" },
+    { label: "flag --full=compact", env: {}, args: ["--full=compact"], mode: "compact" },
+    { label: "flag --compact", env: {}, args: ["--compact"], mode: "compact" },
+    { label: "flag --compact=true", env: {}, args: ["--compact=true"], mode: "compact" },
+    { label: "flag --compact=1", env: {}, args: ["--compact=1"], mode: "compact" },
+    { label: "flag --compact=false", env: {}, args: ["--compact=false"], mode: "full" },
+    { label: "flag --compact=0", env: {}, args: ["--compact=0"], mode: "full" },
+    { label: "flag --compact=full", env: {}, args: ["--compact=full"], mode: "full" },
+    { label: "flag --compact=native", env: {}, args: ["--compact=native"], mode: "full" },
+    {
+      label: "flag --full overrides MCP_MODE=compact",
+      env: { MCP_MODE: "compact" },
+      args: ["--full"],
+      mode: "full",
+    },
+    {
+      label: "flag --compact overrides MCP_MODE=full",
+      env: { MCP_MODE: "full" },
+      args: ["--compact"],
+      mode: "compact",
+    },
+    {
+      label: "flag --compact=false overrides MCP_MODE=compact",
+      env: { MCP_MODE: "compact" },
+      args: ["--compact=false"],
+      mode: "full",
+    },
+    {
+      label: "flag --full=false overrides MCP_MODE=full",
+      env: { MCP_MODE: "full" },
+      args: ["--full=false"],
+      mode: "compact",
+    },
+    {
+      label: "last flag wins: --full --compact",
+      env: {},
+      args: ["--full", "--compact"],
+      mode: "compact",
+    },
+    {
+      label: "last flag wins: --compact --full",
+      env: {},
+      args: ["--compact", "--full"],
+      mode: "full",
+    },
+    {
+      label: "last flag wins: --full --full=false",
+      env: {},
+      args: ["--full", "--full=false"],
+      mode: "compact",
+    },
+    {
+      label: "last flag wins: --compact --compact=false",
+      env: {},
+      args: ["--compact", "--compact=false"],
+      mode: "full",
+    },
+  ];
+  for (const entry of modeCases) {
+    const modeSession = new StdioRpc(entry.env, entry.args);
+    try {
+      const init = await modeSession.initialize();
+      const list = await modeSession.listToolsResult();
+      const names = list.tools.map((tool: any) => tool.name);
+      if (entry.mode === "full") {
+        check(
+          `mode ${entry.label}: full instructions and 178 tools`,
+          init.instructions === fullInstructions && names.length === 178,
+          { tools: names.length, compact: init.instructions.includes("Compact mode:") },
+        );
+      } else {
+        check(
+          `mode ${entry.label}: compact instructions and 4 meta-tools`,
+          init.instructions === compactInstructions &&
+            JSON.stringify(names) ===
+              JSON.stringify(["execute_tool", "get_tool_schema", "list_tools", "read_output"]),
+          { tools: names, compact: init.instructions.includes("Compact mode:") },
+        );
+      }
+    } finally {
+      await modeSession.close();
+    }
   }
 
   const unknownDomain = await runUntilExit({ MCP_DOMAINS: "no_such_domain" }, []);
@@ -1468,7 +1614,7 @@ async function testHardCapAndLowThresholdBinary(): Promise<void> {
       MCP_MAX_OUTPUT_CHARS: "1000",
       MCP_OUTPUT_TRUNCATE_CHARS: "8000",
     },
-    [],
+    ["--full"],
   );
   try {
     await capped.initialize();
@@ -1921,21 +2067,21 @@ async function testHttpStdioConsistency(): Promise<void> {
   const compactServer = await startHttpServer(
     portCompact,
     { MCP_DATA_DIR: path.join(tempRoot, "data-http-compact") },
-    ["--transport=http", `--http-port=${portCompact}`, "--compact"],
+    ["--transport=http", `--http-port=${portCompact}`],
   );
   try {
-    check(`HTTP compact: server starts on port ${portCompact}`, compactServer.ready, compactServer.stderr().slice(0, 260));
+    check(`HTTP default: server starts on port ${portCompact}`, compactServer.ready, compactServer.stderr().slice(0, 260));
     if (compactServer.ready) {
       const health = await fetch(`http://127.0.0.1:${portCompact}/health`);
       const healthBody = await health.json();
       check(
-        "HTTP compact: /health is ok and declares packet-tools-mcp",
+        "HTTP default: /health is ok and declares packet-tools-mcp",
         health.status === 200 && healthBody.name === "packet-tools-mcp" && healthBody.transport === "http",
         healthBody,
       );
       const init = await httpInitialize(portCompact);
       check(
-        "HTTP compact: initialize responds 200 and exposes compact instructions",
+        "HTTP default (no flags): initialize responds 200 and exposes compact instructions",
         init.status === 200 &&
           init.statusNotification === 202 &&
           init.parsed?.result?.serverInfo?.name === "packet-tools-mcp" &&
@@ -1946,23 +2092,23 @@ async function testHttpStdioConsistency(): Promise<void> {
       const list1 = await httpRpc(portCompact, { jsonrpc: "2.0", id: ++httpRpcId, method: "tools/list" });
       const tools1 = list1.parsed?.result?.tools ?? [];
       check(
-        "HTTP compact: tools/list returns the 4 sorted meta-tools",
+        "HTTP default: tools/list returns the 4 sorted meta-tools",
         JSON.stringify(tools1.map((tool: any) => tool.name)) ===
           JSON.stringify(["execute_tool", "get_tool_schema", "list_tools", "read_output"]),
         tools1.map((tool: any) => tool.name),
       );
       check(
-        "HTTP compact: tools serialization matches stdio compact exactly",
+        "HTTP default: tools serialization matches stdio compact exactly",
         JSON.stringify(tools1) === compactToolsSerialized,
       );
       const list2 = await httpRpc(portCompact, { jsonrpc: "2.0", id: ++httpRpcId, method: "tools/list" });
       check(
-        "HTTP compact: repeated tools/list serializes identically across per-request builds",
+        "HTTP default: repeated tools/list serializes identically across per-request builds",
         JSON.stringify(list1.parsed?.result) === JSON.stringify(list2.parsed?.result),
       );
       const schema = await httpToolCall(portCompact, "get_tool_schema", { name: "plan_list" });
       check(
-        "HTTP compact: get_tool_schema matches the tools/list inputSchema",
+        "HTTP default: get_tool_schema matches the tools/list inputSchema",
         !schema.isError && deepEqual(JSON.parse(schema.text), planListSchema),
         schema.text.slice(0, 180),
       );
@@ -1971,14 +2117,14 @@ async function testHttpStdioConsistency(): Promise<void> {
       });
       const batchMap = JSON.parse(batch.isError ? "{}" : batch.text);
       check(
-        "HTTP compact: get_tool_schema batch matches tools/list schemas",
+        "HTTP default: get_tool_schema batch matches tools/list schemas",
         !batch.isError &&
           deepEqual(batchMap.plan_list, planListSchema) &&
           deepEqual(batchMap.skills_list, fullToolsByName.get("skills_list")?.inputSchema),
       );
       const planList = await httpToolCall(portCompact, "list_tools", { domain: "plan" });
       check(
-        "HTTP compact: list_tools({domain:'plan'}) returns compact sorted lines",
+        "HTTP default: list_tools({domain:'plan'}) returns compact sorted lines",
         !planList.isError &&
           JSON.stringify(
             planList.text.split("\n").map((line) => /^([a-z0-9_]+) — /.exec(line)?.[1]),
@@ -1994,7 +2140,7 @@ async function testHttpStdioConsistency(): Promise<void> {
         args: { slug: "small-skill" },
       });
       check(
-        "HTTP compact: execute_tool runs the domain tool deterministically across requests",
+        "HTTP default: execute_tool runs the domain tool deterministically across requests",
         !exec1.isError &&
           exec1.text === expectedSmallSkillText &&
           exec2.text === exec1.text,
@@ -2007,7 +2153,7 @@ async function testHttpStdioConsistency(): Promise<void> {
         lineCount: 2,
       });
       check(
-        "HTTP compact: read_output works over HTTP",
+        "HTTP default: read_output works over HTTP",
         !read.isError &&
           read.text.startsWith(`Artifact ${metaReadRef.id}: 120 lines total, 120 selected, lines 1-2`) &&
           read.text.includes("1: http-line-001") &&
@@ -2015,21 +2161,21 @@ async function testHttpStdioConsistency(): Promise<void> {
         read.text.slice(0, 220),
       );
       check(
-        "HTTP compact: read_output does not create artifacts",
+        "HTTP default: read_output does not create artifacts",
         countArtifactFiles() === artifactsBefore,
         { before: artifactsBefore, after: countArtifactFiles() },
       );
     }
   } finally {
     const stopped = await stopProcess(compactServer.child);
-    check("HTTP compact: process stops on SIGTERM", stopped);
+    check("HTTP default: process stops on SIGTERM", stopped);
   }
 
   const portFullFilter = await getFreePort();
   const fullFilterServer = await startHttpServer(
     portFullFilter,
     { MCP_DATA_DIR: path.join(tempRoot, "data-http-full") },
-    ["--transport=http", `--http-port=${portFullFilter}`, "--domains=plan,report"],
+    ["--transport=http", `--http-port=${portFullFilter}`, "--full", "--domains=plan,report"],
   );
   try {
     check(

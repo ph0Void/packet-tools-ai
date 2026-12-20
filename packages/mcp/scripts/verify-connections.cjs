@@ -105,6 +105,7 @@ function startServer(name, extraEnv) {
     env: {
       ...env,
       MCP_TRANSPORT: "http",
+      MCP_MODE: "full",
       MCP_HTTP_HOST: "127.0.0.1",
       MCP_HTTP_PORT: String(HTTP_PORT),
       MCP_HTTP_TOKEN: "",
@@ -194,9 +195,12 @@ async function main() {
     extensionSecret: EXTENSION_SECRET,
   });
   const configureText = configure?.result?.content?.[0]?.text ?? "";
+  const configureBody = safeJson(configureText);
   check(
     "connections_packet_tracer_configure guarda la configuración",
-    configure?.result?.isError !== true && configureText.includes('"restartRequired": true'),
+    configure?.result?.isError !== true &&
+      configureBody?.success === true &&
+      configureBody?.restartRequired === true,
     configureText.slice(0, 200),
   );
 
@@ -217,11 +221,13 @@ async function main() {
 
   const status = await callTool("connections_packet_tracer_status", {});
   const statusText = status?.result?.content?.[0]?.text ?? "";
+  const statusBody = safeJson(statusText);
   check(
     "el estado confirma que la configuración está aplicada",
     status?.result?.isError !== true &&
-      statusText.includes('"applied": true') &&
-      statusText.includes('"restartRequired": false'),
+      statusBody?.success === true &&
+      statusBody?.applied === true &&
+      statusBody?.restartRequired === false,
     statusText.slice(0, 240),
   );
 

@@ -38,6 +38,7 @@ function serverEnv(overrides) {
   }
   return {
     ...env,
+    MCP_MODE: "full",
     MCP_BRIDGE_ENABLED: "false",
     MCP_DATA_DIR: tempRoot,
     MCP_REPORTS_DIR: reportsDir,

@@ -114,12 +114,12 @@ function envPositiveInt(name: string, defaultValue: number): number {
 
 export function resolveMcpMode(): McpMode {
   const raw = (process.env.MCP_MODE ?? "").trim().toLowerCase();
-  if (raw === "" || raw === "full" || raw === "native") return "full";
-  if (raw === "compact") return "compact";
+  if (raw === "" || raw === "compact") return "compact";
+  if (raw === "full" || raw === "native") return "full";
   configWarnings.push(
-    `Invalid MCP_MODE value '${raw}': expected compact, full or native. Falling back to full.`,
+    `Invalid MCP_MODE value '${raw}': expected compact, full or native. Falling back to compact.`,
   );
-  return "full";
+  return "compact";
 }
 
 
