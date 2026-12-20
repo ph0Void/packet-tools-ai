@@ -78,8 +78,8 @@ variables de entorno:
 | `connections_set_default`               | Marca el perfil por defecto de su protocolo                              |
 | `connections_delete`                    | Borra un perfil y promociona otro como predeterminado                    |
 | `connections_test`                      | Prueba SSH/Telnet/serie/GNS3/EVE-NG/PNetLab/Containerlab sin configurar   |
-| `connections_packet_tracer_status`      | Estado del puente y ajustes guardados (host, puerto, enabled, secreto)    |
-| `connections_packet_tracer_configure`   | Guarda los ajustes del puente; se aplican al reiniciar el MCP             |
+| `connections_packet_tracer_status`      | Estado del puente, `bridge.url` real, puerto preferido y `appliedConfig.boundPort`, ajustes guardados (host, puerto, enabled, secreto) |
+| `connections_packet_tracer_configure`   | Guarda los ajustes del puente (el `port` es el preferido, no el enlazado); se aplican al reiniciar el MCP |
 
 Protocolos y plataformas previstas:
 
@@ -103,6 +103,8 @@ Protocolos y plataformas previstas:
   `MCP_BRIDGE_HOST`, `MCP_BRIDGE_PORT`, `MCP_BRIDGE_ENABLED` y
   `PT_EXTENSION_SECRET` **explícitas** mandan sobre la BD; si no están
   definidas, se usan los valores de `connections_packet_tracer_configure`.
+  `MCP_BRIDGE_PORT`/`connections_packet_tracer_configure.port` es el puerto
+  **preferido**: si está ocupado se enlaza el primero libre del rango.
 
 > El gestor guarda y prueba perfiles de EVE-NG, PNetLab y Containerlab. Las
 > tools de operación de EVE-NG y PNetLab están disponibles con el prefijo
@@ -269,12 +271,21 @@ WSL2 en Windows y local en el resto.
 ### `@packet-tracer` — 45 herramientas
 
 Topologías en Cisco Packet Tracer, a través del **bridge socket.io que aloja este
-mismo servidor MCP** (`MCP_BRIDGE_PORT`, 7532 por defecto): la extensión de Packet
-Tracer se conecta al MCP, no al backend.
+mismo servidor MCP**: la extensión de Packet Tracer se conecta al MCP, no al
+backend. El puerto (`MCP_BRIDGE_PORT` o el ajuste guardado, 7532 por defecto) es
+**preferido**: si está ocupado, el MCP prueba los siguientes puertos libres
+(hasta un rango acotado, omitiendo el puerto HTTP cuando el transporte HTTP está
+activo) y escucha en el primero libre. No hay `EADDRINUSE`: el resto de dominios
+sigue funcionando y el puente sólo queda inactivo si está desactivado o no hay
+puerto libre. El arranque avisa del puerto preferido ocupado y de la URL real;
+esa URL está en `bridge.url` de `packet_tracer_connection_status` /
+`connections_packet_tracer_status`, junto a `appliedConfig.boundPort`
+(`appliedConfig.port` sigue siendo el preferido). Configura el endpoint MCP de
+la extensión v1.1.0+ con esa URL real.
 
 | Herramienta                                | Qué hace                                                                                      |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `packet_tracer_connection_status`          | Estado del bridge del MCP, si la extensión está conectada, y recuento de dispositivos/enlaces |
+| `packet_tracer_connection_status`          | Estado del bridge, `bridge.url` real y puerto enlazado, extensión conectada y recuento de dispositivos/enlaces |
 | `packet_tracer_list_device_models`         | Catálogo REAL de modelos que acepta el motor                                                  |
 | `packet_tracer_get_network`                | Topología completa: dispositivos, interfaces y enlaces                                        |
 | `packet_tracer_get_device_info`            | Ficha de un dispositivo y sus puertos                                                         |
@@ -689,12 +700,13 @@ siguientes usan la caché de `npx`.
 
 > ⚠️ **Compatibilidad con el plugin de Packet Tracer**
 >
-> La integración de Packet Tracer (el puente `packet_tracer_*` en el puerto
-> `7532`) necesita la **extensión de Packet Tracer v1.1.0 o superior**. Con una
-> versión anterior el MCP arranca y el resto de dominios (GNS3, serial, SSH,
-> Telnet, plan y skills) funcionan con normalidad, pero la extensión no se
-> conectará al puente y `packet_tracer_connection_status` lo reportará como
-> desconectado. Actualiza la extensión a `v1.1.0+` antes de usar Packet Tracer.
+> La integración de Packet Tracer (el puente `packet_tracer_*`, puerto preferido
+> `7532`, con respaldo automático al siguiente libre) necesita la **extensión de
+> Packet Tracer v1.1.0 o superior**. Con una versión anterior el MCP arranca y el
+> resto de dominios (GNS3, serial, SSH, Telnet, plan y skills) funcionan con
+> normalidad, pero la extensión no se conectará al puente y
+> `packet_tracer_connection_status` lo reportará como desconectado. Actualiza la
+> extensión a `v1.1.0+` y apunta su endpoint MCP a la `bridge.url` real del status.
 
 Durante el desarrollo (sin compilar) puede usarse
 `npx tsx C:/.../packages/mcp/src/app.ts`.
@@ -803,7 +815,7 @@ perfil guardado con `connections_save`:
 
 | Variable              | Para qué sirve                                                       | Default                   |
 | --------------------- | -------------------------------------------------------------------- | ------------------------- |
-| `MCP_BRIDGE_PORT`     | Puerto del puente de Packet Tracer del MCP                            | `7532`                    |
+| `MCP_BRIDGE_PORT`     | Puerto **preferido** del puente PT; si está ocupado toma el siguiente libre (rango acotado, sin el puerto HTTP activo); URL real en `bridge.url` | `7532` |
 | `MCP_BRIDGE_ENABLED`  | `false` deja el MCP sin puente (sólo GNS3/serial/SSH/Telnet)          | `true`                    |
 | `MCP_DATA_DIR`        | Carpeta de la BD, skills, planes e informes                           | `~/.packet-tools/mcp`     |
 | `DATABASE_URL_MCP`    | Ruta del SQLite del MCP (relativa a `MCP_DATA_DIR`)                   | `file:.packet_tools_mcp.db` |

@@ -49,6 +49,7 @@ al binario, mandan sobre `MCP_MODE`, `MCP_DOMAINS`, `MCP_TRANSPORT` y
 - `POST/GET/DELETE /mcp` — Streamable HTTP `2026-07-28` con `createMcpHandler`; los clientes `2025-*` se sirven con el fallback legacy stateless (sin `mcp-session-id`).
 - `GET /sse` + `POST /messages?sessionId=` — HTTP+SSE legacy (`2024-11-05`) sólo con `MCP_LEGACY_SSE=true`; sin la variable responden `404`.
 - `GET /health` — estado JSON sin auth. La validación de `Host`/`Origin` protege contra DNS rebinding.
+- **Puente PT**: `MCP_BRIDGE_PORT` (o el ajuste guardado, 7532) es preferido; si está ocupado se prueban los siguientes libres dentro de un rango acotado, omitiendo `MCP_HTTP_PORT` cuando el transporte HTTP está activo. Se enlaza el primero libre (sin `EADDRINUSE`; otros dominios siguen activos), se avisa en el log y la URL real se expone como `bridge.url` en `packet_tracer_connection_status` / `connections_packet_tracer_status` (`appliedConfig.boundPort`; `appliedConfig.port` es el preferido). La extensión v1.1.0+ debe apuntar a esa URL real.
 - **Conexiones en BD**: `connections_*` guarda perfiles (SSH, Telnet, serial, GNS3, EVE-NG, PNetLab, Containerlab) y Packet Tracer en `McpSetting`. Las tools usan `connectionId`/`providerId` y, si se omite, el perfil por defecto del protocolo/plataforma (o el más reciente). Precedencia: SSH/Telnet/serial/GNS3 usan la BD y `MCP_GNS3_URL` sólo si no hay perfil; en Packet Tracer las variables `MCP_BRIDGE_*`/`PT_EXTENSION_SECRET` explícitas mandan sobre la BD.
 - Paquetes: `@modelcontextprotocol/server`, `@modelcontextprotocol/node`, `@modelcontextprotocol/server-legacy` (runtime) y `@modelcontextprotocol/client` (sólo tests). El build sigue siendo CJS con `module`/`moduleResolution` `Node16`.
 
@@ -56,7 +57,7 @@ al binario, mandan sobre `MCP_MODE`, `MCP_DOMAINS`, `MCP_TRANSPORT` y
 
 `MCP_TRANSPORT`, `MCP_HTTP_HOST`, `MCP_HTTP_PORT`, `MCP_HTTP_TOKEN`,
 `MCP_HTTP_CORS_ORIGIN`, `MCP_HTTP_ALLOWED_HOSTS`, `MCP_LEGACY_SSE`,
-`MCP_BRIDGE_PORT`, `MCP_BRIDGE_ENABLED`, `MCP_DATA_DIR`, `DATABASE_URL_MCP`,
+`MCP_BRIDGE_PORT` (preferido; fallback al siguiente libre, excluyendo el puerto HTTP activo), `MCP_BRIDGE_ENABLED`, `MCP_DATA_DIR`, `DATABASE_URL_MCP`,
 `MCP_GNS3_URL`, `PT_EXTENSION_SECRET`, `MCP_CONTAINERLAB_ENABLED`,
 `MCP_CONTAINERLAB_BIN`, `MCP_CONTAINERLAB_DOCKER_BIN`, `MCP_CONTAINERLAB_MODE`,
 `MCP_CONTAINERLAB_WSL_DISTRO`, `MCP_CONTAINERLAB_LABS_DIR`,

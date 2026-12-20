@@ -2,6 +2,13 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.4.1
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.1.
+
+- **Preferred Packet Tracer bridge port with fallback**: `MCP_BRIDGE_PORT` / the saved bridge setting (default 7532) is now a preferred port. If it is busy, the MCP tries subsequent free ports within a bounded range (skipping the MCP HTTP port when HTTP transport is active) and listens on the first free one instead of crashing with `EADDRINUSE`; the other domains keep working. Startup warns about the busy preference and prints the actual URL, and `packet_tracer_connection_status` / `connections_packet_tracer_status` expose it as `bridge.url` with `appliedConfig.boundPort` (`appliedConfig.port` remains the preferred port). `connections_packet_tracer_configure` still sets the preferred port, and the extension (v1.1.0+) must point at the actual URL.
+- **Docs and verification**: bridge section, env reference, troubleshooting rows, agent notes and website copy updated for the preferred port and automatic fallback.
+
 ## v1.4.0
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.0.

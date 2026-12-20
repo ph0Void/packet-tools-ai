@@ -85,7 +85,7 @@ Hay cuatro formas de instalar Packet Tools. Elige la que corresponda a lo que ne
 ### Requisitos comunes
 
 - **Node.js 22.12 o superior** (LTS recomendado: 24) y **npm 10+**. Comprueba con `node -v` y `npm -v`. AI SDK 7 es ESM-only y se carga desde CommonJS con `require(esm)`, que exige Node 22.12+.
-- **Puertos `7531` (API) y `3090` (frontend) preferidos**: en la app web y el escritorio, si un puerto está ocupado el lanzador toma el siguiente libre (el cambio del backend se registra en el log) e imprime la URL real, que se abre en el navegador. Lo mismo aplica en desarrollo: `npm run dev`, `dev:web` y `dev:server` usan `SERVER_PORT` y `PORT` del `.env`/entorno como puertos preferidos y toman el siguiente libre si están ocupados. Para fijar un preferido, exporta la variable o edita `.env`.
+- **Puertos `7531` (API) y `3090` (frontend) preferidos**: en la app web y el escritorio, si un puerto está ocupado el lanzador toma el siguiente libre (el cambio del backend se registra en el log) e imprime la URL real, que se abre en el navegador. Lo mismo aplica en desarrollo: `npm run dev`, `dev:web` y `dev:server` usan `SERVER_PORT` y `PORT` del `.env`/entorno como puertos preferidos y toman el siguiente libre si están ocupados. El puente de Packet Tracer del MCP (`MCP_BRIDGE_PORT`, 7532) también es preferido: si está ocupado toma el siguiente libre (excluyendo el puerto HTTP del MCP si está activo) y registra la URL real. Para fijar un preferido, exporta la variable o edita `.env`.
 - **~250 MB de disco** para cachear la app web. El instalador de escritorio no necesita Node.js.
 - Conexión a internet la primera vez (descarga de paquetes desde npm).
 
@@ -191,7 +191,7 @@ Detalle por cliente (Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code
 ### Verificar la instalación
 
 ```bash
-packet-tools-ai --version                  # 1.4.0
+packet-tools-ai --version                  # 1.4.1
 curl http://localhost:7531/api/health      # {"success":true,...}
 ```
 
@@ -209,7 +209,7 @@ curl http://localhost:7531/api/health      # {"success":true,...}
 | `Packet Tools AI necesita Node >= 22.12` | Actualiza Node.js a 22.12+ (`node -v`) y repite el comando. |
 | La ejecución con `npx` tarda mucho cada vez | Instala en global (`npm i -g @packet-tools-ai/root`) o `npm i -g @packet-tools-ai/app` para evitar la descarga repetida. |
 | El agente no detecta el servidor MCP | Reinicia el agente tras escribir la configuración y revisa que `npx -y @packet-tools-ai/mcp` arranque sin errores. |
-| Los `packet_tracer_*` fallan con `EADDRINUSE` en `7532` | Hay otra instancia del MCP o el backend ocupando el puente. Cierra la otra instancia o define `MCP_BRIDGE_PORT`. |
+| Los `packet_tracer_*` no conectan en `7532` | El puerto del puente es preferido: si está ocupado, el MCP prueba los siguientes libres y escucha en el primero (sin `EADDRINUSE`), avisando en el log. Consulta `packet_tracer_connection_status` y apunta el endpoint MCP de la extensión a la `bridge.url` real; define `MCP_BRIDGE_PORT` para cambiar el preferido. |
 | La extensión de Packet Tracer no conecta | La extensión apunta fijamente a `127.0.0.1:7531`. Si el backend tomó otro puerto, la integración la mantiene la instancia que sí quedó en `7531` (normalmente la primera); no hay autodetección. |
 
 ## Descripción
@@ -312,7 +312,7 @@ El agente no es un chatbot que solo responde texto: es un **controlador de conso
 - El instalador (`npx -y --package=@packet-tools-ai/root packet-tools-ai`, opción **MCP**) lo configura automáticamente en 8 clientes: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code y Codex CLI.
 - **177 herramientas en 11 dominios** (`packet_tracer_*`, `gns3_*`, `labs_*`, `containerlab_*`, `connections_*`, `serial_*`, `telnet_*`, `ssh_*`, `plan_*`, `report_*`, `skills_*`) sobre transporte **stdio**; el modo compacto (por defecto) lista 4 meta-tools y el modo `full` lista 177 dominio + `read_output` = 178.
 - **Containerlab** se registra como conexión `SIMULATION` (`typeDevice=CONTAINERLAB`, con `containerlabMode`/`wslDistro`/`containerlabBin`/`dockerBin`/`labsRoot` y SSH en `host`/`port`/`username`/`password`) guardada en la BD del MCP; sus herramientas (`containerlab_*`) operan sobre el CLI y `MCP_CONTAINERLAB_*` es solo el respaldo. Requisitos y variables en [docs/containerlab.md](./docs/containerlab.md).
-- La integración con Packet Tracer requiere la **extensión v1.1.0 o superior**; el resto de dominios funciona sin ella. Detalle y configuración por cliente en [`packages/mcp/README.md`](./packages/mcp/README.md).
+- La integración con Packet Tracer requiere la **extensión v1.1.0 o superior**; el resto de dominios funciona sin ella. El puerto del puente (`MCP_BRIDGE_PORT`, 7532) es preferido: si está ocupado el MCP toma el siguiente libre y avisa en el log; configura el endpoint MCP de la extensión con la URL real, visible en `packet_tracer_connection_status` / `connections_packet_tracer_status` (`bridge.url`). Detalle en [`packages/mcp/README.md`](./packages/mcp/README.md).
 - Además del **stdio**, expone transporte **HTTP remoto** (`/mcp` Streamable HTTP y `/sse` legacy), pensado para clientes web como **Gemini Apps** (URL pública HTTPS vía túnel); detalle en [`packages/mcp/README.md`](./packages/mcp/README.md).
 - **Modo compacto por defecto**: `tools/list` expone solo 4 meta-tools (`execute_tool`, `get_tool_schema`, `list_tools` y `read_output`), que descubren y ejecutan las herramientas bajo demanda (~900 tokens frente a ~33k del modo completo). `--full` (o `MCP_MODE=full`/`native`) activa el modo completo; `--compact`/`MCP_MODE=compact` siguen aceptados. `--domains` / `MCP_DOMAINS` filtra dominios en cualquier modo.
 - **Salidas grandes**: por encima de `MCP_OUTPUT_TRUNCATE_CHARS` (8000) se guardan en un artefacto temporal hasta `MCP_MAX_OUTPUT_CHARS` (20000) caracteres (completas si no superan el tope) y se entrega cabecera + inicio/fin con `read_output` para paginar o buscar; ese tope limita también lo legible con `read_output`.
@@ -487,7 +487,7 @@ Todas viven en el `.env` de la raíz del monorepo. Plantilla: [`.example.env`](.
 | Variable                   | Descripción                                                                | Valor por defecto               |
 | -------------------------- | -------------------------------------------------------------------------- | ------------------------------- |
 | `NAME`                     | Nombre del proyecto                                                        | `Packet Tools`                  |
-| `VERSION`                  | Versión visible                                                            | `1.4.0`                          |
+| `VERSION`                  | Versión visible                                                            | `1.4.1`                          |
 | `SERVER_PORT`              | Puerto preferido del backend (siguiente libre si está ocupado)             | `7531`                          |
 | `PORT`                     | Puerto preferido del frontend (si está ocupado toma el siguiente libre)    | `3090`                          |
 | `CORS_ORIGINS`             | Orígenes permitidos además de los locales (`localhost`/`127.0.0.1`/`::1`, cualquier puerto) | `http://localhost:3090,http://localhost:7531` |

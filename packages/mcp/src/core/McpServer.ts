@@ -69,7 +69,7 @@ function buildInstructions(): string {
   const conventions = [
     "Conventions:",
     "- Tool names carry their domain prefix: use it to know which tool matches the user's request.",
-    "- Packet Tracer needs the Packet Tracer extension connected to the bridge hosting THIS MCP server (default `http://127.0.0.1:7532`); no other service is required. If it fails, start with `packet_tracer_connection_status`, which reports whether the bridge is listening and whether the extension is connected.",
+    "- Packet Tracer needs the Packet Tracer extension connected to the bridge hosting THIS MCP server. Port `7532` is only the preferred default: if it is busy the MCP automatically uses the next free port (skipping its own HTTP port). Call `packet_tracer_connection_status` to read the actual bridge URL and point the extension's MCP endpoint to that exact URL; no other service is required.",
     "- Before configuring a real device, identify its vendor: `serial_list_ports` / `*_detect_vendor` tell you which syntax to use when talking to it.",
     "- For multi-step tasks use `plan_task` to agree on the plan and `plan_execute` to run it; that way you get an auditable record in markdown.",
     "- The user's own instructions live in skills: list them with `skills_list`, inspect their files with `skills_directory` and read them with `skills_read` before acting in their domain.",
@@ -140,7 +140,10 @@ export async function startServer(): Promise<void> {
     };
   });
 
-  const bridgeReady = startBridge(bridgeSettings).catch((error: unknown) => {
+  const bridgeReady = startBridge({
+    ...bridgeSettings,
+    excludePorts: usesHttp ? [envConfig.MCP_HTTP_PORT] : [],
+  }).catch((error: unknown) => {
     Logger.error("Could not start the Packet Tracer bridge.", {
       error: error instanceof Error ? error.message : String(error),
     });
@@ -159,7 +162,7 @@ export async function startServer(): Promise<void> {
   Logger.info(
     bridge.active
       ? `Packet Tracer bridge listening on ${bridge.url} (extension connected: ${bridge.extensionConnected ? "yes" : "not yet"}).`
-      : `Packet Tracer bridge INACTIVE: the packet_tracer_* tools will fail until the MCP is restarted with a free bridge port (MCP_BRIDGE_PORT or connections_packet_tracer_configure).`,
+      : `Packet Tracer bridge INACTIVE: the packet_tracer_* tools will fail until a free bridge port is available near the preferred port (MCP_BRIDGE_PORT or connections_packet_tracer_configure).`,
   );
 
   let closing = false;

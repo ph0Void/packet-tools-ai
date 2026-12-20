@@ -5,7 +5,6 @@ exports.toolTimeoutMs = toolTimeoutMs;
 exports.isOperationOk = isOperationOk;
 exports.callPacketTracer = callPacketTracer;
 const PacketTracerBridgeServer_1 = require("./PacketTracerBridgeServer.js");
-const EnvConfig_1 = require("../../config/EnvConfig.js");
 const Logger_1 = require("../../utils/Logger.js");
 const errors_1 = require("../../core/errors.js");
 const TOOL_TIMEOUTS = {
@@ -53,7 +52,7 @@ function toolTimeoutMs(name) {
 class PacketTracerBridge {
     timers = new Map();
     get url() {
-        return `http://${EnvConfig_1.envConfig.MCP_BRIDGE_HOST}:${EnvConfig_1.envConfig.MCP_BRIDGE_PORT}`;
+        return (0, PacketTracerBridgeServer_1.getBridgeState)().url;
     }
     async callTool(name, input, options = {}) {
         const timeoutMs = options.timeoutMs && options.timeoutMs > 0
@@ -75,8 +74,8 @@ class PacketTracerBridge {
                 reject((0, errors_1.unavailableError)(`Packet Tracer did not respond to '${name}' within ${Math.round(timeoutMs / 1000)} s.`, "The command may still have been queued in the extension, so do NOT repeat it blindly: " +
                     "check the state with a read (packet_tracer_get_network or packet_tracer_read_console). " +
                     "If the console got blocked by a dialog, restart Packet Tracer. " +
-                    `Also check that the extension is connected to the MCP bridge (${this.url}) ` +
-                    `and that MCP_BRIDGE_PORT=${EnvConfig_1.envConfig.MCP_BRIDGE_PORT} is the port it connects to.`));
+                    "Also check that the extension is connected to the actual MCP bridge URL reported by " +
+                    `packet_tracer_connection_status (${this.url}) and that its MCP endpoint matches that exact host and port.`));
             }, timeoutMs);
             this.timers.set(toolCallId, timer);
             (0, PacketTracerBridgeServer_1.awaitToolResult)(toolCallId).then((value) => {

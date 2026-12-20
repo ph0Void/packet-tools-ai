@@ -1,9 +1,11 @@
 ﻿
+import net from "node:net";
 import { io as createClient, type Socket as SocketClient } from "socket.io-client";
 import {
   stopBridge,
   awaitToolResult,
   getBridgeState,
+  getAppliedBridgeConfig,
   startBridge,
   requestTool,
 } from "../src/domains/packetTracer/PacketTracerBridgeServer";
@@ -63,11 +65,85 @@ async function waitForCondition(condition: () => boolean, ms = 3_000, step = 20)
 let bridgeUrl = "";
 
 
-function connect(options: { userAgent?: string; clientType?: string } = {}): Promise<SocketClient> {
+function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
-    const socket = createClient(bridgeUrl, {
+    const server = net.createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      server.close((error) => (error ? reject(error) : resolve(port)));
+    });
+  });
+}
+
+
+function listenOn(server: net.Server, port: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onError = (error: Error): void => {
+      server.off("listening", onListening);
+      reject(error);
+    };
+    const onListening = (): void => {
+      server.off("error", onError);
+      resolve();
+    };
+    server.once("error", onError);
+    server.once("listening", onListening);
+    server.listen(port, "127.0.0.1");
+  });
+}
+
+
+function closeServer(server: net.Server): Promise<void> {
+  return new Promise((resolve) => server.close(() => resolve()));
+}
+
+
+async function findConsecutiveBlock(count: number): Promise<number> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const base = await getFreePort();
+    if (base + count - 1 > 65535) continue;
+    const servers: net.Server[] = [];
+    try {
+      for (let offset = 0; offset < count; offset++) {
+        const server = net.createServer();
+        await listenOn(server, base + offset);
+        servers.push(server);
+      }
+      for (const server of servers) await closeServer(server);
+      return base;
+    } catch {
+      for (const server of servers) await closeServer(server);
+    }
+  }
+  throw new Error(`Could not find ${count} consecutive free ports.`);
+}
+
+
+async function captureStderr<T>(fn: () => Promise<T>): Promise<{ result: T; output: string }> {
+  const chunks: string[] = [];
+  const original = process.stderr.write;
+  process.stderr.write = ((chunk: unknown): boolean => {
+    chunks.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    const result = await fn();
+    return { result, output: chunks.join("") };
+  } finally {
+    process.stderr.write = original;
+  }
+}
+
+
+function connectTo(
+  url: string,
+  options: { userAgent?: string; clientType?: string } = {},
+): Promise<SocketClient> {
+  return new Promise((resolve, reject) => {
+    const socket = createClient(url, {
       transports: ["websocket"],
-      
       reconnection: false,
       ...(options.clientType ? { query: { clientType: options.clientType } } : {}),
       ...(options.userAgent ? { extraHeaders: { "User-Agent": options.userAgent } } : {}),
@@ -77,6 +153,11 @@ function connect(options: { userAgent?: string; clientType?: string } = {}): Pro
       reject(new Error(error.message || "connection error")),
     );
   });
+}
+
+
+function connect(options: { userAgent?: string; clientType?: string } = {}): Promise<SocketClient> {
+  return connectTo(bridgeUrl, options);
 }
 
 
@@ -135,6 +216,13 @@ async function main(): Promise<void> {
   bridgeUrl = initialState.url;
   line(`  Bridge URL: ${bridgeUrl}`);
   check("The bridge stays active and listening", initialState.active, initialState);
+  const initialConfig = getAppliedBridgeConfig();
+  const initialBoundPort = Number(new URL(initialState.url).port);
+  check(
+    "Ephemeral port 0 keeps preferred 0 and reports the actual boundPort",
+    initialConfig?.port === 0 && initialConfig?.boundPort === initialBoundPort && initialBoundPort > 0,
+    initialConfig,
+  );
 
   if (!initialState.active) {
     line(
@@ -329,7 +417,181 @@ async function main(): Promise<void> {
     urlAfterStop,
   });
 
-  line("\n=== 10. Nothing is written to stdout (the exclusive JSON-RPC channel) ===");
+  line("\n=== 10. Preferred port busy falls back to the next free port ===");
+  const fallbackBase = await findConsecutiveBlock(3);
+  const fallbackBlocker = net.createServer();
+  await listenOn(fallbackBlocker, fallbackBase);
+  const expectedFallback = fallbackBase + 1;
+  const fallbackStarted = await captureStderr(() =>
+    startBridge({ port: fallbackBase, host: "127.0.0.1", enabled: true, extensionSecret: "" }),
+  );
+  const fallbackState = getBridgeState();
+  const fallbackConfig = getAppliedBridgeConfig();
+  check("The bridge stays active when the preferred port is busy", fallbackState.active, fallbackState);
+  check(
+    "getBridgeState().url reports the actual fallback port",
+    fallbackState.url === `http://127.0.0.1:${expectedFallback}`,
+    fallbackState,
+  );
+  check(
+    "appliedConfig keeps the preferred port and exposes boundPort",
+    fallbackConfig?.port === fallbackBase && fallbackConfig?.boundPort === expectedFallback,
+    fallbackConfig,
+  );
+  check(
+    "A warning log reports the preferred port busy and the actual URL",
+    fallbackStarted.output.includes(`preferred port ${fallbackBase} is busy`) &&
+      fallbackStarted.output.includes(`http://127.0.0.1:${expectedFallback}`),
+    fallbackStarted.output,
+  );
+  check(
+    "The info log reports the actual listening URL",
+    fallbackStarted.output.includes(
+      `Packet Tracer bridge listening on http://127.0.0.1:${expectedFallback}`,
+    ),
+    fallbackStarted.output,
+  );
+
+  const fallbackExtension = await connectTo(`http://127.0.0.1:${expectedFallback}`, {
+    userAgent: "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 QtWebEngine/5.15 Chrome/83",
+  });
+  const fallbackRegistered = await waitForCondition(() => getBridgeState().extensionConnected);
+  check(
+    "The extension Socket.IO client connects to the actual fallback URL",
+    fallbackRegistered && getBridgeState().extensionSocketId === fallbackExtension.id,
+    getBridgeState(),
+  );
+
+  await startBridge({ port: fallbackBase, host: "127.0.0.1", enabled: true, extensionSecret: "" });
+  check(
+    "startBridge() is idempotent on the fallback port",
+    getBridgeState().url === `http://127.0.0.1:${expectedFallback}` &&
+      getAppliedBridgeConfig()?.boundPort === expectedFallback &&
+      getBridgeState().active,
+    { state: getBridgeState(), config: getAppliedBridgeConfig() },
+  );
+
+  fallbackExtension.close();
+  await stopBridge();
+  check(
+    "stopBridge() resets boundPort to null",
+    getAppliedBridgeConfig()?.boundPort === null,
+    getAppliedBridgeConfig(),
+  );
+  check("stopBridge() marks the bridge inactive", !getBridgeState().active, getBridgeState());
+  await closeServer(fallbackBlocker);
+
+  line("\n=== 11. excludePorts skips the excluded candidate ===");
+  const excludeBase = await findConsecutiveBlock(3);
+  const excludeBlocker = net.createServer();
+  await listenOn(excludeBlocker, excludeBase);
+  const excludeStarted = await captureStderr(() =>
+    startBridge({
+      port: excludeBase,
+      host: "127.0.0.1",
+      enabled: true,
+      extensionSecret: "",
+      excludePorts: [excludeBase + 1],
+    }),
+  );
+  const excludeState = getBridgeState();
+  const excludeConfig = getAppliedBridgeConfig();
+  check(
+    "excludePorts skips the excluded port and binds preferred+2",
+    excludeState.active && excludeState.url === `http://127.0.0.1:${excludeBase + 2}`,
+    excludeState,
+  );
+  check(
+    "excludePorts keeps the preferred port and reports boundPort preferred+2",
+    excludeConfig?.port === excludeBase && excludeConfig?.boundPort === excludeBase + 2,
+    excludeConfig,
+  );
+  check(
+    "The fallback warning reports the actual excluded-skip URL",
+    excludeStarted.output.includes(`preferred port ${excludeBase} is busy`) &&
+      excludeStarted.output.includes(`http://127.0.0.1:${excludeBase + 2}`),
+    excludeStarted.output,
+  );
+  await stopBridge();
+  check(
+    "After stopBridge() the excluded-skip boundPort is null",
+    getAppliedBridgeConfig()?.boundPort === null,
+    getAppliedBridgeConfig(),
+  );
+  await closeServer(excludeBlocker);
+
+  line("\n=== 12. All candidate ports busy leaves the bridge inactive ===");
+  const busyBase = await findConsecutiveBlock(4);
+  const busyBlockers: net.Server[] = [];
+  for (let offset = 0; offset < 4; offset++) {
+    const server = net.createServer();
+    await listenOn(server, busyBase + offset);
+    busyBlockers.push(server);
+  }
+  const busyStarted = await captureStderr(() =>
+    startBridge({
+      port: busyBase,
+      host: "127.0.0.1",
+      enabled: true,
+      extensionSecret: "",
+      maxPortAttempts: 4,
+    }),
+  );
+  const busyState = getBridgeState();
+  const busyConfig = getAppliedBridgeConfig();
+  check("With all candidate ports busy the bridge stays inactive", !busyState.active, busyState);
+  check(
+    "The failed start keeps the preferred port and leaves boundPort null",
+    busyConfig?.port === busyBase && busyConfig?.boundPort === null,
+    busyConfig,
+  );
+  check(
+    "The error log mentions preferred port, range, attempts and EADDRINUSE",
+    busyStarted.output.includes(`preferred port ${busyBase}`) &&
+      busyStarted.output.includes(`range ${busyBase}-${busyBase + 3}`) &&
+      busyStarted.output.includes("4 attempt(s)") &&
+      busyStarted.output.includes("EADDRINUSE"),
+    busyStarted.output,
+  );
+  let inactiveMessage = "";
+  try {
+    requestTool("getNetwork", {});
+  } catch (error) {
+    inactiveMessage = text(error);
+  }
+  check(
+    "requestTool() fails with an actionable inactive-bridge message",
+    inactiveMessage.includes(`preferred port ${busyBase}`),
+    inactiveMessage,
+  );
+  for (const server of busyBlockers) await closeServer(server);
+  await stopBridge();
+  const reusedStarted = await captureStderr(() =>
+    startBridge({ port: busyBase, host: "127.0.0.1", enabled: true, extensionSecret: "" }),
+  );
+  const reusedState = getBridgeState();
+  const reusedConfig = getAppliedBridgeConfig();
+  check(
+    "The bridge starts on the preferred port once it is freed",
+    reusedState.active &&
+      reusedState.url === `http://127.0.0.1:${busyBase}` &&
+      reusedConfig?.port === busyBase &&
+      reusedConfig?.boundPort === busyBase,
+    { state: reusedState, config: reusedConfig },
+  );
+  check(
+    "No busy warning is logged when the preferred port is free",
+    !reusedStarted.output.includes("is busy"),
+    reusedStarted.output,
+  );
+  await stopBridge();
+  check(
+    "The bridge is inactive and boundPort is null after the final stop",
+    !getBridgeState().active && getAppliedBridgeConfig()?.boundPort === null,
+    { state: getBridgeState(), config: getAppliedBridgeConfig() },
+  );
+
+  line("\n=== 13. Nothing is written to stdout (the exclusive JSON-RPC channel) ===");
   process.stdout.write = writeToStdout;
   check(
     "The process wrote nothing to stdout during the whole test",

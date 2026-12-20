@@ -559,6 +559,49 @@ function getFreePort(): Promise<number> {
 }
 
 
+function listenNetServer(server: net.Server, port: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onError = (error: Error): void => {
+      server.off("listening", onListening);
+      reject(error);
+    };
+    const onListening = (): void => {
+      server.off("error", onError);
+      resolve();
+    };
+    server.once("error", onError);
+    server.once("listening", onListening);
+    server.listen(port, "127.0.0.1");
+  });
+}
+
+
+function closeNetServer(server: net.Server): Promise<void> {
+  return new Promise((resolve) => server.close(() => resolve()));
+}
+
+
+async function findConsecutiveFreePorts(count: number): Promise<number> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const base = await getFreePort();
+    if (base + count - 1 > 65535) continue;
+    const servers: net.Server[] = [];
+    try {
+      for (let offset = 0; offset < count; offset++) {
+        const server = net.createServer();
+        await listenNetServer(server, base + offset);
+        servers.push(server);
+      }
+      for (const server of servers) await closeNetServer(server);
+      return base;
+    } catch {
+      for (const server of servers) await closeNetServer(server);
+    }
+  }
+  throw new Error(`Could not find ${count} consecutive free ports.`);
+}
+
+
 async function stopProcess(child: ChildProcessWithoutNullStreams, timeoutMs = 6000): Promise<boolean> {
   if (child.exitCode !== null || child.signalCode !== null) return true;
   const exited = new Promise<boolean>((resolve) => {
@@ -2273,6 +2316,143 @@ async function testHttpStdioConsistency(): Promise<void> {
 }
 
 
+async function testBridgePortFallbackE2e(): Promise<void> {
+  console.log("\n=== 9. Fallback dinámico de puerto del puente Packet Tracer ===");
+  const preferred = await findConsecutiveFreePorts(3);
+  const httpPort = preferred + 1;
+  const expectedBridgePort = preferred + 2;
+  const blocker = net.createServer();
+  await listenNetServer(blocker, preferred);
+  const server = await startHttpServer(
+    httpPort,
+    {
+      MCP_TRANSPORT: "http",
+      MCP_HTTP_PORT: String(httpPort),
+      MCP_HTTP_HOST: "127.0.0.1",
+      MCP_HTTP_TOKEN: "",
+      MCP_BRIDGE_ENABLED: "true",
+      MCP_BRIDGE_PORT: String(preferred),
+      MCP_DATA_DIR: path.join(tempRoot, "data-bridge-fallback"),
+    },
+    [],
+  );
+  try {
+    check(
+      `bridge fallback: HTTP server becomes healthy on ${httpPort}`,
+      server.ready,
+      server.stderr().slice(0, 400),
+    );
+    if (server.ready) {
+      await delay(200);
+      const stderr = server.stderr();
+      const bridgeLogs = stderr
+        .split("\n")
+        .filter((line) => line.includes("Packet Tracer bridge"));
+      check(
+        "bridge fallback: stderr warns the preferred port is busy with the actual URL",
+        stderr.includes(`preferred port ${preferred} is busy`) &&
+          stderr.includes(`http://127.0.0.1:${expectedBridgePort}`),
+        bridgeLogs.slice(-4),
+      );
+      check(
+        "bridge fallback: stderr logs the bridge listening on preferred+2, not the HTTP port",
+        stderr.includes(
+          `Packet Tracer bridge listening on http://127.0.0.1:${expectedBridgePort}`,
+        ) &&
+          !stderr.includes(
+            `Packet Tracer bridge listening on http://127.0.0.1:${httpPort}`,
+          ),
+        bridgeLogs.slice(-4),
+      );
+      const init = await httpInitialize(httpPort);
+      check(
+        "bridge fallback: HTTP initialize keeps compact static instructions",
+        init.status === 200 &&
+          init.parsed?.result?.instructions === compactInstructions &&
+          !init.parsed?.result?.instructions?.includes(String(expectedBridgePort)) &&
+          !init.parsed?.result?.instructions?.includes(String(preferred)),
+        { status: init.status },
+      );
+      const statusResult = await httpToolCall(httpPort, "execute_tool", {
+        name: "connections_packet_tracer_status",
+        args: {},
+      });
+      const statusBody = statusResult.isError ? null : JSON.parse(statusResult.text);
+      check(
+        "bridge fallback: connections_packet_tracer_status reports actual URL and boundPort",
+        !statusResult.isError &&
+          statusBody?.success === true &&
+          statusBody?.bridge?.active === true &&
+          statusBody?.bridge?.url === `http://127.0.0.1:${expectedBridgePort}` &&
+          statusBody?.settings?.effective?.port === preferred &&
+          statusBody?.appliedConfig?.port === preferred &&
+          statusBody?.appliedConfig?.boundPort === expectedBridgePort,
+        statusResult.text.slice(0, 500),
+      );
+      check(
+        "bridge fallback: applied config does not require a restart",
+        statusBody?.applied === true && statusBody?.restartRequired === false,
+        statusResult.text.slice(0, 400),
+      );
+      const ptStatus = await httpToolCall(httpPort, "execute_tool", {
+        name: "packet_tracer_connection_status",
+        args: {},
+      });
+      const ptBody = ptStatus.isError ? null : JSON.parse(ptStatus.text);
+      check(
+        "bridge fallback: packet_tracer_connection_status returns the actual bridge URL",
+        !ptStatus.isError &&
+          ptBody?.bridge === `http://127.0.0.1:${expectedBridgePort}` &&
+          ptBody?.connected === false &&
+          typeof ptBody?.error === "string" &&
+          ptBody.error.includes(`http://127.0.0.1:${expectedBridgePort}`),
+        ptStatus.text.slice(0, 400),
+      );
+    }
+  } finally {
+    const stopped = await stopProcess(server.child);
+    check("bridge fallback: HTTP process stops on SIGTERM", stopped);
+    await closeNetServer(blocker);
+  }
+
+  const stdioPreferred = await findConsecutiveFreePorts(2);
+  const stdioBlocker = net.createServer();
+  await listenNetServer(stdioBlocker, stdioPreferred);
+  const stdioSession = new StdioRpc(
+    {
+      MCP_BRIDGE_ENABLED: "true",
+      MCP_BRIDGE_PORT: String(stdioPreferred),
+      MCP_DATA_DIR: path.join(tempRoot, "data-bridge-fallback-stdio"),
+    },
+    [],
+  );
+  try {
+    const init = await stdioSession.initialize();
+    check(
+      "bridge fallback stdio: default instructions remain static",
+      init.instructions === compactInstructions &&
+        !init.instructions.includes(String(stdioPreferred)) &&
+        !init.instructions.includes(String(stdioPreferred + 1)),
+    );
+    await delay(200);
+    const stdioBridgeLogs = stdioSession.stderr
+      .split("\n")
+      .filter((line) => line.includes("Packet Tracer bridge"));
+    check(
+      "bridge fallback stdio: the bridge uses preferred+1 when preferred is busy",
+      stdioSession.stderr.includes(
+        `Packet Tracer bridge listening on http://127.0.0.1:${stdioPreferred + 1}`,
+      ) &&
+        stdioSession.stderr.includes(`preferred port ${stdioPreferred} is busy`),
+      stdioBridgeLogs.slice(-4),
+    );
+  } finally {
+    await stdioSession.close();
+    await closeNetServer(stdioBlocker);
+  }
+}
+
+
 async function main(): Promise<void> {
   await testFullCatalogAndDeterminism();
   await testCompactCatalogAndMetaTools();
@@ -2281,6 +2461,7 @@ async function main(): Promise<void> {
   await testOutputLimitUnit();
   await testSchemaCacheInProcess();
   await testHttpStdioConsistency();
+  await testBridgePortFallbackE2e();
 }
 
 

@@ -57,6 +57,8 @@ export interface StartOptions {
   host?: string;
   enabled?: boolean;
   extensionSecret?: string;
+  excludePorts?: number[];
+  maxPortAttempts?: number;
 }
 
 
@@ -64,6 +66,7 @@ export interface AppliedBridgeConfig {
   enabled: boolean;
   host: string;
   port: number | null;
+  boundPort: number | null;
   secretHash: string;
 }
 
@@ -82,26 +85,56 @@ let extensionSocket: Socket | null = null;
 const pendingCalls = new Map<string, PendingCall>();
 
 
+const DEFAULT_MAX_PORT_ATTEMPTS = 20;
+const MAX_TCP_PORT = 65535;
+
+
 function bridgeUrl(): string {
-  return `http://${effectiveHost}:${effectivePort ?? envConfig.MCP_BRIDGE_PORT}`;
+  const preferred =
+    appliedConfig?.port && appliedConfig.port > 0
+      ? appliedConfig.port
+      : envConfig.MCP_BRIDGE_PORT;
+  return `http://${effectiveHost}:${effectivePort ?? preferred}`;
+}
+
+
+function buildPortCandidates(
+  preferred: number,
+  excludePorts: number[],
+  maxAttempts: number,
+): number[] {
+  if (preferred === 0) return [0];
+  const start = Math.max(1, Math.trunc(preferred));
+  const excluded = new Set(
+    excludePorts.filter((port) => Number.isFinite(port) && port > 0),
+  );
+  const limit = Math.max(1, Math.trunc(maxAttempts));
+  const candidates: number[] = [];
+  for (let port = start; port <= MAX_TCP_PORT && candidates.length < limit; port++) {
+    if (!excluded.has(port)) candidates.push(port);
+  }
+  return candidates;
 }
 
 
 function missingExtensionError(): Error {
+  const url = bridgeUrl();
   return unavailableError(
-    `The Packet Tracer extension is not connected to the MCP server bridge (${bridgeUrl()}).`,
-    "Open Packet Tracer with the extension loaded and check the status with packet_tracer_connection_status. " +
-      "If the extension connects to a different URL, save it with connections_packet_tracer_configure and restart the MCP " +
-      "(or adjust MCP_BRIDGE_HOST/MCP_BRIDGE_PORT). The Packet Tools backend does NOT need to be running: the bridge lives in the MCP.",
+    `The Packet Tracer extension is not connected to the MCP server bridge (${url}).`,
+    `Open Packet Tracer with the extension loaded and point its MCP URL to ${url} (the actual URL reported by packet_tracer_connection_status), then check the status. ` +
+      "If the preferred port was busy, the bridge automatically uses the next free port, so configure the extension with the actual URL. " +
+      "Bridge settings can be saved with connections_packet_tracer_configure (restart the MCP afterwards) or adjusted with MCP_BRIDGE_HOST/MCP_BRIDGE_PORT. " +
+      "The Packet Tools backend does NOT need to be running: the bridge lives in the MCP.",
   );
 }
 
 
 function inactiveBridgeError(): Error {
   return unavailableError(
-    `The MCP server's Packet Tracer bridge is not listening on ${bridgeUrl()}.`,
-    "Check that MCP_BRIDGE_ENABLED is not false and that the port is free (if another MCP instance or the " +
-      "Packet Tools backend is using the port, change MCP_BRIDGE_PORT and restart the MCP server). " +
+    `The MCP server's Packet Tracer bridge is not listening on ${bridgeUrl()} (preferred port ${appliedConfig?.port ?? envConfig.MCP_BRIDGE_PORT}).`,
+    "Check that MCP_BRIDGE_ENABLED is not false. The bridge automatically tries the next free ports when the preferred port is busy, " +
+      "so this means no free port was found in the scan or another listen error occurred. Free a port near MCP_BRIDGE_PORT or change " +
+      "MCP_BRIDGE_PORT and restart the MCP server; packet_tracer_connection_status reports the actual URL. " +
       "The rest of the MCP domains (GNS3, serial, SSH, telnet, plans and skills) keep working.",
   );
 }
@@ -277,6 +310,7 @@ export async function startBridge(options: StartOptions = {}): Promise<void> {
     enabled: bridgeEnabled,
     host: effectiveHost,
     port: requestedPort,
+    boundPort: null,
     secretHash: hashSecret(bridgeSecret),
   };
 
@@ -288,50 +322,101 @@ export async function startBridge(options: StartOptions = {}): Promise<void> {
     return;
   }
 
-  const port = options.port ?? envConfig.MCP_BRIDGE_PORT;
   const host = effectiveHost;
+  const candidates = buildPortCandidates(
+    requestedPort,
+    options.excludePorts ?? [],
+    options.maxPortAttempts ?? DEFAULT_MAX_PORT_ATTEMPTS,
+  );
 
-  const http = createServer();
-  const socketServer = new Server(http, { cors: { origin: true } });
+  let boundHttp: HttpServer | null = null;
+  let boundSocketServer: Server | null = null;
+  let boundPort: number | null = null;
+  let lastCode: string | undefined;
+  let lastMessage = "";
+  let fatal = false;
 
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const onError = (error: Error): void => {
-        http.off("listening", onReady);
-        reject(error);
-      };
-      const onReady = (): void => {
-        http.off("error", onError);
-        resolve();
-      };
-      http.once("error", onError);
-      http.once("listening", onReady);
-      http.listen(port, host);
-    });
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException)?.code;
+  for (const candidate of candidates) {
+    const http = createServer();
+    const socketServer = new Server(http, { cors: { origin: true } });
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const onError = (error: Error): void => {
+          http.off("listening", onReady);
+          reject(error);
+        };
+        const onReady = (): void => {
+          http.off("error", onError);
+          resolve();
+        };
+        http.once("error", onError);
+        http.once("listening", onReady);
+        http.listen(candidate, host);
+      });
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code;
+      lastCode = code;
+      lastMessage = String((error as Error)?.message ?? error);
+      try {
+        socketServer.close();
+      } catch {
+      }
+      try {
+        http.close();
+      } catch {
+      }
+      if (code === "EADDRINUSE") continue;
+      fatal = true;
+      break;
+    }
+
+    const address = http.address() as AddressInfo | string | null;
+    boundHttp = http;
+    boundSocketServer = socketServer;
+    boundPort =
+      address && typeof address === "object" ? address.port : candidate;
+    break;
+  }
+
+  if (!boundHttp || !boundSocketServer || boundPort === null) {
+    effectivePort = null;
+    if (appliedConfig) appliedConfig.boundPort = null;
+    const attemptedRange =
+      candidates.length === 0
+        ? "none"
+        : candidates.length === 1
+          ? `${candidates[0]}`
+          : `${candidates[0]}-${candidates[candidates.length - 1]}`;
+    const reason = lastCode ?? (lastMessage || "no candidate ports available");
     Logger.error(
-      `Could not start the Packet Tracer bridge on http://${host}:${port}: ` +
-        (code === "EADDRINUSE"
-          ? "the port is already in use (EADDRINUSE). It may be another MCP server instance or the Packet Tools backend."
-          : String((error as Error)?.message ?? error)) +
-        " The MCP server keeps running; the packet_tracer_* tools will fail with this reason.",
-      { host, port, code },
+      `Could not start the Packet Tracer bridge (preferred port ${requestedPort}${requestedPort === 0 ? ", ephemeral" : ""}): ` +
+        `${fatal ? "listen failed" : "no free port found"} after ${candidates.length} attempt(s) in range ${attemptedRange} ` +
+        `(last error: ${reason}). The MCP server keeps running; the packet_tracer_* tools will fail with this reason.`,
+      {
+        host,
+        preferredPort: requestedPort,
+        attempts: candidates.length,
+        range: attemptedRange,
+        code: lastCode,
+      },
     );
-    socketServer.close();
-    http.close();
     return;
   }
 
-  const address = http.address() as AddressInfo | string | null;
-  effectivePort = address && typeof address === "object" ? address.port : port;
-  if (appliedConfig) appliedConfig.port = effectivePort;
+  effectivePort = boundPort;
+  if (appliedConfig) appliedConfig.boundPort = boundPort;
+  io = boundSocketServer;
+  httpServer = boundHttp;
+  boundSocketServer.use((socket, next) => authenticate(socket, next));
+  boundSocketServer.on("connection", registerConnection);
 
-  io = socketServer;
-  httpServer = http;
-  socketServer.use((socket, next) => authenticate(socket, next));
-  socketServer.on("connection", registerConnection);
-
+  if (requestedPort !== 0 && boundPort !== requestedPort) {
+    Logger.warning(
+      `Packet Tracer bridge: preferred port ${requestedPort} is busy; using free port ${boundPort}. ` +
+        `Point the Packet Tracer extension's MCP URL to ${bridgeUrl()}.`,
+    );
+  }
   Logger.info(`Packet Tracer bridge listening on ${bridgeUrl()} (the extension connects here).`);
 }
 
@@ -409,6 +494,7 @@ export async function stopBridge(): Promise<void> {
   httpServer = null;
   effectivePort = null;
   extensionSocket = null;
+  if (appliedConfig) appliedConfig.boundPort = null;
 
   if (!socketServer) return;
 

@@ -1014,9 +1014,10 @@ async function checkBridge(): Promise<unknown> {
       connected: false,
       bridge: state.url,
       error:
-        `The Packet Tracer bridge of this MCP server is not listening on ${state.url}. ` +
-        "It usually means MCP_BRIDGE_ENABLED is false or that the port was already taken at startup; " +
-        `change MCP_BRIDGE_PORT (default ${envConfig.MCP_BRIDGE_PORT}) or free the port and restart the MCP server.`,
+        `The Packet Tracer bridge of this MCP server is not listening. ` +
+        "It means MCP_BRIDGE_ENABLED is false, no free port was found during the automatic scan near the " +
+        `preferred port (MCP_BRIDGE_PORT, default ${envConfig.MCP_BRIDGE_PORT}), or the listener failed with another error. ` +
+        "Free a port near the preferred one or change MCP_BRIDGE_PORT and restart the MCP server.",
     };
   }
 
@@ -1027,7 +1028,7 @@ async function checkBridge(): Promise<unknown> {
       bridge: state.url,
       error:
         `The MCP server bridge is listening on ${state.url} but the Packet Tracer extension has not connected. ` +
-        "Open Packet Tracer with the extension loaded and point its configuration to that same host and port " +
+        "Open Packet Tracer with the extension loaded and point its MCP endpoint to that exact URL " +
         "(if it has PT_EXTENSION_SECRET, it must be the same on both sides).",
     };
   }
