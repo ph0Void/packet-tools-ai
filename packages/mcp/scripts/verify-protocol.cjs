@@ -173,7 +173,19 @@ child.on("close", () => {
   const listResult = byId.get(2);
   const tools = listResult?.result?.tools ?? [];
   check("tools/list returns tools", tools.length > 0, `${tools.length}`);
-  check("the 177 tools are exposed", tools.length === 177, `${tools.length}`);
+  check("the 178 tools are exposed", tools.length === 178, `${tools.length}`);
+  const toolNames = tools.map((tool) => tool.name);
+  const sortedToolNames = toolNames.slice().sort();
+  check(
+    "tools/list is sorted alphabetically",
+    toolNames.every((name, index) => name === sortedToolNames[index]),
+    toolNames.find((name, index) => name !== sortedToolNames[index]),
+  );
+  check(
+    "read_output is exposed in full mode",
+    toolNames.includes("read_output"),
+    toolNames.filter((name) => !name.includes("_")).join(", "),
+  );
 
   const withoutSchema = tools.filter(
     (t) => !t.inputSchema || t.inputSchema.type !== "object",
@@ -204,12 +216,13 @@ child.on("close", () => {
     "connections_",
     "containerlab_",
   ];
+  const BUILTIN_TOOLS = new Set(["read_output"]);
   const domains = new Map();
   const orphans = [];
   for (const t of tools) {
     const prefix = PREFIXES.find((p) => t.name.startsWith(p));
     if (!prefix) {
-      orphans.push(t.name);
+      if (!BUILTIN_TOOLS.has(t.name)) orphans.push(t.name);
       continue;
     }
     domains.set(prefix, (domains.get(prefix) ?? 0) + 1);
@@ -283,8 +296,12 @@ child.on("close", () => {
   const liveList = byId.get(8);
   check(
     "the server stays alive after an invalid call (tools/list still responds)",
-    liveList?.result?.tools?.length === 177,
+    liveList?.result?.tools?.length === 178,
     `${liveList?.result?.tools?.length ?? "sin result"}`,
+  );
+  check(
+    "repeated tools/list (ids 2 and 8) serializes identically",
+    Boolean(listResult?.result) && JSON.stringify(listResult.result) === JSON.stringify(liveList?.result),
   );
 
   console.log(`\n  stderr: ${stderr.trim().split("\n").filter(Boolean).length} línea(s) de log`);

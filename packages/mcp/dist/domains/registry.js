@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerDomains = registerDomains;
 const ToolRegistry_1 = require("../core/ToolRegistry.js");
+const EnvConfig_1 = require("../config/EnvConfig.js");
 const packetTracer_1 = require("./packetTracer/index.js");
 const gns3_1 = require("./gns3/index.js");
 const labs_1 = require("./labs/index.js");
@@ -27,10 +28,38 @@ const MODULES = [
     connections_1.connectionsModule,
 ];
 let alreadyRegistered = false;
+function selectModules(raw) {
+    const requested = raw
+        .split(/[,\s]+/)
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0);
+    if (requested.length === 0)
+        return MODULES;
+    const validNames = MODULES.map((module) => (0, ToolRegistry_1.moduleDomainName)(module)).sort();
+    const selected = [];
+    const unknown = [];
+    const compact = (value) => (0, ToolRegistry_1.normalizeDomainKey)(value).replace(/_/g, "");
+    for (const name of requested) {
+        const key = compact(name);
+        const match = MODULES.find((module) => key.length > 0 &&
+            (key === compact(module.id) || key === compact(module.prefix)));
+        if (!match) {
+            unknown.push(name);
+            continue;
+        }
+        if (!selected.includes(match))
+            selected.push(match);
+    }
+    if (unknown.length > 0) {
+        throw new Error(`Unknown MCP_DOMAINS value(s): ${unknown.join(", ")}. Valid domains: ${validNames.join(", ")}.`);
+    }
+    return MODULES.filter((module) => selected.includes(module));
+}
 function registerDomains() {
     if (alreadyRegistered)
         return;
-    for (const module of MODULES) {
+    const modules = selectModules(EnvConfig_1.envConfig.MCP_DOMAINS);
+    for (const module of modules) {
         ToolRegistry_1.toolRegistry.register(module);
     }
     alreadyRegistered = true;

@@ -11,6 +11,7 @@ const node_path_1 = __importDefault(require("node:path"));
 const server_1 = require("@modelcontextprotocol/server");
 const stdio_1 = require("@modelcontextprotocol/server/stdio");
 const ToolRegistry_1 = require("./ToolRegistry.js");
+const OutputLimit_1 = require("./OutputLimit.js");
 const EnvConfig_1 = require("../config/EnvConfig.js");
 const Logger_1 = require("../utils/Logger.js");
 const PrismaClient_1 = require("../prisma/lib/PrismaClient.js");
@@ -49,23 +50,44 @@ function buildServer() {
 }
 function buildInstructions() {
     const domains = ToolRegistry_1.toolRegistry
-        .getModules()
+        .getDomains()
         .map((module) => `- ${module.prefix}* — ${module.description}`)
         .join("\n");
+    const conventions = [
+        "Conventions:",
+        "- Tool names carry their domain prefix: use it to know which tool matches the user's request.",
+        "- Packet Tracer needs the Packet Tracer extension connected to the bridge hosting THIS MCP server (default `http://127.0.0.1:7532`); no other service is required. If it fails, start with `packet_tracer_connection_status`, which reports whether the bridge is listening and whether the extension is connected.",
+        "- Before configuring a real device, identify its vendor: `serial_list_ports` / `*_detect_vendor` tell you which syntax to use when talking to it.",
+        "- For multi-step tasks use `plan_task` to agree on the plan and `plan_execute` to run it; that way you get an auditable record in markdown.",
+        "- The user's own instructions live in skills: list them with `skills_list`, inspect their files with `skills_directory` and read them with `skills_read` before acting in their domain.",
+        "- When a tool result was truncated, its header includes the artifact id: call `read_output({ id, startLine?, lineCount?, grep? })` to read the rest instead of repeating the command.",
+    ];
+    if (EnvConfig_1.envConfig.MCP_MODE === "compact") {
+        return [
+            "Packet Tools MCP server: automates network topologies on Cisco Packet Tracer, GNS3 and real devices (serial, telnet, ssh).",
+            "",
+            "Compact mode: only 4 meta-tools are exposed (list_tools, get_tool_schema, execute_tool, read_output).",
+            "Workflow:",
+            "- list_tools() returns the domain index; list_tools({ domain }) or list_tools({ query }) returns a compact tool list.",
+            "- get_tool_schema({ name }) or get_tool_schema({ names }) returns the exact JSON input schema.",
+            "- execute_tool({ name, args }) validates the arguments and runs the domain tool.",
+            "- read_output({ id, startLine?, lineCount?, grep? }) reads truncated outputs without repeating the command.",
+            "",
+            "Available domains:",
+            domains,
+            "",
+            ...conventions,
+            "",
+            "Errors return a code and an explicit suggestion of what to do next: read it before retrying.",
+        ].join("\n");
+    }
     return [
         "Packet Tools MCP server: automates network topologies on Cisco Packet Tracer, GNS3 and real devices (serial, telnet, ssh).",
         "",
         "Available domains (each tool's prefix indicates its domain):",
         domains,
         "",
-        "Conventions:",
-        "- Tool names carry their domain prefix: use it to know which tool matches the user's request.",
-        "- Packet Tracer needs the Packet Tracer extension connected to the bridge hosting THIS MCP server (default `http://127.0.0.1:" +
-            EnvConfig_1.envConfig.MCP_BRIDGE_PORT +
-            "`); no other service is required. If it fails, start with `packet_tracer_connection_status`, which reports whether the bridge is listening and whether the extension is connected.",
-        "- Before configuring a real device, identify its vendor: `serial_list_ports` / `*_detect_vendor` tell you which syntax to use when talking to it.",
-        "- For multi-step tasks use `plan_task` to agree on the plan and `execute_plan` to run it; that way you get an auditable record in markdown.",
-        "- The user's own instructions live in skills: view them with `list_skills` and read them with `read_skill` before acting in their domain.",
+        ...conventions,
         "",
         "Errors return a code and an explicit suggestion of what to do next: read it before retrying.",
     ].join("\n");
@@ -75,6 +97,7 @@ async function startServer() {
         Logger_1.Logger.warning(warning);
     }
     (0, registry_1.registerDomains)();
+    (0, OutputLimit_1.initOutputArtifacts)();
     const usesStdio = EnvConfig_1.envConfig.MCP_TRANSPORT === "stdio" || EnvConfig_1.envConfig.MCP_TRANSPORT === "both";
     const usesHttp = EnvConfig_1.envConfig.MCP_TRANSPORT === "http" || EnvConfig_1.envConfig.MCP_TRANSPORT === "both";
     const stdioHandle = usesStdio
@@ -98,7 +121,8 @@ async function startServer() {
     });
     const httpReady = usesHttp ? (0, McpHttpServer_1.startHttpServer)() : Promise.resolve();
     await Promise.all([bridgeReady, httpReady]);
-    Logger_1.Logger.info(`MCP server ready (${EnvConfig_1.envConfig.MCP_TRANSPORT}): ${ToolRegistry_1.toolRegistry.countTools()} tools from ${ToolRegistry_1.toolRegistry.getModules().length} domains.`);
+    const compactSuffix = EnvConfig_1.envConfig.MCP_MODE === "compact" ? " (compact mode: 4 meta-tools exposed)" : "";
+    Logger_1.Logger.info(`MCP server ready (${EnvConfig_1.envConfig.MCP_TRANSPORT}): ${ToolRegistry_1.toolRegistry.countTools()} tools from ${ToolRegistry_1.toolRegistry.getModules().length} domains.${compactSuffix}`);
     const bridge = (0, PacketTracerBridgeServer_1.getBridgeState)();
     Logger_1.Logger.info(bridge.active
         ? `Packet Tracer bridge listening on ${bridge.url} (extension connected: ${bridge.extensionConnected ? "yes" : "not yet"}).`
@@ -124,6 +148,7 @@ async function startServer() {
             }
         }
         await (0, PrismaClient_1.disconnectPrisma)().catch(() => undefined);
+        (0, OutputLimit_1.cleanupOutputArtifacts)({ ownOnly: true });
         process.exit(0);
     };
     process.on("SIGINT", () => void close("SIGINT"));

@@ -67,12 +67,6 @@ function joinPath(base: string, name: string): string {
 }
 
 
-function truncate(text: string): string {
-  const limit = envConfig.MCP_MAX_OUTPUT_CHARS;
-  return text.length > limit ? `${text.slice(0, limit)}\n...[salida truncada]` : text;
-}
-
-
 function firstVersion(text: string): string | null {
   const match = /version[:\s]+([0-9][0-9A-Za-z.\-+]*)/i.exec(text);
   if (match) return match[1];
@@ -369,7 +363,7 @@ export class ContainerlabClient {
         `código ${result.code}`;
       throw new McpToolError(
         "OPERATION_FAILED",
-        `${message}: ${truncate(detail)}`,
+        `${message}: ${detail}`,
         { suggestion },
       );
     }
@@ -378,8 +372,8 @@ export class ContainerlabClient {
   private payload(result: CommandResult): Record<string, unknown> {
     return {
       command: result.command,
-      stdout: truncate(result.stdout),
-      stderr: truncate(result.stderr),
+      stdout: result.stdout,
+      stderr: result.stderr,
       code: result.code,
       timedOut: result.timedOut,
     };
@@ -675,7 +669,7 @@ export class ContainerlabClient {
       `No se pudieron leer los logs de '${target.name}'`,
       "Comprueba que el contenedor existe con containerlab_nodes_list.",
     );
-    return { lab, node: target, tail, logs: truncate(result.stdout || result.stderr) };
+    return { lab, node: target, tail, logs: result.stdout || result.stderr };
   }
 
   private async dockerExec(
@@ -739,7 +733,7 @@ export class ContainerlabClient {
       try {
         parsed = JSON.parse(raw);
       } catch {
-        parsed = truncate(raw);
+        parsed = raw;
       }
     }
     return {
@@ -839,7 +833,7 @@ export class ContainerlabClient {
       lab,
       node: { name: target.name, containerName: target.containerName },
       interface: interfaceName,
-      qdisc: truncate(result.stdout || result.stderr),
+      qdisc: result.stdout || result.stderr,
     };
   }
 

@@ -42,7 +42,7 @@ El comando pide primero el idioma (**Español** / **English**), lo recuerda en `
 | Opción        | Qué hace                                                                                                                                                                                                 |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Web**       | Instala globalmente `@packet-tools-ai/root` y [`@packet-tools-ai/app`](https://www.npmjs.com/package/@packet-tools-ai/app) (solo los que falten; una sola llamada `npm install -g ...`) y arranca la aplicación completa (backend + frontend), abriendo el navegador en la URL impresa (`http://localhost:3090` o el siguiente puerto libre). |
-| **MCP**       | Configura el servidor MCP en tus agentes de código: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code y Codex CLI. Cuenta con 155 herramientas MCP agrupadas en 11 dominios.       |
+| **MCP**       | Configura el servidor MCP en tus agentes de código: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code y Codex CLI. Cuenta con 177 herramientas MCP agrupadas en 11 dominios (modo compacto opcional con 4 meta-tools).       |
 | **Desktop**   | Abre la página de [Releases](https://github.com/ph0Void/packet-tools-ai/releases) para descargar el instalador de Windows; Linux disponible como AppImage / `.deb`.                                        |
 | **Actualizar** | Ejecuta el mismo flujo que `packet-tools-ai update` (con confirmación): actualiza el paquete raíz y la app web instalada.                                                                              |
 | **Salir**      | Cierra el instalador.                                                                                                                                                                                    |
@@ -196,7 +196,7 @@ curl http://localhost:7531/api/health      # {"success":true,...}
 ```
 
 - **Web**: la URL impresa por el lanzador (por defecto `http://localhost:3090`) debe mostrar la pantalla de acceso.
-- **MCP**: `npx -y @packet-tools-ai/mcp` debe imprimir `MCP server ready (stdio): 155 tools from 11 domains`.
+- **MCP**: `npx -y @packet-tools-ai/mcp` debe imprimir `MCP server ready (stdio): 177 tools from 11 domains.` (modo `full`; con `--compact` se exponen 4 meta-tools).
 
 ### Solución de problemas
 
@@ -310,10 +310,12 @@ El agente no es un chatbot que solo responde texto: es un **controlador de conso
   ```
 
 - El instalador (`npx -y --package=@packet-tools-ai/root packet-tools-ai`, opción **MCP**) lo configura automáticamente en 8 clientes: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code y Codex CLI.
-- **155 herramientas en 11 dominios** (`packet_tracer_*`, `gns3_*`, `labs_*`, `containerlab_*`, `connections_*`, `serial_*`, `telnet_*`, `ssh_*`, `plan_*`, `report_*`, `skills_*`) sobre transporte **stdio**.
+- **177 herramientas en 11 dominios** (`packet_tracer_*`, `gns3_*`, `labs_*`, `containerlab_*`, `connections_*`, `serial_*`, `telnet_*`, `ssh_*`, `plan_*`, `report_*`, `skills_*`) sobre transporte **stdio** (modo `full`: 177 dominio + `read_output` = 178 listadas).
 - **Containerlab** se registra como conexión `SIMULATION` (`typeDevice=CONTAINERLAB`, con `containerlabMode`/`wslDistro`/`containerlabBin`/`dockerBin`/`labsRoot` y SSH en `host`/`port`/`username`/`password`) guardada en la BD del MCP; sus herramientas (`containerlab_*`) operan sobre el CLI y `MCP_CONTAINERLAB_*` es solo el respaldo. Requisitos y variables en [docs/containerlab.md](./docs/containerlab.md).
 - La integración con Packet Tracer requiere la **extensión v1.1.0 o superior**; el resto de dominios funciona sin ella. Detalle y configuración por cliente en [`packages/mcp/README.md`](./packages/mcp/README.md).
 - Además del **stdio**, expone transporte **HTTP remoto** (`/mcp` Streamable HTTP y `/sse` legacy), pensado para clientes web como **Gemini Apps** (URL pública HTTPS vía túnel); detalle en [`packages/mcp/README.md`](./packages/mcp/README.md).
+- **Modo compacto opcional** (`--compact` o `MCP_MODE=compact`): `tools/list` expone solo 4 meta-tools (`list_tools`, `get_tool_schema`, `execute_tool` y `read_output`) que descubren y ejecutan las herramientas bajo demanda, para ahorrar contexto. `--domains` / `MCP_DOMAINS` filtra dominios en cualquier modo.
+- **Salidas grandes**: por encima de `MCP_OUTPUT_TRUNCATE_CHARS` (8000) se guardan en un artefacto temporal hasta `MCP_MAX_OUTPUT_CHARS` (20000) caracteres (completas si no superan el tope) y se entrega cabecera + inicio/fin con `read_output` para paginar o buscar; ese tope limita también lo legible con `read_output`.
 
 ## Stack tecnológico
 
@@ -499,7 +501,7 @@ Todas viven en el `.env` de la raíz del monorepo. Plantilla: [`.example.env`](.
 | `DESKTOP_OBFUSCATE`        | Compila backend y frontend a bytecode V8 antes de empaquetar el instalador | `true`                          |
 | `NEXT_PUBLIC_COOKIE_NAME`  | Nombre de la cookie de sesión                                              | `packet-tools-cookie`           |
 
-Las variables `AGENT_*` (límites de contexto, tokens, reintentos y timeouts) y las `MCP_*` (transporte HTTP remoto) son opcionales y están documentadas —comentadas— en [`.example.env`](./.example.env).
+Las variables `AGENT_*` (límites de contexto, tokens, reintentos y timeouts) y las `MCP_*` (transporte HTTP remoto, modo compacto, filtro de dominios y truncado de salidas: `MCP_MODE`, `MCP_DOMAINS`, `MCP_OUTPUT_TRUNCATE_CHARS`, `MCP_OUTPUT_HEAD_CHARS`, `MCP_OUTPUT_TAIL_CHARS` y `MCP_MAX_OUTPUT_CHARS`) son opcionales y están documentadas —comentadas— en [`.example.env`](./.example.env).
 
 ## Scripts disponibles
 

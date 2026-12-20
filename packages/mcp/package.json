@@ -21,6 +21,7 @@
     "generate": "prisma generate",
     "reset": "prisma migrate reset --force",
     "test": "tsx test/smoke.ts",
+    "test:compact": "tsx test/compact.ts",
     "test:containerlab": "tsx test/containerlab.ts",
     "test:labs": "tsx test/labs.ts",
     "test:report": "tsx test/report.ts",

@@ -5,7 +5,6 @@ exports.detectVendorFromPrompt = detectVendorFromPrompt;
 exports.resolveVendor = resolveVendor;
 exports.detectPrompt = detectPrompt;
 exports.sanitizeOutput = sanitizeOutput;
-exports.truncateOutput = truncateOutput;
 exports.runCommands = runCommands;
 exports.conservativeVendorNote = conservativeVendorNote;
 const EnvConfig_1 = require("../config/EnvConfig.js");
@@ -239,12 +238,6 @@ function sanitizeOutput(text) {
         .replace(/\n{3,}/g, "\n\n")
         .trim();
 }
-function truncateOutput(text) {
-    const max = EnvConfig_1.envConfig.MCP_MAX_OUTPUT_CHARS;
-    if (text.length <= max)
-        return text;
-    return `${text.slice(0, max)}\n\n[...output truncated: ${text.length - max} characters omitted. Use a more specific command to see the rest.]`;
-}
 async function runCommands(transport, commands, context, options = {}) {
     const startTime = Date.now();
     const idleMs = options.idleMs ?? EnvConfig_1.envConfig.MCP_TERMINAL_IDLE_MS;
@@ -321,7 +314,7 @@ async function runCommands(transport, commands, context, options = {}) {
         .filter(Boolean)
         .join("");
     return {
-        output: truncateOutput(output),
+        output,
         prompt: finalPrompt,
         vendorId: profile.id,
         vendorLabel: profile.label,

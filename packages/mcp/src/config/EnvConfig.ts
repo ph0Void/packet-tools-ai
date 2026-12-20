@@ -81,6 +81,9 @@ export function clampReportInlineLimit(value: number): number {
 export type McpTransport = "stdio" | "http" | "both";
 
 
+export type McpMode = "full" | "compact";
+
+
 const configWarnings: string[] = [];
 
 
@@ -103,6 +106,54 @@ function clampNumber(value: number, min: number, max: number): number {
 }
 
 
+function envPositiveInt(name: string, defaultValue: number): number {
+  const raw = Number.parseInt((process.env[name] ?? "").trim(), 10);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : defaultValue;
+}
+
+
+export function resolveMcpMode(): McpMode {
+  const raw = (process.env.MCP_MODE ?? "").trim().toLowerCase();
+  if (raw === "" || raw === "full" || raw === "native") return "full";
+  if (raw === "compact") return "compact";
+  configWarnings.push(
+    `Invalid MCP_MODE value '${raw}': expected compact, full or native. Falling back to full.`,
+  );
+  return "full";
+}
+
+
+const OUTPUT_TRUNCATE_DEFAULT = 8_000;
+const OUTPUT_HEAD_DEFAULT = 3_000;
+const OUTPUT_TAIL_DEFAULT = 1_500;
+const OUTPUT_MIN_TRUNCATE = 200;
+const OUTPUT_PREVIEW_RESERVE = 100;
+
+
+function resolveOutputLimits(): { truncate: number; head: number; tail: number } {
+  const truncate = Math.max(
+    OUTPUT_MIN_TRUNCATE,
+    envPositiveInt("MCP_OUTPUT_TRUNCATE_CHARS", OUTPUT_TRUNCATE_DEFAULT),
+  );
+  const maxPreview = truncate - OUTPUT_PREVIEW_RESERVE;
+  const requestedTail = envPositiveInt("MCP_OUTPUT_TAIL_CHARS", OUTPUT_TAIL_DEFAULT);
+  const requestedHead = envPositiveInt("MCP_OUTPUT_HEAD_CHARS", OUTPUT_HEAD_DEFAULT);
+  if (requestedHead + requestedTail <= maxPreview) {
+    return { truncate, head: requestedHead, tail: requestedTail };
+  }
+  const total = requestedHead + requestedTail;
+  const head = Math.min(
+    Math.max(1, Math.floor((maxPreview * requestedHead) / total)),
+    Math.max(1, maxPreview - 1),
+  );
+  const tail = Math.max(1, maxPreview - head);
+  return { truncate, head, tail };
+}
+
+
+const outputLimits = resolveOutputLimits();
+
+
 function resolveTransport(): McpTransport {
   const raw = (process.env.MCP_TRANSPORT ?? "").trim().toLowerCase();
   if (raw === "" || raw === "stdio") return "stdio";
@@ -123,6 +174,10 @@ export const envConfig = {
   SERVER_PORT: envNumber("SERVER_PORT", 7531),
 
   MCP_TRANSPORT: resolveTransport(),
+
+  MCP_MODE: resolveMcpMode(),
+
+  MCP_DOMAINS: (process.env.MCP_DOMAINS ?? "").trim(),
 
   MCP_HTTP_HOST: (process.env.MCP_HTTP_HOST ?? "127.0.0.1").trim() || "127.0.0.1",
 
@@ -171,6 +226,9 @@ export const envConfig = {
   MCP_TERMINAL_MAX_MS: envNumber("MCP_TERMINAL_MAX_MS", 20_000),
   MCP_TERMINAL_IDLE_MS: envNumber("MCP_TERMINAL_IDLE_MS", 700),
   MCP_MAX_OUTPUT_CHARS: envNumber("MCP_MAX_OUTPUT_CHARS", 20_000),
+  MCP_OUTPUT_TRUNCATE_CHARS: outputLimits.truncate,
+  MCP_OUTPUT_HEAD_CHARS: outputLimits.head,
+  MCP_OUTPUT_TAIL_CHARS: outputLimits.tail,
 
   MCP_PLANS_DIR: envPath("MCP_PLANS_DIR", "plans"),
   MCP_SKILLS_DIR: envPath("MCP_SKILLS_DIR", "skills"),

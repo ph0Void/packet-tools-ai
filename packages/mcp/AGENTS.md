@@ -8,16 +8,16 @@ lanzarse por **stdio**, por **HTTP** (`/mcp` y `/sse`) o por ambos.
 
 ## Mapa de carpetas
 
-- `src/core/` — `McpServer` (SDK MCP v2 + `serveStdio`), `ToolRegistry`, errores y `McpHttpServer` (`createMcpHandler` + `toNodeHandler` para `/mcp`, puente `/sse` legacy y `/health`).
+- `src/core/` — `McpServer` (SDK MCP v2 + `serveStdio`), `ToolRegistry`, errores, `MetaTools` (modo compacto: `list_tools`/`get_tool_schema`/`execute_tool`/`read_output`), `OutputLimit` (truncado, artefactos y lectura paginada), `ToolSchema` (caché determinista de esquemas) y `McpHttpServer` (`createMcpHandler` + `toNodeHandler` para `/mcp`, puente `/sse` legacy y `/health`).
 - `src/connections/` — `ConnectionStore` (perfiles CRUD en `DeviceProviderMcp`, secretos enmascarados) y `PacketTracerSettings` (`McpSetting`).
 - `src/domains/` — un módulo por dominio (`packetTracer`, `gns3`, `labs`, `containerlab`, `connections`, `serial`, `telnet`, `ssh`, `plan`, `skills`, `report`). `labs` cubre EVE-NG y PNetLab (API clásica y API de sesión de PNetLab 5/6); `containerlab` ejecuta el CLI real en local, WSL2 o SSH.
 - `src/transports/` — `DeviceTransport`, adaptadores y motor multi-fabricante (incluye modo `enable` opcional).
 - `src/skills/` — cargador de skills y exposición como resources MCP.
 - `src/prisma/` — cliente de la BD propia y `Migrator` (aplica migraciones en runtime).
-- `src/config/` — `EnvConfig.ts` (defaults) y `CliArgs.ts` (flags `--transport` y `--http-port`).
+- `src/config/` — `EnvConfig.ts` (defaults) y `CliArgs.ts` (flags `--transport`, `--http-port`, `--compact` y `--domains`).
 - `prisma/` — esquema y migraciones del SQLite propio.
 - `scripts/` — `prisma-generate.mjs`, `rewrite-dist.mjs` (reescribe el alias `@/` en `dist`), `verify-protocol.cjs`, `verify-http.cjs` e `inspect-db.cjs`.
-- `test/` — `smoke.ts` y `bridge.test.ts`.
+- `test/` — `smoke.ts`, `bridge.test.ts` y `compact.ts` (optimización de contexto).
 - `skills/*.md` y `plans/*.md` — datos de usuario (en un clon; con `npx`, en `~/.packet-tools/mcp`).
 
 ## Comandos (dentro del paquete)
@@ -33,8 +33,13 @@ lanzarse por **stdio**, por **HTTP** (`/mcp` y `/sse`) o por ambos.
 | `npm run test:protocol` | verifica el protocolo MCP contra el servidor |
 | `npm run test:http` | verifica `/mcp`, `/sse`, `/health` y las tools `connections_*` |
 | `npm run test:client` | cliente oficial v2 sobre stdio y HTTP (protocolo 2026-07-28) |
+| `npm run test:compact` | suite de optimización: modo compacto, filtro de dominios, truncado, `read_output` y determinismo |
 | `npm run test:connections` | guarda configuración en BD y comprueba que Packet Tracer la aplica al reiniciar |
 | `npm run inspect-db` | inspecciona la BD del MCP |
+
+Los flags `--compact` (4 meta-tools), `--domains <csv>` (filtro de dominios),
+`--transport=` y `--http-port=` se pasan al binario y mandan sobre `MCP_MODE`,
+`MCP_DOMAINS`, `MCP_TRANSPORT` y `MCP_HTTP_PORT`; funcionan en stdio y HTTP.
 
 ## Transportes y endpoints
 
@@ -53,7 +58,9 @@ lanzarse por **stdio**, por **HTTP** (`/mcp` y `/sse`) o por ambos.
 `MCP_GNS3_URL`, `PT_EXTENSION_SECRET`, `MCP_CONTAINERLAB_ENABLED`,
 `MCP_CONTAINERLAB_BIN`, `MCP_CONTAINERLAB_DOCKER_BIN`, `MCP_CONTAINERLAB_MODE`,
 `MCP_CONTAINERLAB_WSL_DISTRO`, `MCP_CONTAINERLAB_LABS_DIR`,
-`MCP_CONTAINERLAB_TIMEOUT_MS`, `MCP_CONTAINERLAB_DEPLOY_TIMEOUT_MS` y
+`MCP_CONTAINERLAB_TIMEOUT_MS`, `MCP_CONTAINERLAB_DEPLOY_TIMEOUT_MS`, `MCP_MODE`
+(`full`|`native`|`compact`), `MCP_DOMAINS`, `MCP_OUTPUT_TRUNCATE_CHARS`,
+`MCP_OUTPUT_HEAD_CHARS`, `MCP_OUTPUT_TAIL_CHARS`, `MCP_MAX_OUTPUT_CHARS` y
 `MCP_DEBUG`. Las nuevas deben listarse en el `globalEnv` de `turbo.json` del root.
 
 ## Reglas de código

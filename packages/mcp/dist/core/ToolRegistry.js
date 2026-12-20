@@ -1,12 +1,16 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.toolRegistry = void 0;
+exports.toolRegistry = exports.ToolRegistry = exports.isMcpBinaryResult = void 0;
 exports.defineTool = defineTool;
-exports.isMcpBinaryResult = isMcpBinaryResult;
+exports.normalizeDomainKey = normalizeDomainKey;
+exports.moduleDomainName = moduleDomainName;
 exports.toMcpResponse = toMcpResponse;
-const node_crypto_1 = require("node:crypto");
-const zod_1 = require("zod");
 const Logger_1 = require("../utils/Logger.js");
+const EnvConfig_1 = require("../config/EnvConfig.js");
+const OutputLimit_1 = require("./OutputLimit.js");
+Object.defineProperty(exports, "isMcpBinaryResult", { enumerable: true, get: function () { return OutputLimit_1.isMcpBinaryResult; } });
+const ToolSchema_1 = require("./ToolSchema.js");
+const MetaTools_1 = require("./MetaTools.js");
 const SENSITIVE_ARG_KEYS = new Set([
     "password",
     "privatekey",
@@ -45,18 +49,30 @@ function redactArgs(value, seen = new WeakSet()) {
 function defineTool(tool) {
     return tool;
 }
-function isMcpBinaryResult(value) {
-    if (typeof value !== "object" || value === null)
-        return false;
-    const candidate = value;
-    return (candidate.__mcpBinary === true &&
-        Buffer.isBuffer(candidate.data) &&
-        typeof candidate.mimeType === "string" &&
-        typeof candidate.filename === "string");
+function compareText(a, b) {
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+function normalizeDomainKey(value) {
+    return value
+        .trim()
+        .toLowerCase()
+        .replace(/^@+/, "")
+        .replace(/[*_\s]+$/g, "")
+        .replace(/[-_\s]+/g, "_");
+}
+function compactDomainKey(value) {
+    return normalizeDomainKey(value).replace(/_/g, "");
+}
+function moduleDomainName(module) {
+    return module.prefix.endsWith("_")
+        ? module.prefix.slice(0, -1)
+        : module.prefix;
 }
 class ToolRegistry {
     modules = [];
     registeredNames = new Set();
+    toolsByName = new Map();
+    metaTools = null;
     register(module) {
         if (module.tools.length === 0) {
             throw new Error(`The domain '${module.id}' exposes no tools: check that the module is declaring them.`);
@@ -70,6 +86,7 @@ class ToolRegistry {
                 throw new Error(`Tool '${tool.name}' is already registered by another domain. Names must be unique across the whole server.`);
             }
             this.registeredNames.add(tool.name);
+            this.toolsByName.set(tool.name, tool);
         }
         this.modules.push(module);
         Logger_1.Logger.debug(`Domain registered: ${module.id} (${module.tools.length} tools)`);
@@ -77,57 +94,100 @@ class ToolRegistry {
     getModules() {
         return this.modules;
     }
+    getDomains() {
+        return this.modules
+            .slice()
+            .sort((a, b) => compareText(moduleDomainName(a), moduleDomainName(b)));
+    }
     getTools() {
-        return this.modules.flatMap((module) => module.tools);
+        return this.modules
+            .flatMap((module) => module.tools)
+            .slice()
+            .sort((a, b) => compareText(a.name, b.name));
+    }
+    findTool(name) {
+        return this.toolsByName.get(name);
+    }
+    findDomain(input) {
+        const key = compactDomainKey(input);
+        if (key.length === 0)
+            return undefined;
+        return this.modules.find((module) => compactDomainKey(module.id) === key ||
+            compactDomainKey(module.prefix) === key);
+    }
+    getToolsForDomain(input) {
+        const module = this.findDomain(input);
+        if (!module)
+            return [];
+        return module.tools.slice().sort((a, b) => compareText(a.name, b.name));
+    }
+    getValidDomainNames() {
+        return this.modules
+            .map((module) => moduleDomainName(module))
+            .sort(compareText);
     }
     countTools() {
         return this.registeredNames.size;
     }
+    getMetaTools() {
+        if (this.metaTools)
+            return this.metaTools;
+        const context = {
+            getModules: () => this.getModules(),
+            findTool: (name) => this.findTool(name),
+            findDomain: (input) => this.findDomain(input),
+            getToolsForDomain: (input) => this.getToolsForDomain(input),
+            getValidDomainNames: () => this.getValidDomainNames(),
+            runTool: (tool, args) => this.runTool(tool, args),
+        };
+        this.metaTools = (0, MetaTools_1.createMetaTools)(context);
+        return this.metaTools;
+    }
+    registerToolOnServer(server, tool) {
+        server.registerTool(tool.name, {
+            description: tool.description,
+            inputSchema: (0, ToolSchema_1.getToolStandardSchema)(tool),
+        }, async (args) => this.runTool(tool, args));
+    }
     connectToServer(server) {
-        for (const tool of this.getTools()) {
-            server.registerTool(tool.name, {
-                description: tool.description,
-                inputSchema: zod_1.z.object(tool.inputSchema),
-            }, async (args) => {
-                const startTime = Date.now();
-                Logger_1.Logger.trace(`→ ${tool.name}`, redactArgs(args));
-                try {
-                    const result = await tool.handler(args);
-                    Logger_1.Logger.trace(`← ${tool.name} OK (${Date.now() - startTime} ms)`);
-                    return toMcpResponse(result);
-                }
-                catch (error) {
-                    const message = redactText(error instanceof Error ? error.message : String(error));
-                    Logger_1.Logger.warning(`← ${tool.name} FAILED (${Date.now() - startTime} ms): ${message}`);
-                    const modelMessage = error && typeof error === "object" && "toModelMessage" in error
-                        ? error.toModelMessage()
-                        : `Unexpected error in '${tool.name}': ${message}`;
-                    return toMcpResponse(redactText(modelMessage), true);
-                }
-            });
+        const metaTools = this.getMetaTools();
+        if (EnvConfig_1.envConfig.MCP_MODE === "compact") {
+            const sorted = metaTools.slice().sort((a, b) => compareText(a.name, b.name));
+            for (const tool of sorted) {
+                this.registerToolOnServer(server, tool);
+            }
+            return;
+        }
+        const readOutput = metaTools.find((tool) => tool.name === "read_output");
+        const registered = [
+            ...this.getTools(),
+            ...(readOutput ? [readOutput] : []),
+        ].sort((a, b) => compareText(a.name, b.name));
+        for (const tool of registered) {
+            this.registerToolOnServer(server, tool);
+        }
+    }
+    async runTool(tool, args) {
+        const startTime = Date.now();
+        Logger_1.Logger.trace(`→ ${tool.name}`, redactArgs(args));
+        try {
+            const result = await tool.handler(args);
+            Logger_1.Logger.trace(`← ${tool.name} OK (${Date.now() - startTime} ms)`);
+            return (0, OutputLimit_1.formatCallToolResult)(result);
+        }
+        catch (error) {
+            const message = redactText(error instanceof Error ? error.message : String(error));
+            Logger_1.Logger.warning(`← ${tool.name} FAILED (${Date.now() - startTime} ms): ${message}`);
+            const modelMessage = error && typeof error === "object" && "toModelMessage" in error
+                ? error.toModelMessage()
+                : `Unexpected error in '${tool.name}': ${message}`;
+            return (0, OutputLimit_1.formatCallToolResult)(redactText(modelMessage), true);
         }
     }
 }
+exports.ToolRegistry = ToolRegistry;
 function toMcpResponse(value, isError = false) {
-    if (!isError && isMcpBinaryResult(value)) {
-        return {
-            content: [
-                {
-                    type: "resource",
-                    resource: {
-                        uri: value.uri ?? `urn:packet-tools:report:${(0, node_crypto_1.createHash)("sha256").update(value.data).digest("hex")}`,
-                        mimeType: value.mimeType,
-                        blob: value.data.toString("base64"),
-                    },
-                },
-            ],
-        };
-    }
-    const text = typeof value === "string" ? value : JSON.stringify(value ?? null, null, 2);
-    return {
-        content: [{ type: "text", text }],
-        ...(isError ? { isError: true } : {}),
-    };
+    return (0, OutputLimit_1.formatCallToolResult)(value, isError);
 }
 exports.toolRegistry = new ToolRegistry();
 //# sourceMappingURL=ToolRegistry.js.map

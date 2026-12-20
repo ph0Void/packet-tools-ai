@@ -31,10 +31,6 @@ function joinPath(base, name) {
     const clean = trimTrailingSeparators(base);
     return `${clean}/${name}`;
 }
-function truncate(text) {
-    const limit = EnvConfig_1.envConfig.MCP_MAX_OUTPUT_CHARS;
-    return text.length > limit ? `${text.slice(0, limit)}\n...[salida truncada]` : text;
-}
 function firstVersion(text) {
     const match = /version[:\s]+([0-9][0-9A-Za-z.\-+]*)/i.exec(text);
     if (match)
@@ -255,14 +251,14 @@ class ContainerlabClient {
         if (result.code !== 0) {
             const detail = [result.stderr.trim(), result.stdout.trim()].filter(Boolean).join("\n") ||
                 `código ${result.code}`;
-            throw new errors_1.McpToolError("OPERATION_FAILED", `${message}: ${truncate(detail)}`, { suggestion });
+            throw new errors_1.McpToolError("OPERATION_FAILED", `${message}: ${detail}`, { suggestion });
         }
     }
     payload(result) {
         return {
             command: result.command,
-            stdout: truncate(result.stdout),
-            stderr: truncate(result.stderr),
+            stdout: result.stdout,
+            stderr: result.stderr,
             code: result.code,
             timedOut: result.timedOut,
         };
@@ -439,7 +435,7 @@ class ContainerlabClient {
         const target = this.pickNode(nodes, node);
         const result = await this.runner.run(this.config.dockerBin, ["logs", "--tail", String(tail), target.containerName], { timeoutMs: this.config.timeoutMs });
         this.ensureOk(result, `No se pudieron leer los logs de '${target.name}'`, "Comprueba que el contenedor existe con containerlab_nodes_list.");
-        return { lab, node: target, tail, logs: truncate(result.stdout || result.stderr) };
+        return { lab, node: target, tail, logs: result.stdout || result.stderr };
     }
     async dockerExec(containerName, command) {
         return this.runner.run(this.config.dockerBin, ["exec", containerName, "sh", "-lc", command], { timeoutMs: this.config.timeoutMs });
@@ -478,7 +474,7 @@ class ContainerlabClient {
                 parsed = JSON.parse(raw);
             }
             catch {
-                parsed = truncate(raw);
+                parsed = raw;
             }
         }
         return {
@@ -547,7 +543,7 @@ class ContainerlabClient {
             lab,
             node: { name: target.name, containerName: target.containerName },
             interface: interfaceName,
-            qdisc: truncate(result.stdout || result.stderr),
+            qdisc: result.stdout || result.stderr,
         };
     }
     async netemReset(lab, node, iface) {
