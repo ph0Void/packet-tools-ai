@@ -1,6 +1,6 @@
 import { wrapLanguageModel, type LanguageModel } from "ai";
 import { Logger } from "@/utils/Logger";
-import { classifyLlmError, LlmError, shouldRetry } from "./errors";
+import { asLlmError, classifyLlmError, LlmError, shouldRetry } from "./errors";
 
 interface ModelLike {
   provider?: string;
@@ -84,7 +84,15 @@ export function createLanguageModelWithFallback(
         return result;
       } catch (error) {
         lastError = error;
-        if (!shouldRetry(error) || position === order.length - 1) break;
+        // CONTEXT_LENGTH no es retryable por sí mismo (mismo modelo fallaría igual),
+        // pero un respaldo configurado puede tener más ventana: se permite caer a él.
+        const errorLlm = asLlmError(error);
+        if (
+          (!shouldRetry(error) && errorLlm.code !== "CONTEXT_LENGTH") ||
+          position === order.length - 1
+        ) {
+          break;
+        }
         logSwitch(candidate, models[order[position + 1]], error);
       }
     }

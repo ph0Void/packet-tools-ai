@@ -15,6 +15,7 @@ import { buildTerminalHeaderBlock } from "../terminal/SessionContext";
 import { REGLA_DE_REINTENTOS } from "../security/ToolErrorClassifier";
 import { buildTools } from "../ai/tools";
 import { resolverMaxOutputTokens } from "../ai/limits";
+import { podarContextoDePaso } from "../ai/contextBudget";
 import { createTaskTool, createTaskToolCallRepair } from "../ai/delegation";
 import { writeTodosTool } from "../ai/plan";
 import type { SpecialistAgent } from "../ai/specialists";
@@ -43,6 +44,7 @@ Rules:
 - Reports (PDF/DOCX) are produced only by 'report_specialist' via the 'task' tool: confirm a document only when it returns a reportId, never claim an artifact, file or change that no tool produced, and never pass a sub-agent name to 'read_skill' (sub-agents are invoked only with 'task').
 - Skills (playbooks) are yours to handle: the catalogue lists what exists and 'read_skill' loads one on demand. When a request matches a skill, call 'read_skill' first and follow the procedure.
 - Creating, editing, listing or deleting skills is NOT your job: delegate to 'system_admin_specialist', which owns those tools. Do not invent a 'createSkill' tool of your own.
+- Creating, editing, listing or deleting MCP servers or model providers is NOT your job: delegate to 'system_admin_specialist' and never invent tools for that.
 - Never invent tools and never invent sub-agent names: only the listed ones exist.
 ${REGLA_DE_REINTENTOS}
 - When a specialist reports a definitive error, do not re-plan the same action: tell the user what is missing (syntax, target, permission) and ask for what is needed.
@@ -273,6 +275,15 @@ export async function createSupervisorAgent(
       isStepCount(envConfig.AGENT_SPECIALIST_MODEL_LIMIT),
       hasToolCall("propose_options"),
     ],
+    prepareStep: ({ messages, instructions, steps }) => {
+      const podados = podarContextoDePaso({
+        messages,
+        instructions,
+        contextWindow: modelRef.contextWindow,
+        tokensUltimoPaso: steps[steps.length - 1]?.usage?.inputTokens,
+      });
+      return podados ? { messages: podados } : undefined;
+    },
     repairToolCall: createTaskToolCallRepair(specialists),
     maxRetries: envConfig.AGENT_PROVIDER_MAX_RETRIES,
   });

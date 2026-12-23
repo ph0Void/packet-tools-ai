@@ -5,6 +5,10 @@ const CHARS_PER_TOKEN = 4;
 
 const TOKENS_POR_TOOL = 120;
 
+const TOKENS_POR_ADJUNTO = 1500;
+
+const TOKENS_POR_DOCUMENTO_BINARIO = 4000;
+
 export const TOOLS_SUPERVISOR = 12;
 
 export interface NodeMetric {
@@ -53,6 +57,54 @@ export function estimarTokens(texto: string): number {
   return Math.ceil(String(texto).length / CHARS_PER_TOKEN);
 }
 
+function esDatoBinario(valor: unknown): boolean {
+  return (
+    valor instanceof Uint8Array ||
+    valor instanceof ArrayBuffer ||
+    (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(valor))
+  );
+}
+
+function estimarTokensBloque(bloque: unknown): number {
+  if (bloque === null || bloque === undefined) return 0;
+  if (typeof bloque === "string") return estimarTokens(bloque);
+  if (typeof bloque !== "object") return 0;
+  const b = bloque as Record<string, unknown>;
+  const tipo = typeof b.type === "string" ? b.type : "";
+  if (tipo === "text" && typeof b.text === "string") {
+    return estimarTokens(b.text);
+  }
+  const mediaType = typeof b.mediaType === "string" ? b.mediaType : "";
+  if (
+    tipo === "image" ||
+    mediaType.startsWith("image/") ||
+    typeof b.image === "string" ||
+    esDatoBinario(b.image)
+  ) {
+    return TOKENS_POR_ADJUNTO;
+  }
+  if (esDatoBinario(b.data)) {
+    return TOKENS_POR_DOCUMENTO_BINARIO;
+  }
+  if (typeof b.data === "string") {
+    return estimarTokens(b.data);
+  }
+  if (tipo === "file") {
+    try {
+      const serializado = JSON.stringify(b);
+      return serializado ? estimarTokens(serializado) : 0;
+    } catch {
+      return TOKENS_POR_DOCUMENTO_BINARIO;
+    }
+  }
+  try {
+    const serializado = JSON.stringify(b);
+    return serializado ? estimarTokens(serializado) : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export function estimarTokensMensajes(mensajes: unknown[]): number {
   let total = 0;
   for (const mensaje of mensajes) {
@@ -60,8 +112,18 @@ export function estimarTokensMensajes(mensajes: unknown[]): number {
     const m = mensaje as { content?: unknown; tool_calls?: unknown };
     if (typeof m.content === "string") {
       total += estimarTokens(m.content);
+    } else if (Array.isArray(m.content)) {
+      // Serializar un Buffer como JSON multiplicaba por ~1000 el estimado de un
+      // adjunto (cada byte se volvía texto); se cuenta por bloque sin volcar bytes.
+      for (const bloque of m.content) {
+        total += estimarTokensBloque(bloque);
+      }
     } else if (m.content) {
-      total += estimarTokens(JSON.stringify(m.content));
+      try {
+        total += estimarTokens(JSON.stringify(m.content));
+      } catch {
+        // contenido no serializable: no se estima
+      }
     }
     if (Array.isArray(m.tool_calls)) {
       total += estimarTokens(JSON.stringify(m.tool_calls));

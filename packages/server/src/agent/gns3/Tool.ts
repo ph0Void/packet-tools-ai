@@ -1838,7 +1838,9 @@ const importGns3ProjectTool = tool(
 );
 
 const autoLayoutGns3ProjectTool = tool(
-  async ({ projectId, spacingX, spacingY, margin }) => {
+  // Defaults en el destructuring: una invocación directa (`.invoke({})`, sin Zod)
+  // no debe producir `undefined * number = NaN` en las posiciones x/y.
+  async ({ projectId, spacingX = 220, spacingY = 140, margin = 60 }) => {
     try {
       const client = await getGns3Client();
       const proyecto = resolverProyectoActivo(projectId);

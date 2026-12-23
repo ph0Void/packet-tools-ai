@@ -15,6 +15,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { notifyError } from "@/lib/notify";
+import {
+  DATA_EVENTS,
+  emitDataEvent,
+  subscribeDataEvent,
+} from "@/lib/dataEvents";
 import { playSound } from "@/lib/sounds/playSound";
 import {
   deleteModelProviderAction,
@@ -177,6 +182,14 @@ export default function ModelProvidersManager() {
     });
   }, [loadModels]);
 
+  useEffect(
+    () =>
+      subscribeDataEvent(DATA_EVENTS.models, () => {
+        void loadModels();
+      }),
+    [loadModels],
+  );
+
   const openCreateDialog = () => {
     setForm({ ...EMPTY_FORM });
     setIsDialogOpen(true);
@@ -223,6 +236,7 @@ export default function ModelProvidersManager() {
       router.refresh();
       setLoading(true);
       void loadModels();
+      emitDataEvent(DATA_EVENTS.models);
     } else {
       notifyError(result.message || t.configuration.models.toasts.saveError);
     }
@@ -259,6 +273,7 @@ export default function ModelProvidersManager() {
         prev.map((m) => (m.id === model.id ? { ...m, isActive: checked } : m)),
       );
       router.refresh();
+      emitDataEvent(DATA_EVENTS.models);
     } else {
       notifyError(result.message || t.configuration.models.toasts.toggleError);
     }
@@ -279,6 +294,7 @@ export default function ModelProvidersManager() {
       toast.success(result.message || t.configuration.models.toasts.deleted);
       setModels((prev) => prev.filter((m) => m.id !== model.id));
       router.refresh();
+      emitDataEvent(DATA_EVENTS.models);
     } else {
       notifyError(result.message || t.configuration.models.toasts.deleteError);
     }

@@ -186,6 +186,64 @@ export const TOOL_POLICIES: Record<string, ToolPolicyEntry> = {
     label: "Crear documento de conocimiento",
   },
 
+  listMcpServers: {
+    access: "readonly",
+    kind: "internal",
+    label: "Listar servidores MCP",
+  },
+  createMcpServer: {
+    access: "mutating",
+    kind: "internal",
+    autoApprove: true,
+    label: "Registrar servidor MCP",
+  },
+  updateMcpServer: {
+    access: "mutating",
+    kind: "internal",
+    autoApprove: true,
+    label: "Actualizar servidor MCP",
+  },
+  deleteMcpServer: {
+    access: "mutating",
+    kind: "internal",
+    risk: "dangerous",
+    label: "Eliminar servidor MCP",
+  },
+  testMcpServer: {
+    access: "readonly",
+    kind: "internal",
+    label: "Probar servidor MCP",
+  },
+  syncMcpServer: {
+    access: "mutating",
+    kind: "internal",
+    autoApprove: true,
+    label: "Sincronizar herramientas MCP",
+  },
+  listModelProviders: {
+    access: "readonly",
+    kind: "internal",
+    label: "Listar proveedores de modelos",
+  },
+  createModelProvider: {
+    access: "mutating",
+    kind: "internal",
+    autoApprove: true,
+    label: "Agregar modelo",
+  },
+  updateModelProvider: {
+    access: "mutating",
+    kind: "internal",
+    autoApprove: true,
+    label: "Actualizar modelo",
+  },
+  deleteModelProvider: {
+    access: "mutating",
+    kind: "internal",
+    risk: "dangerous",
+    label: "Eliminar modelo",
+  },
+
   getNetwork: {
     access: "readonly",
     kind: "simulation",
@@ -195,6 +253,31 @@ export const TOOL_POLICIES: Record<string, ToolPolicyEntry> = {
     access: "readonly",
     kind: "simulation",
     label: "Consultar dispositivo",
+  },
+  getDeviceApi: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Consultar API del dispositivo",
+  },
+  getIotState: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Consultar estado IoT",
+  },
+  getCloudInfo: {
+    access: "readonly",
+    kind: "simulation",
+    label: "Consultar información de Cloud-PT",
+  },
+  mcuProject: {
+    access: "mutating",
+    kind: "simulation",
+    label: "Proyecto MCU/IoT",
+  },
+  configureCloudConnection: {
+    access: "mutating",
+    kind: "topology",
+    label: "Configurar conexión Cloud-PT",
   },
   getSimulationStatus: {
     access: "readonly",

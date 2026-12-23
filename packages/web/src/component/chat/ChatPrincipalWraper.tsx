@@ -95,6 +95,7 @@ import {
   Lock,
   Check,
   Copy,
+  RotateCcw,
   FileText,
   Search,
   ShieldCheck,
@@ -318,6 +319,72 @@ function BotonCopiarRespuesta({
     >
       {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
       <span>{copied ? t.chat.main.copied : t.chat.main.copy}</span>
+    </button>
+  );
+}
+
+function BotonCopiarPregunta({
+  copied,
+  onCopy,
+}: {
+  copied: boolean;
+  onCopy: () => void;
+}) {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      onClick={onCopy}
+      aria-label={
+        copied ? t.chat.main.copiedQuestionAria : t.chat.main.copyQuestionAria
+      }
+      title={
+        copied ? t.chat.main.copiedQuestionAria : t.chat.main.copyQuestionAria
+      }
+      className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border bg-transparent px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground cursor-pointer"
+    >
+      {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+      <span>
+        {copied ? t.chat.main.copiedQuestion : t.chat.main.copyQuestion}
+      </span>
+    </button>
+  );
+}
+
+function BotonReintentarRespuesta({
+  disabled,
+  onRetry,
+}: {
+  disabled: boolean;
+  onRetry: () => Promise<void>;
+}) {
+  const t = useT();
+  const [pendiente, setPendiente] = useState(false);
+  const ocupado = disabled || pendiente;
+
+  const reintentar = () => {
+    if (ocupado) return;
+    setPendiente(true);
+    void onRetry().then(
+      () => setPendiente(false),
+      () => setPendiente(false),
+    );
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={reintentar}
+      disabled={ocupado}
+      aria-label={t.chat.turno.retryAria}
+      title={t.chat.turno.retryAria}
+      className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border bg-transparent px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <RotateCcw
+        className={cn("size-3", ocupado && "animate-spin")}
+        aria-hidden="true"
+      />
+      <span>{ocupado ? t.chat.turno.retrying : t.chat.turno.retry}</span>
     </button>
   );
 }
@@ -557,6 +624,7 @@ export default function ChatPrincipalWraper({
     defaultModelId,
     sendMessage,
     reintentarTurno,
+    reintentarTras,
     approvals,
     standaloneApprovals,
     resolvingApprovals,
@@ -1151,6 +1219,10 @@ export default function ChatPrincipalWraper({
                             {m.content}
                           </div>
                           <div className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
+                            <BotonCopiarPregunta
+                              copied={copiedId === m.id}
+                              onCopy={() => handleCopy(m.id, m.content)}
+                            />
                             <span>{formatoHora(m.createdAt, locale)}</span>
                             <Avatar role="user" />
                           </div>
@@ -1183,14 +1255,25 @@ export default function ChatPrincipalWraper({
                                 }
                               />
                             </div>
-                            {textoVisibleDelMensaje(m) && (
+                            {(textoVisibleDelMensaje(m) || !m.turnoCorte) && (
                               <div className="flex flex-wrap items-center gap-2">
-                                <BotonCopiarRespuesta
-                                  copied={copiedId === m.id}
-                                  onCopy={() =>
-                                    handleCopy(m.id, textoVisibleDelMensaje(m))
-                                  }
-                                />
+                                {textoVisibleDelMensaje(m) && (
+                                  <BotonCopiarRespuesta
+                                    copied={copiedId === m.id}
+                                    onCopy={() =>
+                                      handleCopy(
+                                        m.id,
+                                        textoVisibleDelMensaje(m),
+                                      )
+                                    }
+                                  />
+                                )}
+                                {!m.turnoCorte && (
+                                  <BotonReintentarRespuesta
+                                    disabled={isStreaming}
+                                    onRetry={() => reintentarTras(m.id)}
+                                  />
+                                )}
                               </div>
                             )}
                             {m.turnoCorte && (

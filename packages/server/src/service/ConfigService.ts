@@ -4,6 +4,7 @@ import { Logger } from "@/utils/Logger";
 import { selectModelRefs } from "@/llm/resolver";
 import { providerAllowsRole } from "@/llm/roles";
 import type { ProviderRecord } from "@/llm/types";
+import { emitRealtimeEvent } from "@/sockets/realtime";
 import {
   establecerCacheLogsDeAgente,
   invalidarCacheLogsDeAgente,
@@ -224,9 +225,11 @@ class ConfigService {
 
   async saveModelProvider(data: Prisma.ModelProviderCreateInput) {
     try {
-      return await prismaClient.modelProvider.create({
+      const fila = await prismaClient.modelProvider.create({
         data,
       });
+      emitRealtimeEvent("models:changed", { action: "created", id: fila.id });
+      return fila;
     } catch (error: any) {
       Logger.error({
         message: "Error al guardar el proveedor del modelo.",
@@ -241,10 +244,12 @@ class ConfigService {
     data: Prisma.ModelProviderUpdateInput,
   ) {
     try {
-      return await prismaClient.modelProvider.update({
+      const fila = await prismaClient.modelProvider.update({
         where: { id: idModel },
         data,
       });
+      emitRealtimeEvent("models:changed", { action: "updated", id: fila.id });
+      return fila;
     } catch (error) {
       console.error("Error al actualizar el proveedor del modelo:", error);
       throw error;
@@ -253,9 +258,11 @@ class ConfigService {
 
   async deleteModelProvider(idModel: string) {
     try {
-      return await prismaClient.modelProvider.delete({
+      const fila = await prismaClient.modelProvider.delete({
         where: { id: idModel },
       });
+      emitRealtimeEvent("models:changed", { action: "deleted", id: fila.id });
+      return fila;
     } catch (error) {
       console.error("Error al eliminar el proveedor del modelo:", error);
       throw error;

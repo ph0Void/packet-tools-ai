@@ -45,6 +45,7 @@ import {
   registrarNodo,
   type DesgloseTurno,
 } from "@/agent/deep/metrics";
+import { prepararHistorial, presupuestoHistorial } from "@/agent/deep/history";
 import {
   observarEventoDeAgente,
   refrescarLogsDeAgente,
@@ -78,9 +79,17 @@ import { Prisma } from "@/prisma/generated/client";
 import { prismaClient } from "@/prisma/lib/PrismaClient";
 import { terminalSessionHub } from "@/sockets/TerminalSessionHub";
 import { Logger } from "@/utils/Logger";
+import {
+  formatLlmErrorForUser,
+  isProviderError,
+  providerErrorInfo,
+  redactarSecretos,
+} from "@/llm/errors";
 import { sanitizarConsola } from "@/utils/TerminalSanitizer";
 import { compactText } from "@/utils/MessageContext";
 import { envConfig } from "@/config/EnvConfig";
+import { configService } from "@/service/ConfigService";
+import { selectModelRefs } from "@/llm/resolver";
 import { requestContext } from "@/utils/RequestContext";
 import {
   DIRECTORIO_ADJUNTOS,
@@ -863,6 +872,7 @@ export interface ChatTurno {
 export interface MensajeTurno {
   id: string;
   content: string;
+  createdAt: Date;
   attachments: AdjuntoDeTurno[];
 }
 
@@ -899,6 +909,29 @@ function slugsDeChat(valor: unknown): string[] {
   return Array.isArray(valor)
     ? valor.filter((item): item is string => typeof item === "string")
     : [];
+}
+
+async function ventanaDeContextoDelTurno(
+  modelProviderId: string | undefined,
+  role: string,
+): Promise<{ contextWindow: number | null; etiqueta: string }> {
+  try {
+    const records = await configService.listModelProvidersForResolution();
+    const [ref] = selectModelRefs(records, {
+      providerId: modelProviderId,
+      role,
+      task: "supervisor",
+    });
+    if (!ref) return { contextWindow: null, etiqueta: "default" };
+    const fila = records.find((record) => record.id === ref.providerId);
+    const nombreModelo = ref.modelId || fila?.name?.trim() || "";
+    return {
+      contextWindow: ref.contextWindow ?? null,
+      etiqueta: `${ref.brand}/${nombreModelo}`,
+    };
+  } catch {
+    return { contextWindow: null, etiqueta: "default" };
+  }
 }
 
 export async function ejecutarTurnoEnStream(
@@ -1086,22 +1119,44 @@ export async function ejecutarTurnoEnStream(
       },
       async () => {
 
+        const {
+          contextWindow: ventanaModelo,
+          etiqueta: modeloDelTurno,
+        } = await ventanaDeContextoDelTurno(
+          seleccion.modelProviderId,
+          usuario.role,
+        );
+        contextoLog.modelo = modeloDelTurno;
         const recent = await prismaClient.message.findMany({
           where: {
             chatId: chat.id,
             role: { in: ["user", "assistant"] },
-            id: { not: mensaje.id },
+            // Solo mensajes anteriores al actual con orden determinista: excluye
+            // el mensaje actual y los posteriores (p. ej. el error persistido en
+            // un reintento) y desempata createdAt por id como la paginación.
+            OR: [
+              { createdAt: { lt: mensaje.createdAt } },
+              { createdAt: mensaje.createdAt, id: { lt: mensaje.id } },
+            ],
           },
-          orderBy: { createdAt: "desc" },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: HISTORIAL_FETCH,
         });
-        const historyMessages: ModelMessage[] = recent
-          .reverse()
-          .map((item) =>
+        const historyMessages: ModelMessage[] = prepararHistorial(
+          recent.reverse().map((item) =>
             item.role === "user"
               ? { role: "user" as const, content: item.content }
               : { role: "assistant" as const, content: item.content },
-          );
+          ),
+          {
+            maxTokens: presupuestoHistorial(
+              envConfig.AGENT_CONTEXT_TOKENS,
+              ventanaModelo,
+            ),
+            maxUserChars: envConfig.AGENT_USER_MESSAGE_CHARS,
+            maxAssistantChars: envConfig.AGENT_CONTENT_CHARS,
+          },
+        );
 
         const contenidoBase = await construirContenidoMultimodal(
           mensaje.content,
@@ -1257,14 +1312,21 @@ export async function ejecutarTurnoEnStream(
             continue;
           }
           if (event.type === "error") {
-            throw new Error(event.message);
+            throw new Error(event.message, { cause: event.cause });
           }
         }
       },
     );
   } catch (error) {
-    const raw = error instanceof Error ? error.message : "Error ejecutando el agente";
-    const mapped = mapLlmError(raw);
+    const raw = redactarSecretos(
+      error instanceof Error ? error.message : "Error ejecutando el agente",
+    );
+    const original =
+      error instanceof Error && error.cause !== undefined ? error.cause : error;
+    const providerInfo = providerErrorInfo(original);
+    const mapped = isProviderError(original)
+      ? formatLlmErrorForUser(original)
+      : redactarSecretos(mapLlmError(raw));
 
     const code = codigoDeErrorStream(error, turnAbort.signal);
     presupuestoAgotado = code === "budget_exhausted";
@@ -1274,7 +1336,13 @@ export async function ejecutarTurnoEnStream(
     streamError = turnoCancelado ? MENSAJE_CANCELACION : mapped;
     Logger.error({
       message: "[CHAT_STREAM] Error en streaming del agente",
-      data: { chatId: chat.id, modelProviderId: seleccion.modelProviderId, code, raw },
+      data: {
+        chatId: chat.id,
+        modelProviderId: seleccion.modelProviderId,
+        code,
+        raw,
+        ...(providerInfo.detail ? { providerDetail: providerInfo.detail } : {}),
+      },
     });
 
     send(SSE_EVENTOS.error, { message: streamError, code });
@@ -1441,8 +1509,14 @@ export async function ejecutarTurnoEnStream(
     send(SSE_EVENTOS.complete, assistant);
   } else if (streamError) {
 
+    const contenidoFinal = presupuestoAgotado
+      ? anexarAvisoPresupuesto(streamError)
+      : anexarAvisoTurnoIncompleto(
+          streamError,
+          turnoCancelado ? "cancelado" : "error",
+        );
     assistant = await prismaClient.message.create({
-      data: { chatId: chat.id, role: "assistant", content: streamError },
+      data: { chatId: chat.id, role: "assistant", content: contenidoFinal },
     });
     await prismaClient.chat.update({ where: { id: chat.id }, data: { updatedAt: new Date() } });
     send(SSE_EVENTOS.complete, assistant);

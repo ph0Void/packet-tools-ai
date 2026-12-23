@@ -21,7 +21,7 @@ export async function createSystemAdminAgent(
     {
       name: "system_admin_specialist",
       description:
-        "Administración de la propia plataforma: skills (crear, editar, listar y eliminar playbooks), tareas programadas (cronjobs), conexiones/dispositivos, configuración global y contadores del sistema.",
+        "Administración de la propia plataforma: skills (crear, editar, listar y eliminar playbooks), tareas programadas (cronjobs), conexiones/dispositivos, servidores MCP, proveedores de modelos (LLM/embeddings), configuración global y contadores del sistema.",
       instructions: await buildSystemPrompt(SYSTEM_ADMIN_PROMPT),
       tools,
     },

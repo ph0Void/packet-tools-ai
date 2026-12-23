@@ -10,23 +10,25 @@
  * aprobará; ocultarlo convertiría la tarjeta HITL en una aprobación a ciegas.
  */
 
-const CLAVES_SECRETAS = new Set([
-  "password",
-  "passwd",
-  "passphrase",
-  "apiKey",
-  "api_key",
-  "token",
-  "accessToken",
-  "refreshToken",
-  "privateKey",
-  "private_key",
-  "enablePassword",
-  "enable_password",
-  "secret",
-  "clientSecret",
-  "authorization",
-]);
+const CLAVES_SECRETAS = new Set(
+  [
+    "password",
+    "passwd",
+    "passphrase",
+    "apiKey",
+    "api_key",
+    "token",
+    "accessToken",
+    "refreshToken",
+    "privateKey",
+    "private_key",
+    "enablePassword",
+    "enable_password",
+    "secret",
+    "clientSecret",
+    "authorization",
+  ].map((clave) => clave.toLowerCase()),
+);
 
 const MARCA = "[redactado]";
 
@@ -45,7 +47,7 @@ function redactarObjeto(
 ): Record<string, unknown> {
   const salida: Record<string, unknown> = {};
   for (const [clave, valor] of Object.entries(input)) {
-    if (CLAVES_SECRETAS.has(clave)) {
+    if (CLAVES_SECRETAS.has(clave.toLowerCase())) {
       salida[clave] = MARCA;
       continue;
     }

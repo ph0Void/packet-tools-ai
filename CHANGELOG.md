@@ -2,6 +2,23 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.4.2
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.2.
+
+### Agent and chat
+
+- **Provider errors surfaced and redacted**: unwraps AI SDK `RetryError`/`APICallError` (`lastError`, `responseBody`, `data`, OpenRouter `metadata.raw`/`previous_errors`) and shows the real HTTP status and provider detail in the chat, SSE and logs (e.g. `HTTP 503 ... Detalle: Nvidia: ...; Google AI Studio (429): ...`); secrets (`sk-*`, `Bearer`, API keys, URL credentials/query tokens) are redacted before reaching SSE, the database or logs, including sub-agent failures and MCP approval summaries.
+- **Large-context hardening**: history is trimmed per role and capped by `AGENT_CONTEXT_TOKENS` and the model window; retries no longer include later messages; `prepareStep` prunes old tool calls/results when approaching the model window; failed turns without text persist the durable cut notice so retry is available after reload; AI SDK step-count exhaustion is reported as `budget_exhausted` ("Continue task"); fallback to a configured backup model now also triggers on `CONTEXT_LENGTH`.
+- **Usage and agent fixes**: fixed `contextTokens` double-counting cached/reasoning tokens; fixed token estimates blowing up on image buffers; fixed skills/knowledge authorship (`ctx.id`); fixed PT tool policies/scope and `USER` toolset; `configure_device` detects a missing console before asking approval; `knowledge_specialist` enforces role/HITL for ingestion; nested timeouts/aborts are classified correctly; GNS3 auto-layout defaults no longer produce `NaN`; agent logs show the real model label.
+- **Chat UI**: added Copy on user questions, Retry on completed assistant responses, and fixed retry/re-send of persisted attachments (uses `attachmentId` instead of an empty `fileUrl`). Responses that ended early keep their retry bar and Copy button.
+
+### MCP and model providers
+
+- **Agent administration**: the system admin specialist can list/create/update/delete/test/sync MCP servers (JSON or fields, automatic tool sync, STDIO restricted to ADMIN with `MCP_ALLOW_STDIO`) and list/create/update/delete model providers (encrypted API keys/headers, single default, role checks and audit logs); these tools are blocked in cron turns.
+- **Automatic UI refresh**: backend emits Socket.IO `mcp:changed` and `models:changed` events; the chat model selector, MCP selector, `@mcp:` autocomplete, MCP dashboard and model configuration reload without a full page reload (Electron-safe).
+- **MCP form and stdio languages**: the description field is now a multi-line textarea; stdio documentation, UI hints and agent prompts state that any installed executable/language works (`python`, `py`, `uv`, `uvx`, `node`, `npx`, `java`, etc.); added an end-to-end Python stdio MCP test.
+
 ## v1.4.1
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.1.

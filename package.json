@@ -1,6 +1,6 @@
 {
   "name": "@packet-tools-ai/root",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "AI-powered multi-agent network automation platform: manage Cisco Packet Tracer, GNS3, EVE-NG, PNetLab and Containerlab, plus physical devices (SSH, Telnet, Serial) via natural language chat, web terminal, topology workspace, and MCP server for AI coding assistants.",
   "repository": {
     "type": "git",

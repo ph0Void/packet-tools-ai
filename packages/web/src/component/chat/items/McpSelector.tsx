@@ -16,6 +16,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/hooks/useT";
 import { cn } from "@/lib/utils";
+import { DATA_EVENTS, subscribeDataEvent } from "@/lib/dataEvents";
 
 /**
  * Selector de servidores MCP fijados a este chat. Sin servidores habilitados
@@ -29,11 +30,16 @@ export function McpSelector({ className }: { className?: string }) {
 
   useEffect(() => {
     let vigente = true;
-    getMcpServidoresSelector().then((lista) => {
-      if (vigente) setServers(lista.filter((s) => s.enabled));
-    });
+    const cargar = () => {
+      getMcpServidoresSelector().then((lista) => {
+        if (vigente) setServers(lista.filter((s) => s.enabled));
+      });
+    };
+    cargar();
+    const desuscribir = subscribeDataEvent(DATA_EVENTS.mcp, cargar);
     return () => {
       vigente = false;
+      desuscribir();
     };
   }, []);
 

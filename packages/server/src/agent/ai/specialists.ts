@@ -5,6 +5,7 @@ import { envConfig } from "@/config/EnvConfig";
 import { instructionsForModel } from "@/llm/cache";
 import { buildTools, type ToolRuntime } from "./tools";
 import { resolverMaxOutputTokens } from "./limits";
+import { podarContextoDePaso } from "./contextBudget";
 
 export interface SpecialistDefinition {
   name: string;
@@ -65,6 +66,15 @@ export async function createSpecialistAgent(
     stopWhen: isStepCount(
       definition.modelLimit ?? envConfig.AGENT_SPECIALIST_MODEL_LIMIT,
     ),
+    prepareStep: ({ messages, instructions, steps }) => {
+      const podados = podarContextoDePaso({
+        messages,
+        instructions,
+        contextWindow: modelRef.contextWindow,
+        tokensUltimoPaso: steps[steps.length - 1]?.usage?.inputTokens,
+      });
+      return podados ? { messages: podados } : undefined;
+    },
     maxRetries: envConfig.AGENT_PROVIDER_MAX_RETRIES,
   });
 

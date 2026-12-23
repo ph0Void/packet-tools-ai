@@ -14,7 +14,9 @@ export async function createKnowledgeAgent(
         "Base de conocimiento y documentación: RAG interno, documentos de fabricante y búsqueda en internet cuando la base local no basta.",
       instructions: await buildSystemPrompt(KNOWLEDGE_BASE_PROMT),
       tools: knowledgeBaseTools,
-      withApproval: false,
+      // `ingest_document_to_chroma` es mutating y debe pasar por la puerta de rol/HITL
+      // de withApproval; las tools readonly (búsqueda/web/fetch) siguen ejecutándose directas.
+      withApproval: true,
     },
     modelProviderId,
     role,

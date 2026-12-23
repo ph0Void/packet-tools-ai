@@ -11,7 +11,12 @@ import {
   exigeStaff,
   responder,
 } from "./AdminSupport";
-import { CONNECTION_ADMIN_TOOLS } from "@/agent/connections/Tool";
+import { CONNECTION_ADMIN_TOOLS, CONNECTION_ADMIN_TOOLS_STAFF } from "@/agent/connections/Tool";
+import { MCP_ADMIN_TOOLS, MCP_ADMIN_TOOLS_STAFF } from "./McpTools";
+import {
+  MODEL_PROVIDER_ADMIN_TOOLS,
+  MODEL_PROVIDER_ADMIN_TOOLS_STAFF,
+} from "./ModelProviderTools";
 
 const listCronJobsTool = tool(
   async ({ filter }) => {
@@ -338,6 +343,8 @@ export const SYSTEM_ADMIN_TOOLS = [
   toggleCronJobTool,
   deleteCronJobTool,
   ...CONNECTION_ADMIN_TOOLS,
+  ...MCP_ADMIN_TOOLS,
+  ...MODEL_PROVIDER_ADMIN_TOOLS,
   updateGlobalSystemPromptTool,
   setAgentLogsEnabledTool,
   getSystemMetricsTool,
@@ -345,6 +352,15 @@ export const SYSTEM_ADMIN_TOOLS = [
 
 export const SYSTEM_ADMIN_TOOLS_ADMIN = SYSTEM_ADMIN_TOOLS;
 
-export const SYSTEM_ADMIN_TOOLS_STAFF = SYSTEM_ADMIN_TOOLS.filter(
-  (t) => t.name !== "deleteCronJob" && t.name !== "deleteDeviceProvider",
-);
+export const SYSTEM_ADMIN_TOOLS_STAFF = [
+  listCronJobsTool,
+  createCronJobTool,
+  updateCronJobTool,
+  toggleCronJobTool,
+  ...CONNECTION_ADMIN_TOOLS_STAFF,
+  ...MCP_ADMIN_TOOLS_STAFF,
+  ...MODEL_PROVIDER_ADMIN_TOOLS_STAFF,
+  updateGlobalSystemPromptTool,
+  setAgentLogsEnabledTool,
+  getSystemMetricsTool,
+] as const;

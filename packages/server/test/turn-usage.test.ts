@@ -103,6 +103,18 @@ describe("toUsage del turno", () => {
     expect(result.contextTokens).toBe(1350);
   });
 
+  it("contextTokens no suma dos veces cache read/write ni reasoning", () => {
+    const ultimoPaso = {
+      inputTokens: 1100,
+      outputTokens: 250,
+      inputTokenDetails: { cacheReadTokens: 400, cacheWriteTokens: 50 },
+      outputTokenDetails: { reasoningTokens: 30 },
+    };
+    const result = toUsage(ultimoPaso, ultimoPaso);
+    expect(result.contextTokens).toBe(1350);
+    expect(result.contextTokens).not.toBe(1830);
+  });
+
   it("el total autoritativo del finish gana sobre el derivado", () => {
     const result = toUsage(
       { inputTokens: 30, outputTokens: 12, totalTokens: 50 },
