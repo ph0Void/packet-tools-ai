@@ -136,6 +136,18 @@ if (mode === "both") {
 if (includesServer) console.log(`[dev] Backend: http://localhost:${backendPort}`);
 if (includesWeb) console.log(`[dev] Frontend: http://localhost:${webPort}`);
 
+function readRootVersion() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    const version = typeof parsed.version === "string" ? parsed.version.trim() : "";
+    return version.replace(/^[vV]/, "");
+  } catch {
+    return "";
+  }
+}
+
+const rootVersion = readRootVersion();
+
 const childEnv = {
   ...process.env,
   SERVER_PORT: String(backendPort),
@@ -143,6 +155,8 @@ const childEnv = {
   NEXT_PUBLIC_API_URL: `http://localhost:${backendPort}`,
   PACKET_TOOLS_BACKEND_URL: `http://localhost:${backendPort}`,
 };
+if (!process.env.PACKET_TOOLS_VERSION && rootVersion) childEnv.PACKET_TOOLS_VERSION = rootVersion;
+if (!process.env.PACKET_TOOLS_RUNTIME) childEnv.PACKET_TOOLS_RUNTIME = "web";
 if (includesWeb) childEnv.PACKET_TOOLS_DEV_DIST_DIR = `.next-dev/${webPort}`;
 
 const filters = [];

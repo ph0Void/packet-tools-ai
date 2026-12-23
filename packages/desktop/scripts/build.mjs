@@ -93,6 +93,8 @@ function main() {
       "electron-builder",
       `-c.extraMetadata.version=${rootPackage.version}`,
       `-c.electronVersion=${electronVersion}`,
+      "--publish",
+      "never",
       platformFlag,
     ],
     {

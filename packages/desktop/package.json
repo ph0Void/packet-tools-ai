@@ -12,6 +12,9 @@
   "author": "ph0",
   "license": "MIT",
   "type": "commonjs",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
   "devDependencies": {
     "bytenode": "^1.7.0",
     "electron": "^44.4.1",
@@ -21,11 +24,20 @@
   "build": {
     "appId": "com.ph0.packetTools",
     "productName": "Packet Tools",
+    "artifactName": "Packet.Tools.Setup.${version}.${ext}",
     "directories": {
       "output": "dist"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ph0Void",
+        "repo": "packet-tools-ai"
+      }
+    ],
     "files": [
       "main.js",
+      "preload.js",
       "package.json",
       "assets/**/*"
     ],

@@ -69,6 +69,8 @@ next-env.d.ts
 # eliminan nodos/enlaces en el YAML sin tocar React.
 # `scripts/check-yaml-autocomplete.ts` cubre las sugerencias contextuales del
 # editor YAML (claves, catálogo, endpoints, prefijo, reemplazo y límites).
+# `scripts/check-updates.ts` cubre la lógica pura de actualizaciones de la app
+# (versiones, aplazamiento de 24h y omisión por versión).
 /scripts/*
 !/scripts/build.mjs
 !/scripts/check-tooloutput.ts
@@ -82,3 +84,4 @@ next-env.d.ts
 !/scripts/check-edicion-containerlab.ts
 !/scripts/check-yaml-autocomplete.ts
 !/scripts/check-mcp.ts
+!/scripts/check-updates.ts

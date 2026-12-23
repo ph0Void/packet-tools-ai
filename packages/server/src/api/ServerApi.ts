@@ -16,6 +16,9 @@ import terminalRouter from "./router/TerminalRouter";
 import gns3Router from "./router/Gns3Router";
 import reportsRouter from "./router/ReportsRouter";
 import containerlabRouter from "./router/ContainerlabRouter";
+import updateRouter from "./router/UpdateRouter";
+import { getCurrentVersion } from "@/utils/AppVersion";
+import { getRuntime } from "@/service/UpdateService";
 
 export function createServerApi() {
   const api = Router();
@@ -36,6 +39,17 @@ export function createServerApi() {
   api.use("/gns3", gns3Router);
   api.use("/reports", reportsRouter);
   api.use("/containerlab", containerlabRouter);
-  api.get("/health", (_req, res) => res.json({ success: true, message: "Sistema funcionando correctamente", data: null }));
+  api.use("/update", updateRouter);
+  api.get("/health", (_req, res) =>
+    res.json({
+      success: true,
+      message: "Sistema funcionando correctamente",
+      data: {
+        name: process.env.NAME || "Packet Tools AI",
+        version: getCurrentVersion(),
+        runtime: getRuntime(),
+      },
+    }),
+  );
   return api;
 }

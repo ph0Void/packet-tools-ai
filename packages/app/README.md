@@ -21,15 +21,30 @@ El backend escucha en su puerto dinámico; el puerto web publicado es un proxy H
 
 Detén la aplicación con Ctrl+C.
 
+## Actualización desde la aplicación
+
+El lanzador pasa `PACKET_TOOLS_RUNTIME=app`, `PACKET_TOOLS_VERSION` (versión de `build-info.json`) y `PACKET_TOOLS_SELF_UPDATE=1|0` al backend y al frontend, de modo que la API expone la versión en ejecución, si la actualización automática está disponible y el estado/resultado de la última actualización. Cuando la autoactualización está habilitada, el lanzador persiste un token secreto estable entre reinicios en `<dataDir>/.update-token` y lo pasa al backend y al frontend como `PACKET_TOOLS_UPDATE_TOKEN` (usado por el frontend en la cabecera `x-packet-tools-update-token` y exigido por `POST /api/update/apply`); no requiere acción del usuario. El backend solicita la actualización al lanzador por IPC (`PACKET_TOOLS_LAUNCHER_IPC=1`, mensaje `packet-tools:update`) tras responder `202` a `POST /api/update/apply`.
+
+La autoactualización solo funciona cuando `@packet-tools-ai/app` está instalado globalmente (`npm install -g`) o en el runtime managed (`~/.packet-tools/app-runtime`, configurable con `PACKET_TOOLS_APP_RUNTIME_DIR`). En instalaciones con `npx` o locales no se puede reemplazar el paquete en ejecución: la interfaz muestra el enlace de la última versión. Define `PACKET_TOOLS_NO_SELF_UPDATE=1` para desactivarla incluso en instalaciones compatibles.
+
+Al actualizar, el lanzador detiene los procesos hijos y el proxy, libera los puertos y ejecuta `npm install -g --no-audit --no-fund @packet-tools-ai/app@latest` (global) o `npm install --no-audit --no-fund @packet-tools-ai/app@latest` en el directorio del runtime managed. El binario de npm se puede sustituir con `PACKET_TOOLS_NPM_BIN`. El registro de la instalación se guarda en `~/.packet-tools/app/logs/update.log` (o `<PACKET_TOOLS_APP_DATA_DIR>/logs/update.log`).
+
+Después de instalar, el lanzador relanza `bin/launch.mjs` en el mismo puerto sin abrir una pestaña duplicada; la pestaña ya abierta consulta `/api/update/status` y se recarga al detectar la nueva versión. Si la instalación falla, relanza la versión actual con `PACKET_TOOLS_UPDATE_ERROR` y `PACKET_TOOLS_UPDATED=1` para que el backend exponga el error y la interfaz lo muestre. Para que la actualización encuentre una versión nueva debe publicarse antes `@packet-tools-ai/app@latest` en npm.
+
 ## Variables de entorno
 
 | Variable | Descripción |
 | --- | --- |
-| `PACKET_TOOLS_APP_DATA_DIR` | Directorio de datos (base SQLite, `uploads/`, `logs/`, JWT secret). Por defecto `~/.packet-tools/app`. |
+| `PACKET_TOOLS_APP_DATA_DIR` | Directorio de datos (base SQLite, `uploads/`, `logs/`, `.jwt-secret`, `.update-token`). Por defecto `~/.packet-tools/app`. |
 | `PACKET_TOOLS_NO_OPEN` | `1` = no abre el navegador automáticamente (modo headless). En ese modo, cerrar stdin también detiene la aplicación. |
 | `SERVER_PORT` | Puerto **preferido** del backend (7531 por defecto): si está ocupado, el lanzador toma el siguiente libre y lo registra en el log. El lanzador comunica el puerto real al frontend como `PACKET_TOOLS_BACKEND_URL`. |
 | `PORT` | Puerto **preferido** del frontend (3090 por defecto): si está ocupado, el lanzador toma el siguiente libre (excluyendo el del backend) e imprime la URL real. La interfaz debe abrirse con `localhost`, nunca `127.0.0.1`. |
 | `CORS_ORIGINS` | Orígenes permitidos además de los locales (`localhost`/`127.0.0.1`/`::1`, cualquier puerto). El lanzador pasa el origen real del frontend al backend. |
+| `PACKET_TOOLS_APP_RUNTIME_DIR` | Directorio del runtime managed (`~/.packet-tools/app-runtime` por defecto); usado para detectar si la autoactualización es posible. |
+| `PACKET_TOOLS_NO_SELF_UPDATE` | `1` = desactiva la autoactualización desde la aplicación. |
+| `PACKET_TOOLS_NPM_BIN` | Binario de npm usado para detectar la instalación global e instalar actualizaciones (`npm` por defecto). |
+| `PACKET_TOOLS_UPDATED`, `PACKET_TOOLS_UPDATE_ERROR` | Variables internas del relanzamiento tras actualizar: evitan abrir una pestaña duplicada y propagan el último error al backend. |
+| `PACKET_TOOLS_UPDATE_TOKEN`, `PACKET_TOOLS_LAUNCHER_IPC` | Variables internas de la autoactualización: token secreto persistente en `<dataDir>/.update-token` (compartido por backend y frontend, requerido por `POST /api/update/apply`, estable entre reinicios del lanzador) y habilitación del canal IPC con el lanzador en el backend. No requieren configuración manual. |
 
 ## Publicación
 

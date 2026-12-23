@@ -6,6 +6,7 @@ import SonnerToast from "@/component/ui/SonnerToast";
 import SessionHydrator from "@/component/SessionHydrator";
 import { ChatProvider } from "@/context/ChatContext";
 import { GlobalChatPanel } from "@/component/chat/GlobalChatPanel";
+import UpdateBanner from "@/component/update/UpdateBanner";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -29,6 +30,7 @@ export default async function DashboardLayout({
 
         <div className="flex min-w-0 flex-1 flex-col">
           <NavBar />
+          <UpdateBanner />
 
           <div className="flex flex-1 overflow-hidden">
             <main className="custom-scrollbar flex-1 overflow-y-auto p-4 md:p-6">

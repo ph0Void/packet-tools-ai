@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import LoginForm from "@/component/auth/LoginForm";
 import RegisterForm from "@/component/auth/RegisterForm";
 import { useT } from "@/hooks/useT";
+import AuthVersion from "@/component/update/AuthVersion";
 
 type AuthMode = "login" | "register";
 
@@ -66,19 +67,7 @@ export default function AuthPage() {
           <RegisterForm onSuccess={() => setMode("login")} />
         )}
 
-        <div className="mt-8 mb-2 flex flex-col items-center gap-3 text-center">
-          <p className="text-sm text-slate-400">
-            {t.auth.visitUs}{" "}
-            <a
-              href="https://packet-tools-ai.vercel.app"
-              className="text-cyan-400 hover:text-cyan-300"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              www.packet-tools-ai
-            </a>
-          </p>
-        </div>
+        <AuthVersion />
       </div>
 
       {/* Footer */}

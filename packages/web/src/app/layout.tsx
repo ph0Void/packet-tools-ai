@@ -6,6 +6,9 @@ import SonnerToast from "@/component/ui/SonnerToast";
 import SoundEnabler from "@/component/ui/SoundEnabler";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { getServerLocale } from "@/i18n/server";
+import { envConfig } from "@/config/EnvConfig";
+import { UpdateProvider } from "@/component/update/UpdateProvider";
+import { FALLBACK_VERSION, normalizeRuntime, normalizeVersion } from "@/lib/appUpdate";
 
 const archivo = Archivo({
   weight: ["500", "600", "700"],
@@ -50,7 +53,25 @@ export default async function RootLayout({ children }: RootLayoutProps) {
   )
     .trim()
     .replace(/\/+$/, "");
-  const RUNTIME_CONFIG_SCRIPT = `window.__PACKET_TOOLS_RUNTIME__=${JSON.stringify({ backendUrl: runtimeBackendUrl }).replace(/</g, "\\u003c")};`;
+  const rawVersion =
+    normalizeVersion(
+      process.env.PACKET_TOOLS_VERSION || process.env.VERSION || envConfig.VERSION,
+    ) || FALLBACK_VERSION;
+  const rawRuntime = (process.env.PACKET_TOOLS_RUNTIME || "web").trim() || "web";
+  const runtime = normalizeRuntime(rawRuntime);
+  const updateToken = (process.env.PACKET_TOOLS_UPDATE_TOKEN ?? "").trim();
+  const canInjectUpdateToken =
+    rawRuntime === "app" &&
+    process.env.PACKET_TOOLS_SELF_UPDATE === "1" &&
+    process.env.PACKET_TOOLS_LAUNCHER_IPC === "1" &&
+    updateToken !== "";
+  const runtimeConfig = {
+    backendUrl: runtimeBackendUrl,
+    version: rawVersion,
+    runtime: rawRuntime,
+    ...(canInjectUpdateToken ? { updateToken } : {}),
+  };
+  const RUNTIME_CONFIG_SCRIPT = `window.__PACKET_TOOLS_RUNTIME__=${JSON.stringify(runtimeConfig).replace(/</g, "\\u003c")};`;
 
   return (
     <html
@@ -68,7 +89,9 @@ export default async function RootLayout({ children }: RootLayoutProps) {
       </head>
       <body className="min-h-full flex flex-col">
         <LocaleProvider initialLocale={locale}>
-          {children}
+          <UpdateProvider initialVersion={rawVersion} initialRuntime={runtime}>
+            {children}
+          </UpdateProvider>
 
           <SoundEnabler />
           <SonnerToast />
