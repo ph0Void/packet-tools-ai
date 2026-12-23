@@ -2,6 +2,13 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.4.3
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.3.
+
+- **In-app updater for desktop and web app**: the login page shows `v{version}` with an update button when a newer release exists; the dashboard shows a dismissible notification with a 24-hour snooze. On Electron, `electron-updater` downloads and stages the NSIS/AppImage update and prompts to close and reopen; other platforms open the release page. The npm web app updates through its launcher (`@packet-tools-ai/app@latest`), reloads the open tab, and retries safely after failures with a persistent local token. Backend adds `GET /api/update/status` and token-protected `POST /api/update/apply`.
+- **Release metadata**: desktop builds use `Packet.Tools.Setup.<version>.exe`, publish config for GitHub and `latest.yml`; upload `latest.yml`, installer and `.blockmap` together in a published GitHub release.
+
 ## v1.4.2
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.2.
