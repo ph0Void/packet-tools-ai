@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ChevronDown,
   FlaskConical,
@@ -30,6 +31,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useLocale, useT } from "@/hooks/useT";
 import { interp } from "@/i18n/interp";
 import { notifyError } from "@/lib/notify";
+import { DATA_EVENTS, subscribeDataEvent } from "@/lib/dataEvents";
 import { playSound } from "@/lib/sounds/playSound";
 import { cn } from "@/lib/utils";
 import type { McpServer, McpTool } from "@/service/McpService";
@@ -71,6 +73,7 @@ export default function McpManager({
   isAdmin,
 }: McpManagerProps) {
   const t = useT();
+  const router = useRouter();
   const { locale } = useLocale();
   const dateLocale = locale === "en" ? "en-US" : "es-ES";
   // Sin espejo en estado: la lista se deriva siempre de la prop del servidor.
@@ -88,6 +91,14 @@ export default function McpManager({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [detailTools, setDetailTools] = useState<Record<string, McpTool[]>>({});
   const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
+
+  useEffect(
+    () =>
+      subscribeDataEvent(DATA_EVENTS.mcp, () => {
+        router.refresh();
+      }),
+    [router],
+  );
 
   const cargarDetalle = async (id: string, forzar = false) => {
     if (!forzar && detailTools[id]) return;
@@ -167,6 +178,7 @@ export default function McpManager({
         if (expandedId === server.id) {
           await cargarDetalle(server.id, true);
         }
+        router.refresh();
       } else {
         notifyError(res.message || t.mcp.toasts.syncFailed);
       }
@@ -185,6 +197,7 @@ export default function McpManager({
         invalidarDetalle(deletingServer.id);
         if (expandedId === deletingServer.id) setExpandedId(null);
         setDeletingServer(null);
+        router.refresh();
       } else {
         notifyError(res.message || t.mcp.toasts.deleteFailed);
       }
@@ -199,6 +212,7 @@ export default function McpManager({
       const res = await setMcpToolEnabledAction(tool.id, enabled);
       if (res.success) {
         toast.success(res.message);
+        router.refresh();
         setDetailTools((prev) => {
           const actuales = prev[tool.mcpServerId ?? ""];
           if (!actuales) return prev;
@@ -219,6 +233,7 @@ export default function McpManager({
 
   const handleDialogSaved = (saved: McpServer | null) => {
     if (saved) invalidarDetalle(saved.id);
+    router.refresh();
   };
 
   const lineaConexion = (server: McpServer): string => {

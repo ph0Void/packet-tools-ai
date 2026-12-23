@@ -4,6 +4,7 @@ import { prismaClient } from "@/prisma/lib/PrismaClient";
 import { slugify } from "@/agent/skills/slug";
 import { decryptSecret, encryptSecret } from "@/llm/secrets";
 import { mcpClientPool } from "./McpClientPool";
+import { emitRealtimeEvent } from "@/sockets/realtime";
 import { redactarUrlEnTexto, urlPublica } from "./dto";
 import { aliasDeTool, esUrlHttp } from "./jsonConfig";
 import {
@@ -312,6 +313,7 @@ export async function crearServidor(
       },
       select: SELECT_SERVIDOR,
     });
+    emitRealtimeEvent("mcp:changed", { action: "created", id: fila.id });
     return conUrlPublica(fila);
   } catch (error) {
     if (esSlugDuplicado(error)) {
@@ -403,6 +405,7 @@ export async function actualizarServidor(
   });
 
   invalidarCaches(existente.slug);
+  emitRealtimeEvent("mcp:changed", { action: "updated", id: fila.id });
   return conUrlPublica(fila);
 }
 
@@ -415,6 +418,7 @@ export async function eliminarServidor(id: string): Promise<McpServidorRow> {
 
   invalidarCaches(existente.slug);
   const fila = await prismaClient.mcpServer.delete({ where: { id }, select: SELECT_SERVIDOR });
+  emitRealtimeEvent("mcp:changed", { action: "deleted", slug: fila.slug });
   return conUrlPublica(fila);
 }
 
@@ -502,6 +506,7 @@ async function marcarEstado(
         lastCheckedAt: new Date(),
       },
     });
+    emitRealtimeEvent("mcp:changed", { action: "status", id });
   } catch {
     // El estado es informativo: no puede convertir una prueba fallida en una excepción.
   }
@@ -641,6 +646,7 @@ export async function sincronizarServidor(
         syncedAt: ahora,
       },
     });
+    emitRealtimeEvent("mcp:changed", { action: "synced", id });
 
     return {
       ok: true,
@@ -696,6 +702,7 @@ export async function definirToolHabilitada(
     data: { enabled },
     select: SELECT_TOOL,
   });
+  emitRealtimeEvent("mcp:changed", { action: "tool", id: toolId });
   return aSnapshotTool(actualizada);
 }
 

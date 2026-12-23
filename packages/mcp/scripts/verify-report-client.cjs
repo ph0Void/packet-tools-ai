@@ -12,7 +12,7 @@ const reportsDir = path.join(tempRoot, "reports");
 
 const HTTP_PORT = 7597;
 const HTTP_TOKEN = "token-de-prueba";
-const EXPECTED_TOOLS = 127;
+const EXPECTED_TOOLS = 178;
 
 const MARKDOWN = "# Informe\n\n| A | B |\n| --- | --- |\n| 1 | 2 |";
 const PDF_MAGIC = "%PDF";
@@ -38,6 +38,7 @@ function serverEnv(overrides) {
   }
   return {
     ...env,
+    MCP_MODE: "full",
     MCP_BRIDGE_ENABLED: "false",
     MCP_DATA_DIR: tempRoot,
     MCP_REPORTS_DIR: reportsDir,

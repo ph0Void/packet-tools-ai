@@ -23,6 +23,22 @@ export const HERRAMIENTAS_DE_CONEXION_BLOQUEADAS_EN_CRON = new Set([
   "deleteDeviceProvider",
 ]);
 
+export const HERRAMIENTAS_DE_MCP = new Set([
+  "listMcpServers",
+  "createMcpServer",
+  "updateMcpServer",
+  "deleteMcpServer",
+  "testMcpServer",
+  "syncMcpServer",
+]);
+
+export const HERRAMIENTAS_DE_MODELOS = new Set([
+  "listModelProviders",
+  "createModelProvider",
+  "updateModelProvider",
+  "deleteModelProvider",
+]);
+
 export const HERRAMIENTAS_DE_PACKET_TRACER = new Set([
   "createTopology",
   "addDevice",
@@ -65,6 +81,11 @@ export const HERRAMIENTAS_DE_PACKET_TRACER = new Set([
   "clearWorkspace",
   "simulateLinkFailure",
   "restoreLink",
+  "getDeviceApi",
+  "getIotState",
+  "getCloudInfo",
+  "mcuProject",
+  "configureCloudConnection",
 ]);
 
 export const HERRAMIENTAS_DE_GNS3 = new Set([
@@ -359,6 +380,16 @@ export function bloquearToolDeCron(toolName: string): string | null {
     return (
       `[CRON_BLOQUEADO] La herramienta '${toolName}' no está disponible desde una automatización: ` +
       "un job no puede crear, repuntar ni borrar conexiones. Usa los equipos ya asignados al job."
+    );
+  }
+  if (HERRAMIENTAS_DE_MCP.has(toolName) || HERRAMIENTAS_DE_MODELOS.has(toolName)) {
+    Logger.warning({
+      message: `[CRON] '${toolName}' bloqueada: una automatización no administra servidores MCP ni proveedores de modelos.`,
+      data: { herramienta: toolName },
+    });
+    return (
+      `[CRON_BLOQUEADO] La herramienta '${toolName}' no está disponible desde una automatización: ` +
+      "un job no administra servidores MCP ni proveedores de modelos. Informa al usuario y continúa con la tarea del job."
     );
   }
   if (HERRAMIENTAS_DE_LABS.has(toolName)) {

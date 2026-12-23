@@ -350,7 +350,9 @@ const tools: AnyToolDefinition[] = [
   defineTool({
     name: "connections_packet_tracer_status",
     description:
-      "Shows the Packet Tracer bridge state and the saved bridge settings (host, port, enabled, whether a secret is set). " +
+      "Shows the Packet Tracer bridge state, the actual bridge URL, the bound port and the saved bridge settings " +
+      "(host, preferred port, enabled, whether a secret is set). The configured port is preferred: if it is busy the MCP " +
+      "automatically uses the next free port and reports it in bridge.url and appliedConfig.boundPort. " +
       "Use it to know whether the MCP must be restarted after a configuration change.",
     inputSchema: {},
     handler: async () => {
@@ -377,6 +379,7 @@ const tools: AnyToolDefinition[] = [
               enabled: appliedConfig.enabled,
               host: appliedConfig.host,
               port: appliedConfig.port,
+              boundPort: appliedConfig.boundPort,
             }
           : null,
         restartRequired: !applied,
@@ -386,12 +389,20 @@ const tools: AnyToolDefinition[] = [
   defineTool({
     name: "connections_packet_tracer_configure",
     description:
-      "Saves the Packet Tracer bridge host, port, enabled flag and/or extension secret in the MCP database. " +
-      "The bridge reads them when the MCP starts: restart the MCP server after saving. " +
+      "Saves the Packet Tracer bridge host, preferred port, enabled flag and/or extension secret in the MCP database. " +
+      "The configured port is preferred: if it is busy at startup the MCP automatically uses the next free port " +
+      "(skipping its own HTTP port). The bridge reads the settings when the MCP starts: restart the MCP server after saving. " +
       "Explicit MCP_BRIDGE_HOST/PORT/ENABLED/PT_EXTENSION_SECRET environment variables still win over the database.",
     inputSchema: {
       host: z.string().max(200).nullable().optional().describe("Bridge host (default 127.0.0.1)"),
-      port: z.number().int().min(1).max(65535).nullable().optional().describe("Bridge port (default 7532)"),
+      port: z
+        .number()
+        .int()
+        .min(1)
+        .max(65535)
+        .nullable()
+        .optional()
+        .describe("Preferred bridge port (default 7532); if busy the MCP uses the next free port"),
       enabled: z.boolean().nullable().optional().describe("Whether the bridge starts with the MCP"),
       extensionSecret: z
         .string()

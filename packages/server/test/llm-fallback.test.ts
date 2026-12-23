@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createLanguageModelWithFallback } from "@/llm/fallback";
+import { LlmError } from "@/llm/errors";
 
 interface FakeModel {
   specificationVersion: "v4";
@@ -59,6 +60,48 @@ describe("llm fallback", () => {
     await expect(wrapped.doGenerate({})).rejects.toMatchObject({ status: 401 });
     expect(primary.doGenerate).toHaveBeenCalledTimes(1);
     expect(fallback.doGenerate).not.toHaveBeenCalled();
+  });
+
+  it("cae al respaldo si el primario falla por CONTEXT_LENGTH", async () => {
+    const primary = fakeModel("primary", async () => {
+      throw new LlmError("CONTEXT_LENGTH", "El contexto supera la ventana del modelo");
+    });
+    const fallback = fakeModel("fallback", async () => sentinel("fallback"));
+
+    const onSwitch = vi.fn();
+    const wrapped = createLanguageModelWithFallback(
+      primary as any,
+      [fallback as any],
+      onSwitch,
+    ) as any;
+
+    await expect(wrapped.doGenerate({})).resolves.toEqual(sentinel("fallback"));
+    expect(primary.doGenerate).toHaveBeenCalledTimes(1);
+    expect(fallback.doGenerate).toHaveBeenCalledTimes(1);
+    expect(onSwitch).toHaveBeenCalledTimes(1);
+    expect(onSwitch.mock.calls[0][0]).toBe(1);
+  });
+
+  it("cae al respaldo si el primario devuelve un APICallError 400 de contexto", async () => {
+    const primary = fakeModel("primary", async () => {
+      throw {
+        name: "AI_APICallError",
+        statusCode: 400,
+        responseBody: JSON.stringify({
+          error: { message: "maximum context length exceeded" },
+        }),
+      };
+    });
+    const fallback = fakeModel("fallback", async () => sentinel("fallback"));
+
+    const wrapped = createLanguageModelWithFallback(
+      primary as any,
+      [fallback as any],
+    ) as any;
+
+    await expect(wrapped.doGenerate({})).resolves.toEqual(sentinel("fallback"));
+    expect(primary.doGenerate).toHaveBeenCalledTimes(1);
+    expect(fallback.doGenerate).toHaveBeenCalledTimes(1);
   });
 
   it("se queda pegajoso en el fallback tras un éxito", async () => {

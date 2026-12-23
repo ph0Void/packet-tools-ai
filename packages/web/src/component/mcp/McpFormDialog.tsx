@@ -481,7 +481,7 @@ function Contenido({
             </p>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-3">
             <div className="space-y-1">
               <Label htmlFor="mcp-name">{t.mcp.form.name}</Label>
               <Input
@@ -495,12 +495,15 @@ function Contenido({
             </div>
             <div className="space-y-1">
               <Label htmlFor="mcp-description">{t.mcp.form.description}</Label>
-              <Input
+              <Textarea
                 id="mcp-description"
                 name="description"
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
                 placeholder={t.mcp.form.descriptionPlaceholder}
+                rows={3}
+                maxLength={500}
+                className="min-h-[76px] resize-y"
               />
             </div>
           </div>
@@ -557,6 +560,9 @@ function Contenido({
                   className="font-mono text-xs"
                   autoComplete="off"
                 />
+                <p className="text-[11px] text-muted-foreground">
+                  {t.mcp.form.commandHint}
+                </p>
               </div>
               <div className="space-y-1">
                 <Label htmlFor="mcp-args">{t.mcp.form.args}</Label>

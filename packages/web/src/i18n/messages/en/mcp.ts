@@ -66,10 +66,13 @@ const mcp = {
     urlPlaceholder: "http://localhost:3000/mcp",
     urlHint: "Use http:// or https://. Leave it unchanged to keep it.",
     command: "Command",
-    commandPlaceholder: "npx",
+    commandPlaceholder: "python (or npx, node, uvx…)",
+    commandHint:
+      "Any executable installed on the machine: python, py, node, npx, uv, uvx, java, go… If it is not in PATH, use the absolute path.",
     args: "Arguments",
-    argsPlaceholder: "-y\n@modelcontextprotocol/server-everything",
-    argsHint: "One argument per line.",
+    argsPlaceholder: "-m\nmi_servidor_mcp",
+    argsHint:
+      "One argument per line. Python example: command «python» and arguments «-m» and «mi_servidor_mcp».",
     stdioWarning: "Only an ADMIN can save stdio.",
     env: "Environment variables",
     headers: "Headers",
@@ -91,7 +94,8 @@ const mcp = {
   },
   json: {
     label: "JSON configuration",
-    hint: "Accepts mcpServers, a single server, or an array.",
+    hint:
+      "Accepts mcpServers, a single server, or an array. For stdio, «command» can be python, node, npx, java, go… (any installed executable).",
     placeholder:
       '{\n  "mcpServers": {\n    "everything": {\n      "command": "npx",\n      "args": ["-y", "@modelcontextprotocol/server-everything"]\n    }\n  }\n}',
     validate: "Validate",
@@ -124,7 +128,7 @@ const mcp = {
     transportInvalid: "Invalid transport.",
     urlRequired: "URL is required for HTTP/SSE.",
     urlInvalid: "URL must start with http:// or https://.",
-    commandRequired: "Command is required for stdio.",
+    commandRequired: "The command (executable) is required for stdio.",
     jsonRequired: "JSON is required.",
     idMissing: "No MCP server was identified.",
     created: "MCP server created. Invoke it with @mcp:{slug}",

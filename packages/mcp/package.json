@@ -1,6 +1,6 @@
 {
   "name": "@packet-tools-ai/mcp",
-  "version": "1.3.13",
+  "version": "1.4.2",
   "description": "Servidor MCP de Packet Tools (stdio + HTTP /mcp y /sse)",
   "main": "dist/app.js",
   "bin": {
@@ -21,6 +21,7 @@
     "generate": "prisma generate",
     "reset": "prisma migrate reset --force",
     "test": "tsx test/smoke.ts",
+    "test:compact": "tsx test/compact.ts",
     "test:containerlab": "tsx test/containerlab.ts",
     "test:labs": "tsx test/labs.ts",
     "test:report": "tsx test/report.ts",

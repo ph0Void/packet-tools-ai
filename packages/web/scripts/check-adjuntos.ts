@@ -1,4 +1,5 @@
 import {
+  adjuntoParaEnvio,
   esImagenServible,
   tieneContenidoServible,
   urlDeAdjunto,
@@ -102,6 +103,72 @@ check(
 check(
   "sin fileType ni mime no se inventa una miniatura",
   !esImagenServible({ id: "a1", fileName: "sin-tipo" }),
+);
+
+section("adjuntoParaEnvio (payload de envío / reintento)");
+
+const persistido = adjuntoParaEnvio({
+  id: "att1",
+  fileName: "image.png",
+  fileType: "IMAGE",
+  mimeType: "image/png",
+  fileUrl: null,
+});
+check(
+  "adjunto persistido: viaja por attachmentId, sin fileUrl",
+  JSON.stringify(persistido) ===
+    JSON.stringify({
+      fileName: "image.png",
+      fileType: "IMAGE",
+      mimeType: "image/png",
+      attachmentId: "att1",
+    }) && !("fileUrl" in persistido),
+  JSON.stringify(persistido),
+);
+
+const nuevo = adjuntoParaEnvio({
+  fileName: "foto.png",
+  fileType: "IMAGE",
+  mimeType: "image/png",
+  fileUrl: "data:image/png;base64,AAA",
+});
+check(
+  "adjunto nuevo: conserva fileUrl y no lleva attachmentId",
+  JSON.stringify(nuevo) ===
+    JSON.stringify({
+      fileName: "foto.png",
+      fileType: "IMAGE",
+      mimeType: "image/png",
+      fileUrl: "data:image/png;base64,AAA",
+    }) && !("attachmentId" in nuevo),
+  JSON.stringify(nuevo),
+);
+
+const minimo = adjuntoParaEnvio({
+  fileName: "notas.pdf",
+  fileType: "DOCUMENT",
+});
+check(
+  "sin mimeType/fileUrl/id no inventa claves vacías",
+  JSON.stringify(minimo) ===
+    JSON.stringify({ fileName: "notas.pdf", fileType: "DOCUMENT" }) &&
+    Object.keys(minimo).length === 2,
+  JSON.stringify(minimo),
+);
+
+const documento = adjuntoParaEnvio({
+  id: "doc1",
+  fileName: "manual.pdf",
+  fileType: "DOCUMENT",
+  mimeType: "application/pdf",
+  fileUrl: null,
+});
+check(
+  "documento persistido conserva fileType DOCUMENT y attachmentId",
+  documento.fileType === "DOCUMENT" &&
+    documento.attachmentId === "doc1" &&
+    !("fileUrl" in documento),
+  JSON.stringify(documento),
 );
 
 console.log(

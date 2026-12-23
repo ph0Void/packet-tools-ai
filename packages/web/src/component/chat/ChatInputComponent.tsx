@@ -15,6 +15,7 @@ import { getSkillsParaMencion } from "@/service/client/SkillMentionService";
 import { getMcpParaMencion } from "@/service/client/McpMentionService";
 import type { DeviceProvider } from "@/service/DeviceProviderService";
 import { notifyError } from "@/lib/notify";
+import { DATA_EVENTS, subscribeDataEvent } from "@/lib/dataEvents";
 import { useUiStore } from "@/store/uiStore";
 import { interp } from "@/i18n/interp";
 import { useT } from "@/hooks/useT";
@@ -145,6 +146,19 @@ export function ChatInputComponent({ children }: ChatAgentSelectorProps) {
     });
     return () => {
       vigente = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let vigente = true;
+    const desuscribir = subscribeDataEvent(DATA_EVENTS.mcp, () => {
+      getMcpParaMencion().then((lista) => {
+        if (vigente) setMcpServers(lista);
+      });
+    });
+    return () => {
+      vigente = false;
+      desuscribir();
     };
   }, []);
 

@@ -20,6 +20,7 @@ import type { ProviderRecord } from "@/llm/types";
 import { embed, generateText } from "ai";
 import { configService } from "@/service/ConfigService";
 import { vectorStoreService } from "@/service/VectorStoreService";
+import { emitRealtimeEvent } from "@/sockets/realtime";
 import { resourceRouter } from "./ResourceRouter";
 
 const router = Router();
@@ -413,7 +414,10 @@ router.use(
   resourceRouter("modelProvider", {
     roles: [Role.ADMIN],
 
-    afterWrite: () => vectorStoreService.resetMemoryStore(),
+    afterWrite: () => {
+      vectorStoreService.resetMemoryStore();
+      emitRealtimeEvent("models:changed", { action: "written" });
+    },
   }),
 );
 

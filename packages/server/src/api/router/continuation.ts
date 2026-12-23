@@ -65,7 +65,7 @@ const FRASES_ABORTO = [
   "aborted by signal",
 ];
 
-const CODIGOS_ABORTO = new Set(["ABORT_ERR", "ERR_ABORTED"]);
+const CODIGOS_ABORTO = new Set(["ABORT_ERR", "ERR_ABORTED", "ABORT"]);
 
 function esMensajeDeAborto(mensaje: string): boolean {
   const limpio = mensaje.trim().toLowerCase();
@@ -325,15 +325,19 @@ export interface PendienteContinuacion {
   resumen?: string | null;
 
   pendientes?: readonly string[];
+
+  summary?: string | null;
+
+  pending?: readonly string[];
 }
 
 export function construirMensajeContinuacion(pendiente: PendienteContinuacion): string {
   const partes: string[] = ["Continua la tarea anterior."];
 
-  const resumen = truncarResumen(pendiente.resumen ?? "");
+  const resumen = truncarResumen(pendiente.resumen ?? pendiente.summary ?? "");
   if (resumen) partes.push(`Ya hecho:\n- ${resumen}`);
 
-  const pendientes = (pendiente.pendientes ?? [])
+  const pendientes = (pendiente.pendientes ?? pendiente.pending ?? [])
     .map((item) => (typeof item === "string" ? item.trim() : ""))
     .filter(Boolean);
   if (pendientes.length > 0) {

@@ -1,7 +1,18 @@
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import { Logger } from "@/utils/Logger";
+import { envConfig } from "@/config/EnvConfig";
+import {
+  formatCallToolResult,
+  isMcpBinaryResult,
+  type McpBinaryResult,
+} from "@/core/OutputLimit";
+import { getToolStandardSchema } from "@/core/ToolSchema";
+import { createMetaTools, type MetaToolContext } from "@/core/MetaTools";
+
+
+export { isMcpBinaryResult };
+export type { McpBinaryResult };
 
 
 export interface ToolDefinition<Schema extends z.ZodRawShape = z.ZodRawShape> {
@@ -73,37 +84,38 @@ export interface DomainModule {
 }
 
 
-export interface McpBinaryResult {
-  __mcpBinary: true;
-  data: Buffer;
-  mimeType: string;
-  filename: string;
-  uri?: string;
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 
-export function isMcpBinaryResult(value: unknown): value is McpBinaryResult {
-  if (typeof value !== "object" || value === null) return false;
-
-  const candidate = value as {
-    __mcpBinary?: unknown;
-    data?: unknown;
-    mimeType?: unknown;
-    filename?: unknown;
-  };
-
-  return (
-    candidate.__mcpBinary === true &&
-    Buffer.isBuffer(candidate.data) &&
-    typeof candidate.mimeType === "string" &&
-    typeof candidate.filename === "string"
-  );
+export function normalizeDomainKey(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/^@+/, "")
+    .replace(/[*_\s]+$/g, "")
+    .replace(/[-_\s]+/g, "_");
 }
 
 
-class ToolRegistry {
+function compactDomainKey(value: string): string {
+  return normalizeDomainKey(value).replace(/_/g, "");
+}
+
+
+export function moduleDomainName(module: DomainModule): string {
+  return module.prefix.endsWith("_")
+    ? module.prefix.slice(0, -1)
+    : module.prefix;
+}
+
+
+export class ToolRegistry {
   private readonly modules: DomainModule[] = [];
   private readonly registeredNames = new Set<string>();
+  private readonly toolsByName = new Map<string, AnyToolDefinition>();
+  private metaTools: AnyToolDefinition[] | null = null;
 
   register(module: DomainModule): void {
     if (module.tools.length === 0) {
@@ -125,6 +137,7 @@ class ToolRegistry {
         );
       }
       this.registeredNames.add(tool.name);
+      this.toolsByName.set(tool.name, tool);
     }
 
     this.modules.push(module);
@@ -137,71 +150,122 @@ class ToolRegistry {
     return this.modules;
   }
 
+  getDomains(): DomainModule[] {
+    return this.modules
+      .slice()
+      .sort((a, b) => compareText(moduleDomainName(a), moduleDomainName(b)));
+  }
+
   getTools(): AnyToolDefinition[] {
-    return this.modules.flatMap((module) => module.tools);
+    return this.modules
+      .flatMap((module) => module.tools)
+      .slice()
+      .sort((a, b) => compareText(a.name, b.name));
+  }
+
+  findTool(name: string): AnyToolDefinition | undefined {
+    return this.toolsByName.get(name);
+  }
+
+  findDomain(input: string): DomainModule | undefined {
+    const key = compactDomainKey(input);
+    if (key.length === 0) return undefined;
+    return this.modules.find(
+      (module) =>
+        compactDomainKey(module.id) === key ||
+        compactDomainKey(module.prefix) === key,
+    );
+  }
+
+  getToolsForDomain(input: string): AnyToolDefinition[] {
+    const module = this.findDomain(input);
+    if (!module) return [];
+    return module.tools.slice().sort((a, b) => compareText(a.name, b.name));
+  }
+
+  getValidDomainNames(): string[] {
+    return this.modules
+      .map((module) => moduleDomainName(module))
+      .sort(compareText);
   }
 
   countTools(): number {
     return this.registeredNames.size;
   }
 
-  connectToServer(server: McpServer): void {
-    for (const tool of this.getTools()) {
-      server.registerTool(
-        tool.name,
-        {
-          description: tool.description,
-          inputSchema: z.object(tool.inputSchema),
-        },
-        async (args) => {
-          const startTime = Date.now();
-          Logger.trace(`→ ${tool.name}`, redactArgs(args));
+  private getMetaTools(): AnyToolDefinition[] {
+    if (this.metaTools) return this.metaTools;
+    const context: MetaToolContext = {
+      getModules: () => this.getModules(),
+      findTool: (name) => this.findTool(name),
+      findDomain: (input) => this.findDomain(input),
+      getToolsForDomain: (input) => this.getToolsForDomain(input),
+      getValidDomainNames: () => this.getValidDomainNames(),
+      runTool: (tool, args) => this.runTool(tool, args),
+    };
+    this.metaTools = createMetaTools(context);
+    return this.metaTools;
+  }
 
-          try {
-            const result = await tool.handler(args);
-            Logger.trace(`← ${tool.name} OK (${Date.now() - startTime} ms)`);
-            return toMcpResponse(result);
-          } catch (error) {
-            const message = redactText(
-              error instanceof Error ? error.message : String(error),
-            );
-            Logger.warning(`← ${tool.name} FAILED (${Date.now() - startTime} ms): ${message}`);
-            const modelMessage =
-              error && typeof error === "object" && "toModelMessage" in error
-                ? (error as { toModelMessage(): string }).toModelMessage()
-                : `Unexpected error in '${tool.name}': ${message}`;
-            return toMcpResponse(redactText(modelMessage), true);
-          }
-        },
+  private registerToolOnServer(server: McpServer, tool: AnyToolDefinition): void {
+    server.registerTool(
+      tool.name,
+      {
+        description: tool.description,
+        inputSchema: getToolStandardSchema(tool),
+      },
+      async (args) => this.runTool(tool, args as Record<string, unknown>),
+    );
+  }
+
+  connectToServer(server: McpServer): void {
+    const metaTools = this.getMetaTools();
+    if (envConfig.MCP_MODE === "compact") {
+      const sorted = metaTools.slice().sort((a, b) => compareText(a.name, b.name));
+      for (const tool of sorted) {
+        this.registerToolOnServer(server, tool);
+      }
+      return;
+    }
+
+    const readOutput = metaTools.find((tool) => tool.name === "read_output");
+    const registered = [
+      ...this.getTools(),
+      ...(readOutput ? [readOutput] : []),
+    ].sort((a, b) => compareText(a.name, b.name));
+    for (const tool of registered) {
+      this.registerToolOnServer(server, tool);
+    }
+  }
+
+  async runTool(
+    tool: AnyToolDefinition,
+    args: Record<string, unknown>,
+  ): Promise<CallToolResult> {
+    const startTime = Date.now();
+    Logger.trace(`→ ${tool.name}`, redactArgs(args));
+
+    try {
+      const result = await tool.handler(args);
+      Logger.trace(`← ${tool.name} OK (${Date.now() - startTime} ms)`);
+      return formatCallToolResult(result);
+    } catch (error) {
+      const message = redactText(
+        error instanceof Error ? error.message : String(error),
       );
+      Logger.warning(`← ${tool.name} FAILED (${Date.now() - startTime} ms): ${message}`);
+      const modelMessage =
+        error && typeof error === "object" && "toModelMessage" in error
+          ? (error as { toModelMessage(): string }).toModelMessage()
+          : `Unexpected error in '${tool.name}': ${message}`;
+      return formatCallToolResult(redactText(modelMessage), true);
     }
   }
 }
 
 
 export function toMcpResponse(value: unknown, isError = false): CallToolResult {
-  if (!isError && isMcpBinaryResult(value)) {
-    return {
-      content: [
-        {
-          type: "resource",
-          resource: {
-            uri: value.uri ?? `urn:packet-tools:report:${createHash("sha256").update(value.data).digest("hex")}`,
-            mimeType: value.mimeType,
-            blob: value.data.toString("base64"),
-          },
-        },
-      ],
-    };
-  }
-
-  const text =
-    typeof value === "string" ? value : JSON.stringify(value ?? null, null, 2);
-
-  return {
-    content: [{ type: "text" as const, text }],
-    ...(isError ? { isError: true } : {}),
-  };
+  return formatCallToolResult(value, isError);
 }
 
 

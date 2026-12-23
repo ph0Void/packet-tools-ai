@@ -178,6 +178,7 @@ function startInstance(name, extraEnv, args) {
   const child = spawn(process.execPath, [entrypoint, ...args], {
     env: {
       ...process.env,
+      MCP_MODE: "full",
       MCP_BRIDGE_ENABLED: "false",
       MCP_BRIDGE_HOST: "127.0.0.1",
       MCP_BRIDGE_PORT: "",
@@ -293,11 +294,20 @@ async function checkStreamableInstance(port) {
   });
   check("POST /mcp tools/list responde 200", list.status === 200, `status ${list.status}`);
   const tools = parseRpcResponse(list)?.result?.tools ?? [];
-  check("tools/list devuelve las 177 herramientas", tools.length === 177, `${tools.length}`);
+  check("tools/list devuelve las 178 herramientas", tools.length === 178, `${tools.length}`);
+  const toolNames = tools.map((tool) => tool.name);
+  const sortedToolNames = toolNames.slice().sort();
+  check(
+    "tools/list está ordenado alfabéticamente",
+    toolNames.every((name, index) => name === sortedToolNames[index]),
+    toolNames.find((name, index) => name !== sortedToolNames[index]),
+  );
+  check("tools/list incluye read_output", toolNames.includes("read_output"));
 
   const domains = new Map();
   const orphans = [];
   for (const tool of tools) {
+    if (tool.name === "read_output") continue;
     const prefix = PREFIXES.find((candidate) => tool.name.startsWith(candidate));
     if (!prefix) {
       orphans.push(tool.name);
@@ -359,7 +369,7 @@ async function checkStreamableInstance(port) {
     Boolean(savedConnectionId) &&
       !savedConnection.includes("secreto-http") &&
       !savedConnection.includes("enable-http") &&
-      savedConnection.includes('"hasPassword": true'),
+      savedConnection.includes('"hasPassword":true'),
     savedConnection.slice(0, 200),
   );
 
@@ -402,7 +412,7 @@ async function checkStreamableInstance(port) {
     check(
       "connections_set_default marca el perfil",
       defaultResponse.status === 200 &&
-        (parseRpcResponse(defaultResponse)?.result?.content?.[0]?.text ?? "").includes('"isDefault": true'),
+        (parseRpcResponse(defaultResponse)?.result?.content?.[0]?.text ?? "").includes('"isDefault":true'),
       defaultResponse.text.slice(0, 160),
     );
 
@@ -439,7 +449,7 @@ async function checkStreamableInstance(port) {
       parseRpcResponse(updateWithoutSecret)?.result?.content?.[0]?.text ?? "";
     check(
       "connections_save conserva la contraseña si se omite",
-      updateText.includes('"hasPassword": true') && updateText.includes('"port": 2'),
+      updateText.includes('"hasPassword":true') && updateText.includes('"port":2'),
       updateText.slice(0, 200),
     );
 
@@ -460,9 +470,9 @@ async function checkStreamableInstance(port) {
       parseRpcResponse(clearSecret)?.result?.content?.[0]?.text ?? "";
     check(
       "connections_save borra los secretos con null",
-      clearText.includes('"hasPassword": false') &&
-        clearText.includes('"hasPrivateKey": false') &&
-        clearText.includes('"hasEnablePassword": false'),
+      clearText.includes('"hasPassword":false') &&
+        clearText.includes('"hasPrivateKey":false') &&
+        clearText.includes('"hasEnablePassword":false'),
       clearText.slice(0, 220),
     );
 
@@ -500,8 +510,8 @@ async function checkStreamableInstance(port) {
     check(
       "connections_delete elimina el perfil y promociona otro default",
       deleteResponse.status === 200 &&
-        deleteText.includes('"deleted": true') &&
-        deleteText.includes('"promotedDefault": "perfil-http-2"'),
+        deleteText.includes('"deleted":true') &&
+        deleteText.includes('"promotedDefault":"perfil-http-2"'),
       deleteText.slice(0, 200),
     );
 
@@ -693,8 +703,8 @@ async function checkStreamableInstance(port) {
     check(
       "connections_test sondea una plataforma EVE-NG/PNetLab",
       eveTestResponse.status === 200 &&
-        eveTestText.includes('"platform": "EVE_NG"') &&
-        eveTestText.includes('"port": 1') &&
+        eveTestText.includes('"platform":"EVE_NG"') &&
+        eveTestText.includes('"port":1') &&
         !eveTestText.includes("eve-secreto"),
       eveTestText.slice(0, 220),
     );
@@ -856,8 +866,8 @@ async function checkStreamableInstance(port) {
     check(
       "connections_test detecta un puerto serie inexistente",
       serialTestResponse.status === 200 &&
-        serialTestText.includes('"success": false') &&
-        serialTestText.includes('"available": false'),
+        serialTestText.includes('"success":false') &&
+        serialTestText.includes('"available":false'),
       serialTestText.slice(0, 200),
     );
 
@@ -889,7 +899,7 @@ async function checkStreamableInstance(port) {
   check(
     "connections_packet_tracer_configure guarda y pide reinicio",
     ptConfigureResponse.status === 200 &&
-      ptConfigureText.includes('"restartRequired": true') &&
+      ptConfigureText.includes('"restartRequired":true') &&
       !ptConfigureText.includes("secreto-packet-tracer"),
     ptConfigureText.slice(0, 200),
   );
@@ -905,14 +915,14 @@ async function checkStreamableInstance(port) {
   check(
     "connections_packet_tracer_status muestra el secreto como configurado, no su valor",
     ptStatusResponse.status === 200 &&
-      ptStatusText.includes('"extensionSecretSet": true') &&
+      ptStatusText.includes('"extensionSecretSet":true') &&
       !ptStatusText.includes("secreto-packet-tracer"),
     ptStatusText.slice(0, 200),
   );
   check(
     "connections_packet_tracer_status detecta el cambio no aplicado",
-    ptStatusText.includes('"applied": false') &&
-      ptStatusText.includes('"restartRequired": true'),
+    ptStatusText.includes('"applied":false') &&
+      ptStatusText.includes('"restartRequired":true'),
     ptStatusText.slice(0, 200),
   );
 

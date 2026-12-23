@@ -99,3 +99,5 @@ website/*
 # E2E / TOOLING
 .playwright-cli/
 
+# web page
+web-packet-tools/

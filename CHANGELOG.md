@@ -2,6 +2,42 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.4.2
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.2.
+
+### Agent and chat
+
+- **Provider errors surfaced and redacted**: unwraps AI SDK `RetryError`/`APICallError` (`lastError`, `responseBody`, `data`, OpenRouter `metadata.raw`/`previous_errors`) and shows the real HTTP status and provider detail in the chat, SSE and logs (e.g. `HTTP 503 ... Detalle: Nvidia: ...; Google AI Studio (429): ...`); secrets (`sk-*`, `Bearer`, API keys, URL credentials/query tokens) are redacted before reaching SSE, the database or logs, including sub-agent failures and MCP approval summaries.
+- **Large-context hardening**: history is trimmed per role and capped by `AGENT_CONTEXT_TOKENS` and the model window; retries no longer include later messages; `prepareStep` prunes old tool calls/results when approaching the model window; failed turns without text persist the durable cut notice so retry is available after reload; AI SDK step-count exhaustion is reported as `budget_exhausted` ("Continue task"); fallback to a configured backup model now also triggers on `CONTEXT_LENGTH`.
+- **Usage and agent fixes**: fixed `contextTokens` double-counting cached/reasoning tokens; fixed token estimates blowing up on image buffers; fixed skills/knowledge authorship (`ctx.id`); fixed PT tool policies/scope and `USER` toolset; `configure_device` detects a missing console before asking approval; `knowledge_specialist` enforces role/HITL for ingestion; nested timeouts/aborts are classified correctly; GNS3 auto-layout defaults no longer produce `NaN`; agent logs show the real model label.
+- **Chat UI**: added Copy on user questions, Retry on completed assistant responses, and fixed retry/re-send of persisted attachments (uses `attachmentId` instead of an empty `fileUrl`). Responses that ended early keep their retry bar and Copy button.
+
+### MCP and model providers
+
+- **Agent administration**: the system admin specialist can list/create/update/delete/test/sync MCP servers (JSON or fields, automatic tool sync, STDIO restricted to ADMIN with `MCP_ALLOW_STDIO`) and list/create/update/delete model providers (encrypted API keys/headers, single default, role checks and audit logs); these tools are blocked in cron turns.
+- **Automatic UI refresh**: backend emits Socket.IO `mcp:changed` and `models:changed` events; the chat model selector, MCP selector, `@mcp:` autocomplete, MCP dashboard and model configuration reload without a full page reload (Electron-safe).
+- **MCP form and stdio languages**: the description field is now a multi-line textarea; stdio documentation, UI hints and agent prompts state that any installed executable/language works (`python`, `py`, `uv`, `uvx`, `node`, `npx`, `java`, etc.); added an end-to-end Python stdio MCP test.
+
+## v1.4.1
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.1.
+
+- **Preferred Packet Tracer bridge port with fallback**: `MCP_BRIDGE_PORT` / the saved bridge setting (default 7532) is now a preferred port. If it is busy, the MCP tries subsequent free ports within a bounded range (skipping the MCP HTTP port when HTTP transport is active) and listens on the first free one instead of crashing with `EADDRINUSE`; the other domains keep working. Startup warns about the busy preference and prints the actual URL, and `packet_tracer_connection_status` / `connections_packet_tracer_status` expose it as `bridge.url` with `appliedConfig.boundPort` (`appliedConfig.port` remains the preferred port). `connections_packet_tracer_configure` still sets the preferred port, and the extension (v1.1.0+) must point at the actual URL.
+- **Docs and verification**: bridge section, env reference, troubleshooting rows, agent notes and website copy updated for the preferred port and automatic fallback.
+
+## v1.4.0
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.0.
+
+### MCP (`@packet-tools-ai/mcp`)
+
+- **Compact mode is now the default**: 177 tools across 11 domains (packet_tracer 45, gns3 35, labs 39, containerlab 28, serial 5, telnet 3, ssh 3, plan 4, report 1, skills 5, connections 9). With no env or flags, `tools/list` exposes only 4 meta-tools (`execute_tool`, `get_tool_schema`, `list_tools`, `read_output`), about 900 tokens instead of ~33k in full mode, so clients discover and call tools on demand. `--full` / `MCP_MODE=full` / `MCP_MODE=native` opts into full mode (177 domain tools plus `read_output` = 178); `--compact` / `MCP_MODE=compact` remain accepted. Flags override env, the last flag wins, and an invalid `MCP_MODE` warns and falls back to compact. The default startup log ends with `(compact mode: 4 meta-tools exposed)`.
+- **Domain filter**: `--domains <csv>` / `MCP_DOMAINS` restricts the exposed domains by prefix or module id, in both modes and over stdio and HTTP (`/mcp`, `/sse`); unknown names fail fast.
+- **Output middleware and `read_output`**: non-binary outputs above `MCP_OUTPUT_TRUNCATE_CHARS` (8000) are saved (up to the `MCP_MAX_OUTPUT_CHARS` hard cap) to a temp artifact (0700 dir / 0600 file, 24 h TTL, 50-file cap, strict id validation, cleanup on SIGINT/SIGTERM) and the model gets a header plus head/tail with instructions to keep reading. `read_output` paginates and greps in both modes, with `startChar` for long single-line output; `MCP_MAX_OUTPUT_CHARS` (20000) caps stored artifact content and thus readable output, and binary report resources are untouched. Removed the old pre-truncations in commandEngine/containerlab/labs.
+- **Determinism and prompt caching**: `tools/list` is sorted by name, JSON Schema keys are sorted recursively, schemas are reused across stdio and per-request HTTP builds, descriptions and `instructions` are static (no bridge-port interpolation) and stale names were fixed to `plan_execute`, `skills_list` and `skills_read`; JSON output is compact to save tokens.
+- **Docs and verification**: ES/EN root README, MCP README, `.example.env`, `turbo.json` and agent notes updated for the compact default and `--full` opt-out; the report client verification now expects 178 listed tools.
+
 ## v1.3.13
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.3.13.

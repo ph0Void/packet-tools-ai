@@ -30,7 +30,7 @@ const DESCRIPCIONES = {
   knowledge:
     "Base de conocimiento y documentación: RAG interno, documentos de fabricante y búsqueda en internet cuando la base local no basta.",
   systemAdmin:
-    "Administración de la propia plataforma: skills (crear, editar, listar y eliminar playbooks), tareas programadas (cronjobs), conexiones/dispositivos, configuración global y contadores del sistema.",
+    "Administración de la propia plataforma: skills (crear, editar, listar y eliminar playbooks), tareas programadas (cronjobs), conexiones/dispositivos, servidores MCP, proveedores de modelos (LLM/embeddings), configuración global y contadores del sistema.",
   report:
     "Informes descargables (PDF/DOCX): redacta el documento en Markdown, investiga la red antes de escribirlo y lo entrega como tarjeta en el chat.",
 } as const;

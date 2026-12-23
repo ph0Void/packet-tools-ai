@@ -53,11 +53,18 @@ import {
   desenlaceAprobacionDesdeSalida,
   resolverMcpServerIdsEfectivos,
 } from "@/component/chat/card/toolOutput";
+import { adjuntoParaEnvio } from "@/component/chat/adjuntos";
 import { useAuthStore } from "@/store/authStore";
 import { useChatStore } from "@/store/chatStore";
 import { useTerminalStore } from "@/store/terminal.store";
 import type { LineasTailTerminal } from "@/store/terminal.store";
 import { toast } from "sonner";
+import { getSocket } from "@/hooks/useCiscoSocket";
+import {
+  DATA_EVENTS,
+  emitDataEvent,
+  subscribeDataEvent,
+} from "@/lib/dataEvents";
 import { notifyError } from "@/lib/notify";
 import { playSound } from "@/lib/sounds/playSound";
 import { useRouter } from "next/navigation";
@@ -388,6 +395,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const t = useT();
   const [loadingChats, setLoadingChats] = useState(true);
   const [models, setModels] = useState<ModelOption[]>([]);
+  const [modelsSyncKey, setModelsSyncKey] = useState(0);
 
   const [chatsCursor, setChatsCursor] = useState<string | null>(null);
 
@@ -856,6 +864,36 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     };
   }, [mounted, refreshChats]);
 
+  // El backend avisa por socket `models:changed`/`mcp:changed`; se traducen a
+  // eventos DOM del cliente para que cualquier vista suscrita se refresque sin
+  // recargar la página (Electron). Al reconectar se emiten ambos para ponerse
+  // al día de lo que haya cambiado durante la desconexión.
+  useEffect(() => {
+    const socket = getSocket();
+    const onModelsChanged = () => emitDataEvent(DATA_EVENTS.models);
+    const onMcpChanged = () => emitDataEvent(DATA_EVENTS.mcp);
+    const onConnect = () => {
+      emitDataEvent(DATA_EVENTS.models);
+      emitDataEvent(DATA_EVENTS.mcp);
+    };
+    socket.on("models:changed", onModelsChanged);
+    socket.on("mcp:changed", onMcpChanged);
+    socket.on("connect", onConnect);
+    return () => {
+      socket.off("models:changed", onModelsChanged);
+      socket.off("mcp:changed", onMcpChanged);
+      socket.off("connect", onConnect);
+    };
+  }, []);
+
+  useEffect(
+    () =>
+      subscribeDataEvent(DATA_EVENTS.models, () =>
+        setModelsSyncKey((clave) => clave + 1),
+      ),
+    [],
+  );
+
   useEffect(() => {
     if (!mounted) return;
     let cancelled = false;
@@ -909,7 +947,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [mounted]);
+  }, [mounted, modelsSyncKey]);
 
   const selectChat = useCallback(
     (id: string) => {
@@ -1784,12 +1822,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               : {}),
             ...(attachments.length > 0
               ? {
-                attachments: attachments.map((a) => ({
-                  fileName: a.fileName,
-                  fileType: a.fileType,
-                  ...(a.mimeType ? { mimeType: a.mimeType } : {}),
-                  ...(a.fileUrl ? { fileUrl: a.fileUrl } : {}),
-                })),
+                attachments: attachments.map(adjuntoParaEnvio),
               }
               : {}),
           },

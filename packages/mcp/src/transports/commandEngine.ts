@@ -260,12 +260,6 @@ export function sanitizeOutput(text: string): string {
     .trim();
 }
 
-export function truncateOutput(text: string): string {
-  const max = envConfig.MCP_MAX_OUTPUT_CHARS;
-  if (text.length <= max) return text;
-  return `${text.slice(0, max)}\n\n[...output truncated: ${text.length - max} characters omitted. Use a more specific command to see the rest.]`;
-}
-
 export async function runCommands(
   transport: DeviceTransport,
   commands: string[],
@@ -369,7 +363,7 @@ export async function runCommands(
     .join("");
 
   return {
-    output: truncateOutput(output),
+    output,
     prompt: finalPrompt,
     vendorId: profile.id,
     vendorLabel: profile.label,

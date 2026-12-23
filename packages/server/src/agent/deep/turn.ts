@@ -9,6 +9,7 @@ import {
   mcpDeAlias,
 } from "./mcpTurn";
 import { envConfig } from "@/config/EnvConfig";
+import { formatLlmErrorForUser, redactarSecretos } from "@/llm/errors";
 import { estimateCostUsd, normalizeUsage } from "@/llm/usage";
 import type { ModelRef } from "@/llm/types";
 import { redactarEntradaTool } from "../ai/redact";
@@ -68,7 +69,7 @@ export type AgentEvent =
       status: "completed" | "rejected" | "error";
     }
   | { type: "usage"; usage: AgentUsage }
-  | { type: "error"; message: string; code?: string };
+  | { type: "error"; message: string; code?: string; cause?: unknown };
 
 export interface TurnStream {
   stream: AsyncIterable<AgentEvent>;
@@ -117,12 +118,9 @@ export type ProviderUsage = {
 };
 
 function contextSize(usage: ProviderUsage | undefined): number {
-  const inputTokens = usage?.inputTokens ?? 0;
-  const outputTokens = usage?.outputTokens ?? 0;
-  const cacheRead = usage?.inputTokenDetails?.cacheReadTokens ?? 0;
-  const cacheWrite = usage?.inputTokenDetails?.cacheWriteTokens ?? 0;
-  const reasoning = usage?.outputTokenDetails?.reasoningTokens ?? 0;
-  return inputTokens + outputTokens + reasoning + cacheRead + cacheWrite;
+  // `inputTokens`/`outputTokens` de AI SDK ya son totales (incluyen cache read/write
+  // y reasoning respectivamente): sumar esos details los contaría dos veces.
+  return tokenDeUso(usage?.inputTokens) + tokenDeUso(usage?.outputTokens);
 }
 
 /**
@@ -301,6 +299,9 @@ export async function createTurnStream(
     let lastStepUsage: ProviderUsage | undefined;
     let acumuladoUso: ProviderUsage | undefined;
     let usoEmitido: AgentUsage | null = null;
+    let pasos = 0;
+    let ultimoFinishReason: string | undefined;
+    let propusoOpciones = false;
     const usoDePaso = (paso: ProviderUsage | undefined): AgentUsage =>
       mantenerUsoMonotonico(
         usoEmitido,
@@ -337,6 +338,7 @@ export async function createTurnStream(
             if (part.text) yield { type: "reasoning", content: part.text };
             break;
           case "tool-call":
+            if (part.toolName === "propose_options") propusoOpciones = true;
             yield {
               type: "tool_start",
               id: part.toolCallId,
@@ -374,6 +376,9 @@ export async function createTurnStream(
             );
             break;
           case "finish-step": {
+            pasos += 1;
+            ultimoFinishReason =
+              typeof part.finishReason === "string" ? part.finishReason : undefined;
             lastStepUsage = part.usage;
             acumuladoUso = acumularUsoPaso(acumuladoUso, part.usage);
             const uso = usoDePaso(part.usage);
@@ -399,11 +404,18 @@ export async function createTurnStream(
             );
             break;
           case "error": {
-            const message =
-              part.error instanceof Error
-                ? part.error.message
-                : String(part.error ?? "Error del proveedor");
-            yield { type: "error", message };
+            if (part.error instanceof Error) {
+              yield {
+                type: "error",
+                message: formatLlmErrorForUser(part.error),
+                cause: part.error,
+              };
+            } else {
+              yield {
+                type: "error",
+                message: redactarSecretos(String(part.error ?? "Error del proveedor")),
+              };
+            }
             break;
           }
           default:
@@ -429,6 +441,21 @@ export async function createTurnStream(
       if (lastUsage && !mismoUso(usoEmitido, lastUsage)) {
         yield { type: "usage", usage: lastUsage };
       }
+      // `stopWhen: isStepCount(...)` de AI SDK cierra el stream sin lanzar error; si el
+      // último paso terminó pidiendo tools y se agotó el presupuesto, se convierte en
+      // error de presupuesto para que `turnoStream` persista el aviso y ofrezca continuar.
+      if (
+        ultimoFinishReason === "tool-calls" &&
+        pasos >= envConfig.AGENT_SPECIALIST_MODEL_LIMIT &&
+        !propusoOpciones
+      ) {
+        yield {
+          type: "error",
+          message:
+            "Recursion limit reached: el agente agotó el presupuesto de pasos del turno.",
+          code: "budget_exhausted",
+        };
+      }
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -452,7 +479,7 @@ export async function invokeTurn(args: TurnStreamArgs): Promise<{
   for await (const event of turn.stream) {
     if (event.type === "text") text += event.content;
     if (event.type === "usage") usage = event.usage;
-    if (event.type === "error") throw new Error(event.message);
+    if (event.type === "error") throw new Error(event.message, { cause: event.cause });
   }
   return { text, usage };
 }

@@ -17,7 +17,7 @@ import {
 } from "./loader";
 
 interface SkillTurn {
-  userId: string;
+  id: string;
   username: string;
   role: string;
 }
@@ -73,7 +73,8 @@ async function auditarSkill(params: {
         level: "ADMIN_ACTION",
         title: `${params.accion} skill → ${params.objetivo}`,
 
-        userId: ctx?.userId ?? null,
+        // RequestContext identifica al usuario como `id` (no `userId`).
+        userId: ctx?.id ?? null,
         content:
           `actor=${ctx?.username ?? "system"} (${ctx?.role ?? "?"}) ` +
           `resultado=${params.resultado}` +
@@ -207,7 +208,7 @@ const createSkillTool = tool(
         title: args.title,
         description: args.description ?? null,
         content: args.content,
-        createdById: ctx.userId,
+        createdById: ctx.id,
       });
 
       invalidateSkillsCache();
@@ -340,7 +341,7 @@ const createKnowledgeDocumentTool = tool(
           description: args.description ?? null,
           content: args.content,
           type: "DATA",
-          createdById: ctx.userId,
+          createdById: ctx.id,
         },
         select: { id: true, title: true, updatedAt: true },
       });

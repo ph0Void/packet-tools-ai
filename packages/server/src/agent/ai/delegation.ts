@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ToolCallRepairFunction, ToolSet } from "ai";
 import { tool } from "@/agent/tools/defineTool";
+import { redactarSecretos } from "@/llm/errors";
 import type { SpecialistAgent } from "./specialists";
 
 /**
@@ -498,7 +499,9 @@ export function createTaskTool(specialists: readonly SpecialistAgent[]) {
         });
         return result.text?.trim() || "El especialista no devolvió texto.";
       } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
+        const detail = redactarSecretos(
+          error instanceof Error ? error.message : String(error),
+        );
         return `[SUBAGENTE_FALLIDO] ${specialist.definition.name}: ${detail}\nNo es un error del turno: informa del resultado obtenido y de este fallo concreto.`;
       }
     },

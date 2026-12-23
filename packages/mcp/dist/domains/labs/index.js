@@ -402,7 +402,7 @@ const tools = [
                 node: { id: node.id, name: node.name },
                 console: target,
                 commands,
-                output: outputs.join("\n").slice(0, EnvConfig_1.envConfig.MCP_MAX_OUTPUT_CHARS),
+                output: outputs.join("\n"),
             };
         },
     }),

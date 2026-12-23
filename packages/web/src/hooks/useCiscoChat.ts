@@ -760,6 +760,7 @@ export interface StreamChatPayload {
     fileType: ChatAttachmentType;
     mimeType?: string;
     fileUrl?: string;
+    attachmentId?: string;
   }>;
 }
 

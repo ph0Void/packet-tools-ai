@@ -723,6 +723,7 @@ router.post(
         mensaje: {
           id: message.id,
           content: message.content,
+          createdAt: message.createdAt,
           attachments: message.attachments.map((adjunto) => ({
             fileName: adjunto.fileName,
             fileType: adjunto.fileType,
@@ -829,6 +830,7 @@ router.post(
         mensaje: {
           id: mensaje.id,
           content: mensaje.content,
+          createdAt: mensaje.createdAt,
           attachments: mensaje.attachments.map((adjunto) => ({
             fileName: adjunto.fileName,
             fileType: adjunto.fileType,

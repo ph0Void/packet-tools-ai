@@ -6,6 +6,7 @@ import { classifyCommands } from "@/agent/security/CommandClassifier";
 import { resolveVendorForConsole } from "@/agent/terminal/vendorResolver";
 import { getToolPolicy, type ToolPolicyEntry } from "@/agent/security/ToolPolicy";
 import { approvalBroker, type ApprovalDecision } from "@/agent/approval/ApprovalBroker";
+import { redactarEntradaTool } from "./redact";
 
 export const APPROVAL_MESSAGE_PREFIXES = {
   rejected: "[APROBACION_RECHAZADA]",
@@ -14,7 +15,7 @@ export const APPROVAL_MESSAGE_PREFIXES = {
   sessionProtected: "[SESION_PROTEGIDA]",
 } as const;
 
-const CLI_DIRECT_CONNECTION_TOOLS = new Set(["send_command"]);
+const CLI_DIRECT_CONNECTION_TOOLS = new Set(["send_command", "configure_device"]);
 
 const rejectionsByTool = new Map<string, number>();
 
@@ -139,7 +140,7 @@ export function buildSummary(
   if (policy.kind === "mcp") {
     // Una tool de terceros no tiene objetivo de red que mostrar: el resumen útil son sus
     // propios argumentos, acotados para que la tarjeta no se llene de JSON.
-    const crudo = JSON.stringify(args ?? {});
+    const crudo = JSON.stringify(redactarEntradaTool(args ?? {}));
     const detalle = crudo === "{}" ? "" : `: ${crudo.length > 120 ? `${crudo.slice(0, 120)}…` : crudo}`;
     return `${policy.label}${detalle}`;
   }

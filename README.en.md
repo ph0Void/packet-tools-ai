@@ -42,7 +42,7 @@ The command asks for the interface language first (**Español** / **English**), 
 | Option | What it does |
 | --- | --- |
 | **Web** | Installs `@packet-tools-ai/root` and [`@packet-tools-ai/app`](https://www.npmjs.com/package/@packet-tools-ai/app) globally (only the missing ones, in a single `npm install -g ...` call) and starts the full application (backend + frontend), opening the browser at the printed URL (`http://localhost:3090` or the next free port). |
-| **MCP** | Configures the MCP server in your coding agents: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code and Codex CLI. It ships 105 MCP tools grouped in 9 domains. |
+| **MCP** | Configures the MCP server in your coding agents: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code and Codex CLI. 177 tools in 11 domains; compact mode is the default (4 meta-tools, ~900 tokens vs ~33k), with `--full`/`MCP_MODE=full` to expose all 178. |
 | **Desktop** | Opens the [Releases](https://github.com/ph0Void/packet-tools-ai/releases) page to download the Windows installer; Linux is available as AppImage / `.deb`. |
 | **Update** | Runs the same flow as `packet-tools-ai update` (with confirmation): updates the root package and the installed web app. |
 | **Exit** | Closes the installer. |
@@ -85,7 +85,7 @@ There are four ways to install Packet Tools. Pick the one that fits what you nee
 ### Common requirements
 
 - **Node.js 22.12 or higher** (recommended LTS: 24) and **npm 10+**. Check with `node -v` and `npm -v`. AI SDK 7 is ESM-only and is loaded from CommonJS with `require(esm)`, which needs Node 22.12+.
-- **Preferred ports `7531` (API) and `3090` (frontend)**: in the web app and the desktop app, if a port is busy the launcher takes the next free one (the backend logs the change) and prints the real URL, which is opened in the browser. The same applies in development: `npm run dev`, `dev:web` and `dev:server` use `SERVER_PORT` and `PORT` from `.env`/the environment as preferred ports and take the next free one if busy. To pin one, export the variable or edit `.env`.
+- **Preferred ports `7531` (API) and `3090` (frontend)**: in the web app and the desktop app, if a port is busy the launcher takes the next free one (the backend logs the change) and prints the real URL, which is opened in the browser. The same applies in development: `npm run dev`, `dev:web` and `dev:server` use `SERVER_PORT` and `PORT` from `.env`/the environment as preferred ports and take the next free one if busy. The MCP Packet Tracer bridge port (`MCP_BRIDGE_PORT`, 7532) is preferred too: if busy it takes the next free one (skipping the MCP HTTP port when active) and logs the real URL. To pin a preferred port, export the variable or edit `.env`.
 - **~250 MB of disk** to cache the web app. The desktop installer does not need Node.js.
 - Internet connection the first time (packages are downloaded from npm).
 
@@ -191,12 +191,12 @@ Per-client details (Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code,
 ### Verify the installation
 
 ```bash
-packet-tools-ai --version                  # 1.3.13
+packet-tools-ai --version                  # 1.4.2
 curl http://localhost:7531/api/health      # {"success":true,...}
 ```
 
 - **Web**: the URL printed by the launcher (by default `http://localhost:3090`) should show the sign-in screen.
-- **MCP**: `npx -y @packet-tools-ai/mcp` should print `MCP server ready (stdio): 105 tools from 9 domains`.
+- **MCP**: `npx -y @packet-tools-ai/mcp` should print `MCP server ready (stdio): 177 tools from 11 domains. (compact mode: 4 meta-tools exposed)`; with `--full` the suffix is omitted.
 
 ### Troubleshooting
 
@@ -209,7 +209,7 @@ curl http://localhost:7531/api/health      # {"success":true,...}
 | `Packet Tools AI necesita Node >= 22.12` | Upgrade Node.js to 22.12+ (`node -v`) and run the command again. |
 | `npx` is slow on every run | Install globally (`npm i -g @packet-tools-ai/root` or `npm i -g @packet-tools-ai/app`) to avoid downloading each time. |
 | The agent does not detect the MCP server | Restart the agent after writing the configuration and check that `npx -y @packet-tools-ai/mcp` starts without errors. |
-| `packet_tracer_*` tools fail with `EADDRINUSE` on `7532` | Another MCP instance or the backend is holding the bridge. Close the other instance or set `MCP_BRIDGE_PORT`. |
+| `packet_tracer_*` tools do not connect on `7532` | The bridge port is preferred: if busy, the MCP tries subsequent free ports and listens on the first one (no `EADDRINUSE`), warning in the log. Check `packet_tracer_connection_status` and point the extension's MCP endpoint at the real `bridge.url`; set `MCP_BRIDGE_PORT` to change the preference. |
 | The Packet Tracer extension does not connect | The extension always points to `127.0.0.1:7531`. If the backend took another port, the integration is kept by the instance that did land on `7531` (usually the first one); there is no auto-detection. |
 
 ## Description
@@ -308,9 +308,11 @@ The agent is not a chatbot that only replies with text: it is a **console and si
   ```
 
 - The installer (`npx -y --package=@packet-tools-ai/root packet-tools-ai`, **MCP** option) configures it automatically in 8 clients: Claude Desktop, Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code and Codex CLI.
-- **105 tools across 9 domains** (`packet_tracer_*`, `gns3_*`, `connections_*`, `serial_*`, `telnet_*`, `ssh_*`, `plan_*`, `report_*`, `skills_*`) over the **stdio** transport.
-- The Packet Tracer integration requires the **extension v1.1.0 or higher**; the rest of the domains work without it. Details and per-client setup in [`packages/mcp/README.md`](./packages/mcp/README.md).
+- **177 tools across 11 domains** (`packet_tracer_*`, `gns3_*`, `labs_*`, `containerlab_*`, `connections_*`, `serial_*`, `telnet_*`, `ssh_*`, `plan_*`, `report_*`, `skills_*`) over the **stdio** transport; compact mode (the default) lists 4 meta-tools, while `full` lists 177 domain tools + `read_output` = 178.
+- The Packet Tracer integration requires the **extension v1.1.0 or higher**; the rest of the domains work without it. The bridge port (`MCP_BRIDGE_PORT`, 7532) is preferred: if busy, the MCP takes the next free port and warns in the log; point the extension's MCP endpoint at the actual URL, visible in `packet_tracer_connection_status` / `connections_packet_tracer_status` (`bridge.url`). Details in [`packages/mcp/README.md`](./packages/mcp/README.md).
 - Besides **stdio**, it also exposes a **remote HTTP** transport (`/mcp` Streamable HTTP and legacy `/sse`), intended for web clients such as **Gemini Apps** (public HTTPS URL via tunnel); details in [`packages/mcp/README.md`](./packages/mcp/README.md).
+- **Compact mode by default**: `tools/list` exposes only 4 meta-tools (`execute_tool`, `get_tool_schema`, `list_tools` and `read_output`) that discover and run tools on demand (~900 tokens vs ~33k in full mode). `--full` (or `MCP_MODE=full`/`native`) opts into full mode; `--compact`/`MCP_MODE=compact` remain accepted. `--domains` / `MCP_DOMAINS` filters domains in either mode.
+- **Large outputs**: above `MCP_OUTPUT_TRUNCATE_CHARS` (8000) they are saved to a temporary artifact up to `MCP_MAX_OUTPUT_CHARS` (20000) characters (in full when below the cap) and a header plus head/tail is returned with `read_output` for pagination or grep; that cap also limits what can be read back.
 
 ## Tech stack
 
@@ -479,7 +481,7 @@ All of them live in the root `.env` of the monorepo. Template: [`.example.env`](
 | Variable | Description | Default value |
 | --- | --- | --- |
 | `NAME` | Project name | `Packet Tools` |
-| `VERSION` | Visible version | `1.3.13` |
+| `VERSION` | Visible version | `1.4.2` |
 | `SERVER_PORT` | Preferred backend port (next free one if busy) | `7531` |
 | `PORT` | Preferred frontend port (takes the next free one if busy) | `3090` |
 | `CORS_ORIGINS` | Allowed origins besides the local ones (`localhost`/`127.0.0.1`/`::1`, any port) | `http://localhost:3090,http://localhost:7531` |
@@ -493,7 +495,7 @@ All of them live in the root `.env` of the monorepo. Template: [`.example.env`](
 | `DESKTOP_OBFUSCATE` | Compiles backend and frontend to V8 bytecode before packaging the installer | `true` |
 | `NEXT_PUBLIC_COOKIE_NAME` | Session cookie name | `packet-tools-cookie` |
 
-The `AGENT_*` variables (context, token, retry and timeout limits) and the `MCP_*` ones (remote HTTP transport) are optional and documented — commented out — in [`.example.env`](./.example.env).
+The `AGENT_*` variables (context, token, retry and timeout limits) and the `MCP_*` ones (remote HTTP transport, compact mode by default, domain filter and output truncation: `MCP_MODE`, `MCP_DOMAINS`, `MCP_OUTPUT_TRUNCATE_CHARS`, `MCP_OUTPUT_HEAD_CHARS`, `MCP_OUTPUT_TAIL_CHARS` and `MCP_MAX_OUTPUT_CHARS`) are optional and documented — commented out — in [`.example.env`](./.example.env). The `packet-tools-mcp` binary flags `--full`, `--compact` and `--domains` override the environment.
 
 ## Available scripts
 

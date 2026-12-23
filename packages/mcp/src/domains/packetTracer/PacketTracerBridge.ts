@@ -2,9 +2,9 @@
 import {
   awaitToolResult,
   forgetCall,
+  getBridgeState,
   requestTool,
 } from "./PacketTracerBridgeServer";
-import { envConfig } from "@/config/EnvConfig";
 import { Logger } from "@/utils/Logger";
 import {
   McpToolError,
@@ -74,7 +74,7 @@ class PacketTracerBridge {
 
   
   private get url(): string {
-    return `http://${envConfig.MCP_BRIDGE_HOST}:${envConfig.MCP_BRIDGE_PORT}`;
+    return getBridgeState().url;
   }
 
   
@@ -111,8 +111,8 @@ class PacketTracerBridge {
             "The command may still have been queued in the extension, so do NOT repeat it blindly: " +
               "check the state with a read (packet_tracer_get_network or packet_tracer_read_console). " +
               "If the console got blocked by a dialog, restart Packet Tracer. " +
-              `Also check that the extension is connected to the MCP bridge (${this.url}) ` +
-              `and that MCP_BRIDGE_PORT=${envConfig.MCP_BRIDGE_PORT} is the port it connects to.`,
+              "Also check that the extension is connected to the actual MCP bridge URL reported by " +
+              `packet_tracer_connection_status (${this.url}) and that its MCP endpoint matches that exact host and port.`,
           ),
         );
       }, timeoutMs);
