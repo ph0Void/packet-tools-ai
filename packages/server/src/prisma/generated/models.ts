@@ -10,6 +10,7 @@
  */
 export type * from './models/User.js'
 export type * from './models/Configuration.js'
+export type * from './models/AiProviderConnection.js'
 export type * from './models/ModelProvider.js'
 export type * from './models/Chat.js'
 export type * from './models/Message.js'

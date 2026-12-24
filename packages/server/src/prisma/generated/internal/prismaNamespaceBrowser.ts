@@ -53,6 +53,7 @@ export const AnyNull = runtime.AnyNull
 export const ModelName = {
   User: 'User',
   Configuration: 'Configuration',
+  AiProviderConnection: 'AiProviderConnection',
   ModelProvider: 'ModelProvider',
   Chat: 'Chat',
   Message: 'Message',
@@ -108,6 +109,21 @@ export const ConfigurationScalarFieldEnum = {
 export type ConfigurationScalarFieldEnum = (typeof ConfigurationScalarFieldEnum)[keyof typeof ConfigurationScalarFieldEnum]
 
 
+export const AiProviderConnectionScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  provider: 'provider',
+  baseUrl: 'baseUrl',
+  apiKey: 'apiKey',
+  apiKeyEncrypted: 'apiKeyEncrypted',
+  headers: 'headers',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AiProviderConnectionScalarFieldEnum = (typeof AiProviderConnectionScalarFieldEnum)[keyof typeof AiProviderConnectionScalarFieldEnum]
+
+
 export const ModelProviderScalarFieldEnum = {
   id: 'id',
   name: 'name',
@@ -130,7 +146,8 @@ export const ModelProviderScalarFieldEnum = {
   createdAt: 'createdAt',
   updatedAt: 'updatedAt',
   userPermission: 'userPermission',
-  configurationId: 'configurationId'
+  configurationId: 'configurationId',
+  connectionId: 'connectionId'
 } as const
 
 export type ModelProviderScalarFieldEnum = (typeof ModelProviderScalarFieldEnum)[keyof typeof ModelProviderScalarFieldEnum]

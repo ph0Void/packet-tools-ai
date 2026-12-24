@@ -52,6 +52,12 @@ export type User = Prisma.UserModel
  */
 export type Configuration = Prisma.ConfigurationModel
 /**
+ * Model AiProviderConnection
+ * Conexión de proveedor de IA: agrupa credenciales (URL base, API key, cabeceras) y
+ * tiene 1:N modelos (`ModelProvider`). Editar aquí actualiza a todos sus modelos.
+ */
+export type AiProviderConnection = Prisma.AiProviderConnectionModel
+/**
  * Model ModelProvider
  * 
  */

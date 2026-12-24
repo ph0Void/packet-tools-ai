@@ -1,6 +1,6 @@
 {
   "name": "@packet-tools/web",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "private": true,
   "description": "Frontend para Packet-Tools",
   "scripts": {

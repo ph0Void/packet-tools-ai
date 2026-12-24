@@ -9,12 +9,15 @@ import { listCatalogEntries } from "@/llm/catalog";
 import {
   PROTOCOLS,
   PROVIDER_REGISTRY,
-  normalizeBrand,
   normalizeProtocol,
-  registryEntry,
 } from "@/llm/registry";
 import { providerAllowsRole } from "@/llm/roles";
 import { toModelRef } from "@/llm/resolver";
+import {
+  hasConfiguredApiKey,
+  withConnectionCredentials,
+} from "@/llm/connections";
+import { DiscoveryError, discoverModels, resolveDiscoveryBaseUrl } from "@/llm/discovery";
 import { resolveProviderApiKey, resolveProviderHeaders } from "@/llm/secrets";
 import type { ProviderRecord } from "@/llm/types";
 import { embed, generateText } from "ai";
@@ -27,7 +30,6 @@ const router = Router();
 const input = z.object({ systemPrompt: z.string() });
 
 const TEST_TIMEOUT_MS = 15000;
-const DISCOVERY_TIMEOUT_MS = 10_000;
 const MASKED_API_KEY = "[configured]";
 function mapTestError(error: unknown, modelName: string): string {
   const err = error as any;
@@ -91,6 +93,8 @@ router.post("/models/test", authMiddleware, requireRoles(Role.ADMIN), async (req
     baseUrl: string | null;
     temperature: number;
     headers: unknown;
+    provider?: string;
+    connection?: unknown;
   } | null = null;
   if (!rawApiKey || rawApiKey === MASKED_API_KEY) {
     const id = typeof body.id === "string" ? body.id.trim() : "";
@@ -100,7 +104,7 @@ router.post("/models/test", authMiddleware, requireRoles(Role.ADMIN), async (req
         message: "Falta la API Key: envía una apiKey o el id de un proveedor guardado para reutilizar sus credenciales.",
       });
     }
-    stored = await prismaClient.modelProvider.findUnique({
+    const encontrado = await prismaClient.modelProvider.findUnique({
       where: { id },
       select: {
         apiKey: true,
@@ -108,9 +112,13 @@ router.post("/models/test", authMiddleware, requireRoles(Role.ADMIN), async (req
         baseUrl: true,
         temperature: true,
         headers: true,
+        provider: true,
+        connection: true,
       },
     });
-    if (!stored) return res.status(404).json({ success: false, message: "No se encontró el proveedor guardado con el id indicado." });
+    if (!encontrado) return res.status(404).json({ success: false, message: "No se encontró el proveedor guardado con el id indicado." });
+    // La conexión (si existe) es la fuente autoritativa de baseUrl/apiKey/cabeceras.
+    stored = withConnectionCredentials(encontrado);
   }
 
   let apiKey: string;
@@ -130,13 +138,23 @@ router.post("/models/test", authMiddleware, requireRoles(Role.ADMIN), async (req
       message: "No se pudieron descifrar las credenciales guardadas del proveedor.",
     });
   }
-  const baseUrl = typeof body.baseUrl === "string" && body.baseUrl.trim() ? body.baseUrl.trim() : stored?.baseUrl ?? undefined;
+  // Un modelo vinculado a una conexión usa la conexión como fuente autoritativa de
+  // provider/baseUrl/cabeceras (los valores del cuerpo se ignoran). La apiKey en claro del
+  // cuerpo, si llega sin la máscara, sigue sirviendo para probar una clave nueva. Las filas
+  // legacy sin conexión conservan el override del cuerpo tal cual.
+  const vinculado = Boolean(stored?.connection);
+  const proveedorEfectivo = vinculado ? stored?.provider ?? provider : provider;
+  const baseUrl = vinculado
+    ? stored?.baseUrl ?? undefined
+    : typeof body.baseUrl === "string" && body.baseUrl.trim()
+      ? body.baseUrl.trim()
+      : stored?.baseUrl ?? undefined;
   const temperature = typeof body.temperature === "number" ? body.temperature : stored?.temperature ?? 0.7;
 
   // Cabeceras: las guardadas (descifradas) y, si vienen, las del cuerpo. La máscara se ignora
   // para conservar la guardada. Nunca se devuelven en la respuesta.
   const bodyHeaders: Record<string, string> = {};
-  if (body.headers !== undefined && body.headers !== null) {
+  if (!vinculado && body.headers !== undefined && body.headers !== null) {
     if (typeof body.headers !== "object" || Array.isArray(body.headers)) {
       return res.status(400).json({
         success: false,
@@ -176,7 +194,7 @@ router.post("/models/test", authMiddleware, requireRoles(Role.ADMIN), async (req
     const probe = (async () => {
       if (typeModel === "EMBEDDING") {
         const embeddings = getModelEmbeddingProvider({
-          provider,
+          provider: proveedorEfectivo,
           model: modelName,
           apiKey,
           baseUrl,
@@ -186,7 +204,7 @@ router.post("/models/test", authMiddleware, requireRoles(Role.ADMIN), async (req
         await embed({ model: embeddings, value: "ping" });
       } else {
         const chat = getModelTextProvider({
-          provider,
+          provider: proveedorEfectivo,
           model: modelName,
           apiKey,
           baseUrl,
@@ -203,7 +221,7 @@ router.post("/models/test", authMiddleware, requireRoles(Role.ADMIN), async (req
     return res.json({
       success: true,
       message: `Conexión correcta (${latencyMs} ms).`,
-      data: { ok: true, latencyMs, provider, model: modelName },
+      data: { ok: true, latencyMs, provider: proveedorEfectivo, model: modelName },
     });
   } catch (error) {
 
@@ -250,8 +268,10 @@ router.get("/llm/models", authMiddleware, requireRoles(Role.ADMIN, Role.STAFF, R
         typeModel: TypeModel.CHAT,
       },
       orderBy: [{ isDefault: "desc" }, { priority: "desc" }, { createdAt: "desc" }],
+      include: { connection: true },
     });
     const data = models
+      .map((row) => withConnectionCredentials(row))
       .filter((row) => providerAllowsRole(row.userPermission, role))
       .map((row) => {
         const ref = toModelRef(row as unknown as ProviderRecord);
@@ -300,7 +320,7 @@ router.get(
   requireRoles(Role.ADMIN),
   async (req, res, next) => {
     try {
-      const row = await prismaClient.modelProvider.findUnique({
+      const encontrado = await prismaClient.modelProvider.findUnique({
         where: { id: String(req.params.id) },
         select: {
           provider: true,
@@ -308,8 +328,11 @@ router.get(
           apiKey: true,
           apiKeyEncrypted: true,
           headers: true,
+          connection: true,
         },
       });
+      // La conexión (si existe) aporta provider/baseUrl/credenciales/cabeceras.
+      const row = encontrado ? withConnectionCredentials(encontrado) : null;
       if (!row) {
         return res.status(404).json({
           success: false,
@@ -318,90 +341,46 @@ router.get(
         });
       }
 
-      const brand = normalizeBrand(row.provider);
-      const baseUrl = row.baseUrl?.trim() || registryEntry(brand).defaultBaseUrl;
-      if (!baseUrl) {
-        return res.status(400).json({
-          success: false,
-          message: "El proveedor no tiene baseUrl ni una URL por defecto para descubrir modelos.",
-          data: { models: [], discovered: false, error: "baseUrl ausente" },
-        });
-      }
-
-      let target: URL;
+      // URL efectiva con defaults por marca (OPENAI/GOOGLE/ANTHROPIC incluidos) y normalizada.
+      let baseUrl: string;
       try {
-        target = new URL(baseUrl);
-      } catch {
-        return res.status(400).json({
-          success: false,
-          message: "La baseUrl del proveedor no es una URL válida.",
-          data: { models: [], discovered: false, error: "baseUrl inválida" },
-        });
-      }
-      if (target.protocol !== "http:" && target.protocol !== "https:") {
-        return res.status(400).json({
-          success: false,
-          message: "La baseUrl del proveedor debe usar http o https.",
-          data: { models: [], discovered: false, error: "protocolo no permitido" },
-        });
+        baseUrl = resolveDiscoveryBaseUrl(row.provider, row.baseUrl);
+      } catch (error) {
+        if (error instanceof DiscoveryError) {
+          return res.status(400).json({
+            success: false,
+            message: error.message,
+            data: { models: [], discovered: false, error: error.message },
+          });
+        }
+        throw error;
       }
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), DISCOVERY_TIMEOUT_MS);
       try {
         // Dentro del try: una clave rotada o corrupta cae en el error controlado, no en un 500.
         const apiKey = resolveProviderApiKey(row);
-        const storedHeaders = resolveProviderHeaders(row.headers) ?? {};
-        const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/models`, {
-          headers: {
-            ...storedHeaders,
-            ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-          },
-          signal: controller.signal,
+        const storedHeaders = resolveProviderHeaders(row.headers) ?? undefined;
+        const { models } = await discoverModels({
+          provider: row.provider,
+          baseUrl,
+          apiKey,
+          headers: storedHeaders,
         });
-        if (!response.ok) {
-          return res.json({
-            success: true,
-            message: "Descubrimiento de modelos falló",
-            data: {
-              models: [],
-              discovered: false,
-              error: `El proveedor respondió HTTP ${response.status}.`,
-            },
-          });
-        }
-        const body = (await response.json()) as unknown;
-        const list = Array.isArray(body)
-          ? body
-          : Array.isArray((body as { data?: unknown }).data)
-            ? ((body as { data: unknown[] }).data)
-            : [];
-        const models = list
-          .map((item) =>
-            typeof item === "string"
-              ? item
-              : typeof (item as { id?: unknown }).id === "string"
-                ? ((item as { id: string }).id)
-                : null,
-          )
-          .filter((id): id is string => Boolean(id));
         return res.json({
           success: true,
           message: "Modelos descubiertos",
-          data: { models, discovered: true },
+          data: { models: models.map((model) => model.id), discovered: true },
         });
       } catch (error) {
         const message =
-          error instanceof Error && error.name === "AbortError"
-            ? "El descubrimiento excedió el tiempo de espera (10 s)."
+          error instanceof DiscoveryError
+            ? error.message
             : "No se pudo consultar el endpoint /models del proveedor.";
         return res.json({
           success: true,
           message: "Descubrimiento de modelos falló",
           data: { models: [], discovered: false, error: message },
         });
-      } finally {
-        clearTimeout(timer);
       }
     } catch (error) {
       next(error);
@@ -432,14 +411,16 @@ router.get("/available-models", authMiddleware, async (req, res, next) => {
         typeModel: TypeModel.CHAT,
       },
       orderBy: { createdAt: "desc" },
+      include: { connection: true },
     });
 
     // Proyección explícita: nunca `headers` ni `apiKeyEncrypted` a un usuario no ADMIN.
     const data = models
+      .map((row) => withConnectionCredentials(row))
       .filter((row) => providerAllowsRole(row.userPermission, role))
       .map((row) => {
         const ref = toModelRef(row as unknown as ProviderRecord);
-        const hasKey = Boolean(row.apiKeyEncrypted || row.apiKey);
+        const hasKey = hasConfiguredApiKey(row);
         return {
           id: row.id,
           name: row.name,

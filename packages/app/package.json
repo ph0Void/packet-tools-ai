@@ -1,6 +1,6 @@
 {
   "name": "@packet-tools-ai/app",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "Aplicación web completa de Packet Tools AI",
   "license": "MIT",
   "type": "module",

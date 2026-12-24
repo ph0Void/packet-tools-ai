@@ -144,6 +144,25 @@ model Configuration {
   modelProviders ModelProvider[]
 }
 
+/// Conexión de proveedor de IA: agrupa credenciales (URL base, API key, cabeceras) y
+/// tiene 1:N modelos (`ModelProvider`). Editar aquí actualiza a todos sus modelos.
+model AiProviderConnection {
+  id              String     @id @default(cuid())
+  name            String
+  provider        AiProvider @default(CUSTOM)
+  baseUrl         String?
+  /// Legacy en claro (solo compatibilidad); lo nuevo va en `apiKeyEncrypted`.
+  apiKey          String?
+  /// AES-256-GCM con formato `v1:...` (ver `src/llm/secrets.ts`).
+  apiKeyEncrypted String?
+  /// Valores cifrados con `encryptHeaderValues`.
+  headers         Json?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  models ModelProvider[]
+}
+
 model ModelProvider {
   id          String     @id @default(cuid())
   name        String
@@ -173,6 +192,11 @@ model ModelProvider {
 
   configuration   Configuration? @relation(fields: [configurationId], references: [id])
   configurationId String?
+
+  connection   AiProviderConnection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  connectionId String?
+
+  @@index([connectionId])
 }
 
 model Chat {

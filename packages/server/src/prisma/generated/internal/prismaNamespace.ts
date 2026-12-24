@@ -399,6 +399,7 @@ type FieldRefInputType<Model, FieldType> = Model extends never ? never : FieldRe
 export const ModelName = {
   User: 'User',
   Configuration: 'Configuration',
+  AiProviderConnection: 'AiProviderConnection',
   ModelProvider: 'ModelProvider',
   Chat: 'Chat',
   Message: 'Message',
@@ -432,7 +433,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "configuration" | "modelProvider" | "chat" | "message" | "attachment" | "knowledgeBase" | "skillBase" | "deviceProviders" | "topology" | "clientTopology" | "log" | "alert" | "configTemplate" | "cronJob" | "cronJobDevice" | "report" | "approvalRequest" | "mcpServer" | "mcpTool"
+    modelProps: "user" | "configuration" | "aiProviderConnection" | "modelProvider" | "chat" | "message" | "attachment" | "knowledgeBase" | "skillBase" | "deviceProviders" | "topology" | "clientTopology" | "log" | "alert" | "configTemplate" | "cronJob" | "cronJobDevice" | "report" | "approvalRequest" | "mcpServer" | "mcpTool"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -581,6 +582,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.ConfigurationCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.ConfigurationCountAggregateOutputType> | number
+        }
+      }
+    }
+    AiProviderConnection: {
+      payload: Prisma.$AiProviderConnectionPayload<ExtArgs>
+      fields: Prisma.AiProviderConnectionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.AiProviderConnectionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiProviderConnectionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.AiProviderConnectionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiProviderConnectionPayload>
+        }
+        findFirst: {
+          args: Prisma.AiProviderConnectionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiProviderConnectionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.AiProviderConnectionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiProviderConnectionPayload>
+        }
+        findMany: {
+          args: Prisma.AiProviderConnectionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiProviderConnectionPayload>[]
+        }
+        create: {
+          args: Prisma.AiProviderConnectionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiProviderConnectionPayload>
+        }
+        createMany: {
+          args: Prisma.AiProviderConnectionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.AiProviderConnectionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiProviderConnectionPayload>[]
+        }
+        delete: {
+          args: Prisma.AiProviderConnectionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiProviderConnectionPayload>
+        }
+        update: {
+          args: Prisma.AiProviderConnectionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiProviderConnectionPayload>
+        }
+        deleteMany: {
+          args: Prisma.AiProviderConnectionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.AiProviderConnectionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.AiProviderConnectionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiProviderConnectionPayload>[]
+        }
+        upsert: {
+          args: Prisma.AiProviderConnectionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiProviderConnectionPayload>
+        }
+        aggregate: {
+          args: Prisma.AiProviderConnectionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateAiProviderConnection>
+        }
+        groupBy: {
+          args: Prisma.AiProviderConnectionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AiProviderConnectionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.AiProviderConnectionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AiProviderConnectionCountAggregateOutputType> | number
         }
       }
     }
@@ -1974,6 +2049,21 @@ export const ConfigurationScalarFieldEnum = {
 export type ConfigurationScalarFieldEnum = (typeof ConfigurationScalarFieldEnum)[keyof typeof ConfigurationScalarFieldEnum]
 
 
+export const AiProviderConnectionScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  provider: 'provider',
+  baseUrl: 'baseUrl',
+  apiKey: 'apiKey',
+  apiKeyEncrypted: 'apiKeyEncrypted',
+  headers: 'headers',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AiProviderConnectionScalarFieldEnum = (typeof AiProviderConnectionScalarFieldEnum)[keyof typeof AiProviderConnectionScalarFieldEnum]
+
+
 export const ModelProviderScalarFieldEnum = {
   id: 'id',
   name: 'name',
@@ -1996,7 +2086,8 @@ export const ModelProviderScalarFieldEnum = {
   createdAt: 'createdAt',
   updatedAt: 'updatedAt',
   userPermission: 'userPermission',
-  configurationId: 'configurationId'
+  configurationId: 'configurationId',
+  connectionId: 'connectionId'
 } as const
 
 export type ModelProviderScalarFieldEnum = (typeof ModelProviderScalarFieldEnum)[keyof typeof ModelProviderScalarFieldEnum]
@@ -2391,6 +2482,20 @@ export type EnumAiProviderFieldRefInput<$PrismaModel> = FieldRefInputType<$Prism
 
 
 /**
+ * Reference to a field of type 'Json'
+ */
+export type JsonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Json'>
+    
+
+
+/**
+ * Reference to a field of type 'QueryMode'
+ */
+export type EnumQueryModeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'QueryMode'>
+    
+
+
+/**
  * Reference to a field of type 'TypeModel'
  */
 export type EnumTypeModelFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TypeModel'>
@@ -2408,20 +2513,6 @@ export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'In
  * Reference to a field of type 'Float'
  */
 export type FloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float'>
-    
-
-
-/**
- * Reference to a field of type 'Json'
- */
-export type JsonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Json'>
-    
-
-
-/**
- * Reference to a field of type 'QueryMode'
- */
-export type EnumQueryModeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'QueryMode'>
     
 
 
@@ -2647,6 +2738,7 @@ export type PrismaClientOptions = PrismaClientOptionsWithAccelerateUrl | PrismaC
 export type GlobalOmitConfig = {
   user?: Prisma.UserOmit
   configuration?: Prisma.ConfigurationOmit
+  aiProviderConnection?: Prisma.AiProviderConnectionOmit
   modelProvider?: Prisma.ModelProviderOmit
   chat?: Prisma.ChatOmit
   message?: Prisma.MessageOmit

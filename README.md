@@ -191,7 +191,7 @@ Detalle por cliente (Claude Code, Cursor, Windsurf, LM Studio, OpenCode, VS Code
 ### Verificar la instalación
 
 ```bash
-packet-tools-ai --version                  # 1.4.3
+packet-tools-ai --version                  # 1.4.4
 curl http://localhost:7531/api/health      # {"success":true,...}
 ```
 
@@ -230,7 +230,9 @@ El agente no es un chatbot que solo responde texto: es un **controlador de conso
 ### Múltiples proveedores de IA
 
 - **Proveedores soportados**: OpenAI, Google (Gemini), Anthropic, OpenRouter, Ollama, LM Studio y endpoints personalizados compatibles con la API de OpenAI.
-- Modelos de tipo **CHAT** y **EMBEDDING**, con temperatura, `baseUrl`, API key enmascarada, activación individual y permisos por rol (`userPermission`).
+- **Credenciales centralizadas por conexión**: una conexión (nombre, proveedor, `baseUrl`, API key y cabeceras cifradas) agrupa varios modelos; editar su API key o URL base actualiza automáticamente todos los modelos vinculados.
+- **Descubrimiento de modelos**: desde el servidor (OpenAI-compatible, Gemini y Anthropic) con búsqueda, selección en lote, tipo `CHAT`/`EMBEDDING` por modelo y alta masiva en la conexión; la tabla se agrupa por conexión.
+- Modelos de tipo **CHAT** y **EMBEDDING**, con temperatura, activación individual y permisos por rol (`userPermission`), y API key enmascarada.
 - Selector de modelo por conversación y fallback automático para modelos locales que devuelven streams vacíos.
 - Prompt global del sistema configurable por el `ADMIN`.
 
@@ -414,9 +416,10 @@ Los puertos preferidos se definen en el `.env` raíz (`PORT` y `SERVER_PORT`); s
 
 1. Entra al dashboard con `admin`.
 2. Ve a **Configuración** (`/dashboard/configuration`).
-3. Añade o edita un proveedor de modelos: elige el proveedor, el modelo, la `baseUrl` (para Ollama/LM Studio/custom) y la API key cuando corresponda.
-4. Actívalo y ajusta `userPermission` para decidir qué roles pueden usarlo.
-5. Para RAG, activa además un proveedor de tipo `EMBEDDING`.
+3. Pulsa **Añadir**: elige el proveedor, pon un nombre de conexión, la `baseUrl` (o deja la URL por defecto) y la API key cuando corresponda. Pulsa **Descubrir modelos**, filtra/selecciona los modelos (ajusta su tipo `CHAT`/`EMBEDDING` si hace falta) y guarda la conexión con todos ellos en lote.
+4. Edita la conexión para rotar la API key o cambiar la URL base una sola vez: se aplica a todos sus modelos. Desde la misma cabecera puedes añadir o quitar modelos individualmente.
+5. Activa los modelos y ajusta `userPermission` para decidir qué roles pueden usarlos.
+6. Para RAG, activa además un modelo de tipo `EMBEDDING`.
 
 ### 6. Conectar la extensión de Packet Tracer (opcional)
 
@@ -487,7 +490,7 @@ Todas viven en el `.env` de la raíz del monorepo. Plantilla: [`.example.env`](.
 | Variable                   | Descripción                                                                | Valor por defecto               |
 | -------------------------- | -------------------------------------------------------------------------- | ------------------------------- |
 | `NAME`                     | Nombre del proyecto                                                        | `Packet Tools`                  |
-| `VERSION`                  | Versión visible                                                            | `1.4.3`                          |
+| `VERSION`                  | Versión visible                                                            | `1.4.4`                          |
 | `SERVER_PORT`              | Puerto preferido del backend (siguiente libre si está ocupado)             | `7531`                          |
 | `PORT`                     | Puerto preferido del frontend (si está ocupado toma el siguiente libre)    | `3090`                          |
 | `CORS_ORIGINS`             | Orígenes permitidos además de los locales (`localhost`/`127.0.0.1`/`::1`, cualquier puerto) | `http://localhost:3090,http://localhost:7531` |

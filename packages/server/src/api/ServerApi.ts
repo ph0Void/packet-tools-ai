@@ -10,6 +10,7 @@ import dataRouter from "./router/DataRouter";
 import skillsRouter from "./router/SkillsRouter";
 import mcpRouter from "./router/McpRouter";
 import configRouter from "./router/ConfigRouter";
+import aiProvidersRouter from "./router/AiProvidersRouter";
 import jobsRouter from "./router/JobsRouter";
 import logsRouter from "./router/LogsRouter";
 import terminalRouter from "./router/TerminalRouter";
@@ -33,6 +34,7 @@ export function createServerApi() {
   api.use("/skills", skillsRouter);
   api.use("/mcp", mcpRouter);
   api.use("/config", configRouter);
+  api.use("/ai-providers", aiProvidersRouter);
   api.use("/jobs", jobsRouter);
   api.use("/logs", logsRouter);
   api.use("/terminal", terminalRouter);
