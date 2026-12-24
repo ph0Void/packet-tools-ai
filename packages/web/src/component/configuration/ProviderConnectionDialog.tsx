@@ -382,199 +382,204 @@ export default function ProviderConnectionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-12">
           <DialogTitle>{titulo}</DialogTitle>
           <DialogDescription>{descripcion}</DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleGuardar} className="space-y-4 py-2">
-          {esAgregar && connection ? (
-            <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {t.configuration.models.connectionDialog.summaryTitle}
-              </p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <div>
-                  <p className="text-xs text-muted-foreground">
+        <form
+          onSubmit={handleGuardar}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="custom-scrollbar min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-6 py-4">
+            {esAgregar && connection ? (
+              <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {t.configuration.models.connectionDialog.summaryTitle}
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <p className="text-xs text-muted-foreground">
+                      {t.configuration.models.fields.connectionName}
+                    </p>
+                    <p className="font-medium">{connection.name}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">
+                      {t.configuration.models.fields.connectionSummaryProvider}
+                    </p>
+                    <Badge variant="outline" className="font-mono text-xs">
+                      {etiquetaProveedor(connection.provider)}
+                    </Badge>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted-foreground">
+                      {t.configuration.models.fields.connectionSummaryUrl}
+                    </p>
+                    <p className="truncate font-mono text-xs">
+                      {connection.baseUrl ||
+                        t.configuration.models.defaultCloud}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">
+                      {t.configuration.models.fields.connectionSummaryApiKey}
+                    </p>
+                    <p className="font-mono text-xs">
+                      {connection.apiKey ? "[configured]" : "—"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="connection-name">
                     {t.configuration.models.fields.connectionName}
-                  </p>
-                  <p className="font-medium">{connection.name}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">
-                    {t.configuration.models.fields.connectionSummaryProvider}
-                  </p>
-                  <Badge variant="outline" className="font-mono text-xs">
-                    {etiquetaProveedor(connection.provider)}
-                  </Badge>
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs text-muted-foreground">
-                    {t.configuration.models.fields.connectionSummaryUrl}
-                  </p>
-                  <p className="truncate font-mono text-xs">
-                    {connection.baseUrl ||
-                      t.configuration.models.defaultCloud}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">
-                    {t.configuration.models.fields.connectionSummaryApiKey}
-                  </p>
-                  <p className="font-mono text-xs">
-                    {connection.apiKey ? "[configured]" : "—"}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="connection-name">
-                  {t.configuration.models.fields.connectionName}
-                </Label>
-                <Input
-                  id="connection-name"
-                  placeholder={
-                    t.configuration.models.fields.connectionNamePlaceholder
-                  }
-                  value={nombre}
-                  onChange={(e) => setNombre(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="connection-provider">
-                  {t.configuration.models.fields.provider}
-                </Label>
-                <Select value={provider} onValueChange={handleCambiarProveedor}>
-                  <SelectTrigger id="connection-provider" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PROVIDERS.map((p) => (
-                      <SelectItem key={p} value={p}>
-                        {etiquetaProveedor(p)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label className="flex items-center gap-1.5">
-                  <Key className="h-3.5 w-3.5" />
-                  {t.configuration.models.fields.apiKey}{" "}
-                  {esLocal ? t.configuration.models.fields.apiKeyOptional : ""}
-                </Label>
-                <Input
-                  id="connection-api-key"
-                  type="password"
-                  autoComplete="off"
-                  placeholder={
-                    esEditar && tieneClaveGuardada
-                      ? t.configuration.models.fields.apiKeyPlaceholderEdit
-                      : t.configuration.models.fields.apiKeyPlaceholderNew
-                  }
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                />
-                {esEditar && tieneClaveGuardada && (
-                  <p className="text-[11px] text-muted-foreground">
-                    {
-                      t.configuration.models.connectionDialog
-                        .apiKeyKeepHint
+                  </Label>
+                  <Input
+                    id="connection-name"
+                    placeholder={
+                      t.configuration.models.fields.connectionNamePlaceholder
                     }
+                    value={nombre}
+                    onChange={(e) => setNombre(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="connection-provider">
+                    {t.configuration.models.fields.provider}
+                  </Label>
+                  <Select value={provider} onValueChange={handleCambiarProveedor}>
+                    <SelectTrigger id="connection-provider" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PROVIDERS.map((p) => (
+                        <SelectItem key={p} value={p}>
+                          {etiquetaProveedor(p)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-1.5">
+                    <Key className="h-3.5 w-3.5" />
+                    {t.configuration.models.fields.apiKey}{" "}
+                    {esLocal ? t.configuration.models.fields.apiKeyOptional : ""}
+                  </Label>
+                  <Input
+                    id="connection-api-key"
+                    type="password"
+                    autoComplete="off"
+                    placeholder={
+                      esEditar && tieneClaveGuardada
+                        ? t.configuration.models.fields.apiKeyPlaceholderEdit
+                        : t.configuration.models.fields.apiKeyPlaceholderNew
+                    }
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                  />
+                  {esEditar && tieneClaveGuardada && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {
+                        t.configuration.models.connectionDialog
+                          .apiKeyKeepHint
+                      }
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2 sm:col-span-2">
+                  <Label
+                    htmlFor="connection-base-url"
+                    className="flex items-center gap-1.5"
+                  >
+                    <Globe className="h-3.5 w-3.5" />
+                    {t.configuration.models.fields.baseUrl}
+                  </Label>
+                  <Input
+                    id="connection-base-url"
+                    placeholder={
+                      URL_POR_DEFECTO[provider] ??
+                      t.configuration.models.fields.baseUrlPlaceholder
+                    }
+                    value={baseUrl}
+                    onChange={(e) => setBaseUrl(e.target.value)}
+                  />
+                  {URL_POR_DEFECTO[provider] && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {interp(t.configuration.models.fields.defaultEndpoint, {
+                        provider: etiquetaProveedor(provider),
+                      })}{" "}
+                      <code className="font-mono">
+                        {URL_POR_DEFECTO[provider]}
+                      </code>
+                    </p>
+                  )}
+                  {esEditar && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {t.configuration.models.connectionDialog.connectionNote}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {!esEditar && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium">
+                    {interp(
+                      t.configuration.models.discovery.selectedCount,
+                      { count: totalSeleccionados },
+                    )}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={descubriendo || guardando}
+                    onClick={() => void ejecutarDescubrimiento(false)}
+                    className="gap-2"
+                  >
+                    {descubriendo ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : esAgregar ? (
+                      <RefreshCw className="h-4 w-4" />
+                    ) : (
+                      <PlugZap className="h-4 w-4" />
+                    )}
+                    {descubriendo
+                      ? t.configuration.models.connectionDialog.discovering
+                      : t.configuration.models.connectionDialog.discoverModels}
+                  </Button>
+                </div>
+
+                {errorDescubrimiento && (
+                  <p
+                    role="alert"
+                    className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                  >
+                    {errorDescubrimiento}
                   </p>
                 )}
-              </div>
 
-              <div className="space-y-2 sm:col-span-2">
-                <Label
-                  htmlFor="connection-base-url"
-                  className="flex items-center gap-1.5"
-                >
-                  <Globe className="h-3.5 w-3.5" />
-                  {t.configuration.models.fields.baseUrl}
-                </Label>
-                <Input
-                  id="connection-base-url"
-                  placeholder={
-                    URL_POR_DEFECTO[provider] ??
-                    t.configuration.models.fields.baseUrlPlaceholder
-                  }
-                  value={baseUrl}
-                  onChange={(e) => setBaseUrl(e.target.value)}
+                <ModelDiscoveryList
+                  models={modelos}
+                  selected={seleccion}
+                  onChange={setSeleccion}
+                  loading={descubriendo}
                 />
-                {URL_POR_DEFECTO[provider] && (
-                  <p className="text-[11px] text-muted-foreground">
-                    {interp(t.configuration.models.fields.defaultEndpoint, {
-                      provider: etiquetaProveedor(provider),
-                    })}{" "}
-                    <code className="font-mono">
-                      {URL_POR_DEFECTO[provider]}
-                    </code>
-                  </p>
-                )}
-                {esEditar && (
-                  <p className="text-[11px] text-muted-foreground">
-                    {t.configuration.models.connectionDialog.connectionNote}
-                  </p>
-                )}
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
-          {!esEditar && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-medium">
-                  {interp(
-                    t.configuration.models.discovery.selectedCount,
-                    { count: totalSeleccionados },
-                  )}
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={descubriendo || guardando}
-                  onClick={() => void ejecutarDescubrimiento(false)}
-                  className="gap-2"
-                >
-                  {descubriendo ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : esAgregar ? (
-                    <RefreshCw className="h-4 w-4" />
-                  ) : (
-                    <PlugZap className="h-4 w-4" />
-                  )}
-                  {descubriendo
-                    ? t.configuration.models.connectionDialog.discovering
-                    : t.configuration.models.connectionDialog.discoverModels}
-                </Button>
-              </div>
-
-              {errorDescubrimiento && (
-                <p
-                  role="alert"
-                  className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-                >
-                  {errorDescubrimiento}
-                </p>
-              )}
-
-              <ModelDiscoveryList
-                models={modelos}
-                selected={seleccion}
-                onChange={setSeleccion}
-                loading={descubriendo}
-              />
-            </div>
-          )}
-
-          <DialogFooter className="mt-4 flex-col gap-2 sm:flex-row">
+          <DialogFooter className="mx-0 mb-0 shrink-0 flex-col gap-2 rounded-b-xl border-t border-border bg-muted/50 px-6 py-4 sm:flex-row sm:justify-end">
             <Button
               type="button"
               variant="outline"
