@@ -231,7 +231,7 @@ El agente no es un chatbot que solo responde texto: es un **controlador de conso
 
 - **Proveedores soportados**: OpenAI, Google (Gemini), Anthropic, OpenRouter, Ollama, LM Studio y endpoints personalizados compatibles con la API de OpenAI.
 - **Credenciales centralizadas por conexión**: una conexión (nombre, proveedor, `baseUrl`, API key y cabeceras cifradas) agrupa varios modelos; editar su API key o URL base actualiza automáticamente todos los modelos vinculados.
-- **Descubrimiento de modelos**: desde el servidor (OpenAI-compatible, Gemini y Anthropic) con búsqueda, selección en lote, tipo `CHAT`/`EMBEDDING` por modelo y alta masiva en la conexión; la tabla se agrupa por conexión.
+- **Descubrimiento de modelos**: desde el servidor (OpenAI-compatible, Gemini y Anthropic) con búsqueda, selección en lote, tipo `CHAT`/`EMBEDDING` por modelo, entradas admitidas visibles (texto, imagen, audio, vídeo, PDF) y alta masiva en la conexión; la tabla se agrupa por conexión.
 - Modelos de tipo **CHAT** y **EMBEDDING**, con temperatura, activación individual y permisos por rol (`userPermission`), y API key enmascarada.
 - Selector de modelo por conversación y fallback automático para modelos locales que devuelven streams vacíos.
 - Prompt global del sistema configurable por el `ADMIN`.

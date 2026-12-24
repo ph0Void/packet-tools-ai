@@ -405,6 +405,7 @@ router.post(
           type: model.type,
           alreadyAdded: existentes.has(model.id),
           contextWindow: model.contextWindow ?? null,
+          inputModalities: model.inputModalities,
         })),
         provider: proveedor,
         baseUrl,

@@ -149,12 +149,20 @@ export interface ProviderConnectionsData {
   orphanModels: ProviderConnectionModel[];
 }
 
+export type DiscoveryInputModality =
+  | "text"
+  | "image"
+  | "audio"
+  | "video"
+  | "pdf";
+
 export interface DiscoveredModel {
   id: string;
   name: string;
   type: "CHAT" | "EMBEDDING";
   alreadyAdded: boolean;
   contextWindow?: number | null;
+  inputModalities?: DiscoveryInputModality[];
 }
 
 export interface DiscoverModelsInput {

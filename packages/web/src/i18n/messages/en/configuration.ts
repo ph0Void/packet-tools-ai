@@ -171,7 +171,14 @@ const configuration = {
       typeAria: "Model type for {id}",
       selectModelAria: "Select {id}",
       clearSearch: "Clear search",
-      contextWindow: "Context: {count}",
+      inputsLabel: "Inputs:",
+      modalities: {
+        text: "Text",
+        image: "Image",
+        audio: "Audio",
+        video: "Video",
+        pdf: "PDF",
+      },
     },
     modelDialog: {
       editTitle: "Edit model",

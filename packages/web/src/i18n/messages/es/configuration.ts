@@ -174,7 +174,14 @@ const configuration = {
       typeAria: "Tipo de modelo para {id}",
       selectModelAria: "Seleccionar {id}",
       clearSearch: "Limpiar búsqueda",
-      contextWindow: "Contexto: {count}",
+      inputsLabel: "Entradas:",
+      modalities: {
+        text: "Texto",
+        image: "Imagen",
+        audio: "Audio",
+        video: "Vídeo",
+        pdf: "PDF",
+      },
     },
     modelDialog: {
       editTitle: "Editar modelo",

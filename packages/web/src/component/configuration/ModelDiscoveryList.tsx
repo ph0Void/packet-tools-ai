@@ -1,8 +1,20 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, Search, X } from "lucide-react";
-import type { DiscoveredModel } from "@/service/ConfigService";
+import {
+  AudioLines,
+  Check,
+  FileText,
+  Image as ImageIcon,
+  Search,
+  Type,
+  Video as VideoIcon,
+  X,
+} from "lucide-react";
+import type {
+  DiscoveredModel,
+  DiscoveryInputModality,
+} from "@/service/ConfigService";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,10 +35,23 @@ import {
   contarSeleccionados,
   conmutarSeleccion,
   filtrarModelosDescubiertos,
+  normalizarModalidadesEntrada,
   seleccionablesVisibles,
   type SeleccionDescubierta,
   type TipoModeloDescubierto,
 } from "./modelDiscovery";
+
+/** Icono por modalidad de entrada aceptada por el modelo. */
+const ICONOS_MODALIDAD: Record<
+  DiscoveryInputModality,
+  typeof Type
+> = {
+  text: Type,
+  image: ImageIcon,
+  audio: AudioLines,
+  video: VideoIcon,
+  pdf: FileText,
+};
 
 interface ModelDiscoveryListProps {
   models: DiscoveredModel[];
@@ -149,6 +174,9 @@ export default function ModelDiscoveryList({
           {visibles.map((modelo) => {
             const elegido = modelo.id in selected;
             const tipoElegido = selected[modelo.id] ?? modelo.type;
+            const modalidadesEntrada = normalizarModalidadesEntrada(
+              modelo.inputModalities,
+            );
             return (
               <li
                 key={modelo.id}
@@ -192,15 +220,30 @@ export default function ModelDiscoveryList({
                       {modelo.name}
                     </p>
                   )}
-                  {typeof modelo.contextWindow === "number" &&
-                    modelo.contextWindow > 0 && (
-                      <p className="text-[11px] text-muted-foreground">
-                        {interp(
-                          t.configuration.models.discovery.contextWindow,
-                          { count: modelo.contextWindow },
-                        )}
-                      </p>
-                    )}
+                  <div className="mt-1 flex flex-wrap items-center gap-1">
+                    <span className="text-[11px] text-muted-foreground">
+                      {t.configuration.models.discovery.inputsLabel}
+                    </span>
+                    {modalidadesEntrada.map((modalidad) => {
+                      const Icono = ICONOS_MODALIDAD[modalidad];
+                      return (
+                        <span
+                          key={modalidad}
+                          className="inline-flex items-center gap-1 rounded border border-border/60 bg-muted/30 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                        >
+                          <Icono
+                            className="h-3 w-3 shrink-0"
+                            aria-hidden="true"
+                          />
+                          {
+                            t.configuration.models.discovery.modalities[
+                              modalidad
+                            ]
+                          }
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {modelo.alreadyAdded && (

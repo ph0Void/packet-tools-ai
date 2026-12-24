@@ -4,6 +4,7 @@ import {
   contarSeleccionados,
   conmutarSeleccion,
   filtrarModelosDescubiertos,
+  normalizarModalidadesEntrada,
   seleccionAInputs,
   type SeleccionDescubierta,
 } from "../src/component/configuration/modelDiscovery";
@@ -27,11 +28,35 @@ function section(title: string): void {
 }
 
 const modelos: DiscoveredModel[] = [
-  { id: "openai/gpt-4o-mini", name: "GPT-4o mini", type: "CHAT", alreadyAdded: false, contextWindow: 128000 },
+  { id: "openai/gpt-4o-mini", name: "GPT-4o mini", type: "CHAT", alreadyAdded: false, contextWindow: 128000, inputModalities: ["text", "image"] },
   { id: "openai/text-embedding-3-small", name: "Embedding 3", type: "EMBEDDING", alreadyAdded: false },
-  { id: "anthropic/claude-sonnet", name: "Claude Sonnet", type: "CHAT", alreadyAdded: true },
+  { id: "anthropic/claude-sonnet", name: "Claude Sonnet", type: "CHAT", alreadyAdded: true, inputModalities: ["pdf", "text", "image"] },
   { id: "meta/llama-3", name: "Llama 3", type: "CHAT", alreadyAdded: false },
 ];
+
+section("normalizarModalidadesEntrada");
+check(
+  "ordena canonica y deduplica",
+  normalizarModalidadesEntrada(["pdf", "text", "pdf", "image"]).join(",") === "text,image,pdf",
+);
+check(
+  "filtra desconocidas y no-cadenas",
+  normalizarModalidadesEntrada(["video", "hologram", 42, null]).join(",") === "video",
+);
+check(
+  "acepta mayusculas/espacios de forma defensiva",
+  normalizarModalidadesEntrada([" Image ", "AUDIO"]).join(",") === "image,audio",
+);
+check("ausente cae a text", normalizarModalidadesEntrada(undefined).join(",") === "text");
+check("vacio cae a text", normalizarModalidadesEntrada([]).join(",") === "text");
+check(
+  "solo desconocidas cae a text",
+  normalizarModalidadesEntrada(["hologram"]).join(",") === "text",
+);
+check(
+  "el fixture ya agregado se ordena sin duplicar",
+  normalizarModalidadesEntrada(modelos[2].inputModalities).join(",") === "text,image,pdf",
+);
 
 section("filtrarModelosDescubiertos");
 check("busqueda vacia muestra todos", filtrarModelosDescubiertos(modelos, "").length === 4);
@@ -87,7 +112,7 @@ check(
   JSON.stringify(inputs),
 );
 check(
-  "name/contextWindow del descubierto",
+  "name/contextWindow del payload (contextWindow ya no se pinta en la lista)",
   inputs[1].name === "GPT-4o mini" && inputs[1].contextWindow === 128000 && inputs[0].typeModel === "EMBEDDING",
 );
 

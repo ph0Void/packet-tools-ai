@@ -1,12 +1,49 @@
 import type {
   ConnectionModelInput,
   DiscoveredModel,
+  DiscoveryInputModality,
 } from "@/service/ConfigService";
 
 export type TipoModeloDescubierto = "CHAT" | "EMBEDDING";
 
 /** Selección por id de modelo → tipo elegido en la lista de descubrimiento. */
 export type SeleccionDescubierta = Record<string, TipoModeloDescubierto>;
+
+/** Orden canónico de las modalidades de entrada para pintarlas siempre igual. */
+export const MODALIDADES_ENTRADA: DiscoveryInputModality[] = [
+  "text",
+  "image",
+  "audio",
+  "video",
+  "pdf",
+];
+
+/**
+ * Normaliza las modalidades del backend (payloads antiguos sin el campo incluidos):
+ * filtra desconocidas, deduplica, ordena canónicamente y, si no queda ninguna
+ * válida, cae a `["text"]` — todo modelo de chat/embeddings acepta texto.
+ */
+export function normalizarModalidadesEntrada(
+  raw: unknown,
+): DiscoveryInputModality[] {
+  const candidatas: unknown[] = Array.isArray(raw)
+    ? raw
+    : typeof raw === "string"
+      ? [raw]
+      : [];
+  const validas = new Set<DiscoveryInputModality>();
+  for (const valor of candidatas) {
+    if (typeof valor !== "string") continue;
+    const normalizada = valor.trim().toLowerCase() as DiscoveryInputModality;
+    if (
+      (MODALIDADES_ENTRADA as DiscoveryInputModality[]).includes(normalizada)
+    ) {
+      validas.add(normalizada);
+    }
+  }
+  const ordenadas = MODALIDADES_ENTRADA.filter((m) => validas.has(m));
+  return ordenadas.length > 0 ? ordenadas : ["text"];
+}
 
 /** Filtra por id/nombre sin distinguir mayúsculas; la búsqueda vacía muestra todo. */
 export function filtrarModelosDescubiertos(

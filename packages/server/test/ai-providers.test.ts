@@ -207,14 +207,78 @@ describe("discoverModels (adaptadores)", () => {
         name: "Gemini 2.5 Pro",
         type: "CHAT",
         contextWindow: 1048576,
+        inputModalities: ["text", "image", "audio", "video", "pdf"],
       },
       {
         id: "text-embedding-004",
         name: "Text Embedding 004",
         type: "EMBEDDING",
         contextWindow: 2048,
+        inputModalities: ["text"],
       },
     ]);
+  });
+
+  it("OpenRouter: architecture.input_modalities normaliza file→pdf y no filtra modelos con audio", async () => {
+    stubFetch({
+      data: [
+        {
+          id: "google/gemini-2.5-flash",
+          architecture: {
+            input_modalities: ["text", "image", "file", "audio"],
+            modality: "text+image+file+audio->text",
+          },
+        },
+        {
+          id: "openai/gpt-4o-audio-preview",
+          architecture: { modality: "text+audio->text" },
+        },
+        {
+          id: "acme/custom-vision",
+          input_modalities: ["IMAGE", "desconocida", "document"],
+        },
+        { id: "openai/whisper-1" },
+        { id: "openai/tts-1" },
+        { id: "openai/gpt-4o-realtime-preview" },
+      ],
+    });
+
+    const { models } = await discoverModels({
+      provider: "OPENROUTER",
+      apiKey: "sk-or-test",
+    });
+
+    expect(models.map((model) => model.id)).toEqual([
+      "acme/custom-vision",
+      "google/gemini-2.5-flash",
+      "openai/gpt-4o-audio-preview",
+    ]);
+    const porId = new Map(models.map((model) => [model.id, model.inputModalities]));
+    expect(porId.get("google/gemini-2.5-flash")).toEqual(["text", "image", "audio", "pdf"]);
+    expect(porId.get("openai/gpt-4o-audio-preview")).toEqual(["text", "audio"]);
+    expect(porId.get("acme/custom-vision")).toEqual(["image", "pdf"]);
+  });
+
+  it("sin metadata infiere modalidades por catálogo, heurística o default de marca", async () => {
+    stubFetch({
+      data: [
+        { id: "gpt-4o-mini" },
+        { id: "text-embedding-3-small" },
+        { id: "modelo-desconocido-vitest" },
+        { id: "acme/llava-1.6" },
+      ],
+    });
+
+    const { models } = await discoverModels({
+      provider: "OPENROUTER",
+      apiKey: "sk-or-test",
+    });
+
+    const porId = new Map(models.map((model) => [model.id, model.inputModalities]));
+    expect(porId.get("gpt-4o-mini")).toEqual(["text", "image", "pdf"]);
+    expect(porId.get("text-embedding-3-small")).toEqual(["text"]);
+    expect(porId.get("modelo-desconocido-vitest")).toEqual(["text"]);
+    expect(porId.get("acme/llava-1.6")).toEqual(["text", "image"]);
   });
 
   it("Anthropic: cabeceras, paginación con after_id y todos CHAT", async () => {
@@ -255,12 +319,19 @@ describe("discoverModels (adaptadores)", () => {
     expect(url2).toContain("after_id=claude-3-opus");
 
     expect(models).toEqual([
-      { id: "claude-3-haiku", name: "claude-3-haiku", type: "CHAT", contextWindow: null },
+      {
+        id: "claude-3-haiku",
+        name: "claude-3-haiku",
+        type: "CHAT",
+        contextWindow: null,
+        inputModalities: ["text", "image", "pdf"],
+      },
       {
         id: "claude-3-opus",
         name: "Claude 3 Opus",
         type: "CHAT",
         contextWindow: null,
+        inputModalities: ["text", "image", "pdf"],
       },
     ]);
   });
@@ -358,6 +429,14 @@ describe("POST /api/ai-providers/discover-models", () => {
     );
     expect(porId.get("gpt-4o-mini")).toBe(true);
     expect(porId.get("nuevo/modelo")).toBe(false);
+
+    const modelos = res.body.data.models as Array<{ id: string; inputModalities: string[] }>;
+    expect(modelos.find((m) => m.id === "gpt-4o-mini")?.inputModalities).toEqual([
+      "text",
+      "image",
+      "pdf",
+    ]);
+    expect(modelos.find((m) => m.id === "nuevo/modelo")?.inputModalities).toEqual(["text"]);
 
     // La respuesta nunca expone secretos.
     expect(JSON.stringify(res.body)).not.toContain("sk-guardada");
