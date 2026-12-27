@@ -2,6 +2,7 @@
   "name": "@package/desktop",
   "version": "1.4.5",
   "description": "Version Desktop de Packet Tools",
+  "homepage": "https://packet-tools-ai.vercel.app",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
