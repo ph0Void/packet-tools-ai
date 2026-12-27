@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 import { getSessionUser } from "@/action/SecureAction";
 import NavBar from "@/component/ui/NavBar";
 import SideBar from "@/component/ui/SideBar";
-import SonnerToast from "@/component/ui/SonnerToast";
 import SessionHydrator from "@/component/SessionHydrator";
 import { ChatProvider } from "@/context/ChatContext";
 import { GlobalChatPanel } from "@/component/chat/GlobalChatPanel";
@@ -41,7 +40,6 @@ export default async function DashboardLayout({
           </div>
         </div>
       </ChatProvider>
-      <SonnerToast />
     </div>
   );
 }
