@@ -2,6 +2,16 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.4.5
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.5.
+
+- **Chat attachments aligned with the server MIME list**: the web composer's `accept` attribute and client-side validation now mirror the server's closed MIME allowlist (`image/png`, `image/jpeg`, `image/gif`, `image/webp`, `application/pdf`, `text/plain`, `text/markdown`, `text/csv`, `application/json`), without `image/*` or `.doc/.xls` tokens the backend rejects; browsers reporting empty, `application/octet-stream` or generic `image/*` types have the MIME normalized from the allowed extension, the check runs on file picker selection, drag-and-drop and paste, and unsupported files are rejected with clear ES/EN messages listing the supported formats. The server `MIME_NO_ADMITIDO` message now lists the supported formats and suggests converting AVIF images to PNG, JPEG or WEBP.
+- **AVIF to WebP conversion**: AVIF images are decoded and converted to WebP in the browser (file picker, drag-and-drop and paste) before attachment validation, with 10 MB / 4096² pixel limits, a stale-conversion guard and canvas/object-URL cleanup; when the browser cannot decode the file, the user gets a notice to convert it manually and is reminded that supported image inputs are PNG, JPEG, GIF and WEBP.
+- **Duplicate toasts removed**: dropped the second Sonner toaster mounted in the dashboard layout so notifications under `/dashboard/*` render once, keeping only the root layout toaster.
+- **Packet Tracer connection test**: `testDeviceProviderConnection` now handles `PACKET_TRACER` providers by checking the simulation bridge extension status (`simulationBridge.isPacketTracerConnected`), updating the provider to `ONLINE`/`UNREACHABLE` and writing the audit entry, and the GNS3 branch is restricted to `GNS3` providers instead of every `SIMULATION` protocol provider.
+- **Tests and checks**: added regression tests for the `PACKET_TRACER` and `GNS3` provider connection tests, AVIF rejection and the `MIME_NO_ADMITIDO` message, fixed a stale `parsearDataUrl` test expectation, and expanded `packages/web/scripts/check-adjuntos.ts` to 64 checks covering the allowed MIME mirror, `accept` tokens, MIME normalization and AVIF detection.
+
 ## v1.4.4
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.4.
