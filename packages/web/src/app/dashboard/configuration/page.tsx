@@ -45,15 +45,15 @@ export default async function PageConfig() {
         </div>
       </div>
 
-      <SoundSettingsCard />
-
       {isAdmin && (
         <>
-          <AgentLogsCard initialEnabled={agentLogsEnabled} />
           <ModelProvidersManager />
           <SystemPromptCard initialPrompt={initialPrompt} />
+          <AgentLogsCard initialEnabled={agentLogsEnabled} />
         </>
       )}
+
+      <SoundSettingsCard />
     </div>
   );
 }

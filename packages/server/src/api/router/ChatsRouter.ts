@@ -52,6 +52,7 @@ import { Logger } from "@/utils/Logger";
 import { envConfig } from "@/config/EnvConfig";
 import { messagesLimiter } from "@/config/RateLimiterConfig";
 import { providerAllowsRole } from "@/llm/roles";
+import { withConnectionCredentials } from "@/llm/connections";
 
 export {
   CIERRE_DELEGACION_FIN_TURNO,
@@ -69,7 +70,11 @@ export {
 
 async function validarSeleccionChat(body: { modelProviderId?: string | null; connectionId?: string | null; gns3ProjectId?: string | null; mcpServerIds?: string[] | null }, role: string): Promise<string | null> {
   if (body.modelProviderId) {
-    const provider = await prismaClient.modelProvider.findUnique({ where: { id: body.modelProviderId } });
+    const encontrado = await prismaClient.modelProvider.findUnique({
+      where: { id: body.modelProviderId },
+      include: { connection: true },
+    });
+    const provider = encontrado ? withConnectionCredentials(encontrado) : null;
     const allowed = provider ? providerAllowsRole(provider.userPermission, role) : false;
     if (!provider || !provider.isActive || !allowed) return "modelProviderId inválido o sin permiso para tu rol";
   }

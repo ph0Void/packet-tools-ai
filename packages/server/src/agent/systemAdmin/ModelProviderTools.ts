@@ -11,6 +11,11 @@ import {
   registryEntry,
 } from "@/llm/registry";
 import { encryptHeaderValues, encryptProviderApiKey } from "@/llm/secrets";
+import {
+  hasConfiguredApiKey,
+  withConnectionCredentials,
+  type ProviderConnectionRecord,
+} from "@/llm/connections";
 import { vectorStoreService } from "@/service/VectorStoreService";
 import { emitRealtimeEvent } from "@/sockets/realtime";
 import {
@@ -44,6 +49,8 @@ interface ModeloRow {
   userPermission: string;
   apiKey?: string | null;
   apiKeyEncrypted?: string | null;
+  connectionId?: string | null;
+  connection?: ProviderConnectionRecord | null;
 }
 
 const SELECT_MODELO = {
@@ -64,16 +71,29 @@ const SELECT_MODELO = {
   isActive: true,
   userPermission: true,
   apiKeyEncrypted: true,
+  connectionId: true,
+  connection: {
+    select: {
+      id: true,
+      name: true,
+      provider: true,
+      baseUrl: true,
+      apiKey: true,
+      apiKeyEncrypted: true,
+    },
+  },
 } as const;
 
 function resumenModelo(row: ModeloRow) {
+  // La conexión (si existe) es la fuente de provider/baseUrl y de la API Key.
+  const fusionado = withConnectionCredentials(row);
   return {
     id: row.id,
     name: row.name,
-    provider: row.provider,
+    provider: fusionado.provider,
     modelName: row.modelName,
     typeModel: row.typeModel,
-    baseUrl: row.baseUrl,
+    baseUrl: fusionado.baseUrl,
     contextWindow: row.contextWindow,
     maxOutputTokens: row.maxOutputTokens,
     temperature: row.temperature,
@@ -84,7 +104,9 @@ function resumenModelo(row: ModeloRow) {
     priority: row.priority,
     isActive: row.isActive,
     userPermission: row.userPermission,
-    hasApiKey: Boolean(row.apiKeyEncrypted || row.apiKey),
+    hasApiKey: hasConfiguredApiKey(fusionado),
+    connectionId: row.connectionId ?? row.connection?.id ?? null,
+    connectionName: row.connection?.name ?? null,
   };
 }
 
@@ -285,15 +307,37 @@ const updateModelProviderTool = tool(
       exigeAdmin("updateModelProvider");
       const actual = await prismaClient.modelProvider.findUnique({
         where: { id: args.id },
+        include: { connection: true },
       });
       if (!actual) {
         throw new AdminError(`Proveedor de modelo '${args.id}' no encontrado.`);
       }
 
+      // En un modelo vinculado, las credenciales y la URL viven en la conexión.
+      if (actual.connection) {
+        const camposDeConexion = [
+          ["provider", args.provider],
+          ["baseUrl", args.baseUrl],
+          ["apiKey", args.apiKey],
+          ["headers", args.headers],
+        ] as const;
+        const tocados = camposDeConexion
+          .filter(([, valor]) => valor !== undefined)
+          .map(([campo]) => campo);
+        if (tocados.length > 0) {
+          throw new AdminError(
+            `El modelo '${actual.name}' pertenece a la conexión '${actual.connection.name}'. ` +
+              `Edita ${tocados.join(", ")} en la conexión (afecta a todos sus modelos); ` +
+              "el modelo solo admite nombre, modelName, typeModel, protocolo, ventana, tokens, temperatura, capabilities, isDefault, fallbackGroup, priority, isActive y userPermission.",
+          );
+        }
+      }
+
+      const fusionado = withConnectionCredentials(actual);
       const proveedor =
         args.provider !== undefined
           ? validarProveedor(args.provider)
-          : validarProveedor(actual.provider);
+          : validarProveedor(fusionado.provider);
       const modelName = args.modelName !== undefined ? args.modelName.trim() : actual.modelName;
       if (!modelName) throw new AdminError("'modelName' no puede quedar vacío.");
       const typeModel =
@@ -301,7 +345,7 @@ const updateModelProviderTool = tool(
           ? validarTypeModel(args.typeModel, actual.typeModel as TypeModel)
           : validarTypeModel(actual.typeModel, TypeModel.CHAT);
       const baseUrl =
-        args.baseUrl !== undefined ? limpiarBaseUrl(args.baseUrl) : actual.baseUrl;
+        args.baseUrl !== undefined ? limpiarBaseUrl(args.baseUrl) : fusionado.baseUrl;
       const protocol =
         args.protocol !== undefined
           ? validarProtocolo(args.protocol, proveedor)
@@ -317,7 +361,10 @@ const updateModelProviderTool = tool(
       );
       const key = reemplazaKey
         ? encryptProviderApiKey(apiKeyEntrante)
-        : { apiKeyEncrypted: actual.apiKeyEncrypted, apiKey: actual.apiKey };
+        : {
+            apiKeyEncrypted: fusionado.apiKeyEncrypted,
+            apiKey: fusionado.apiKey,
+          };
       if (!key.apiKeyEncrypted && !key.apiKey && mustHaveApiKey(proveedor, baseUrl)) {
         throw new AdminError(
           `Falta apiKey para el proveedor ${proveedor}. Envía una apiKey nueva o conserva la guardada.`,
@@ -383,12 +430,20 @@ const updateModelProviderTool = tool(
         resultado: "ok",
         detalle: { id: fila.id, provider: fila.provider, modelName: fila.modelName },
       });
-      return { success: true, updated: true, model: resumenModelo(fila as ModeloRow) };
+      return {
+        success: true,
+        updated: true,
+        model: resumenModelo({
+          ...(fila as ModeloRow),
+          connectionId: fila.connectionId ?? null,
+          connection: actual.connection,
+        }),
+      };
     }),
   {
     name: "updateModelProvider",
     description:
-      "Actualiza un proveedor de modelo existente (id) cambiando solo los campos indicados: name, provider, modelName, typeModel, baseUrl, apiKey (nueva reemplaza; omitida o '[configured]' conserva), contextWindow, maxOutputTokens, temperature, protocol, capabilities, headers, isDefault, fallbackGroup, priority, isActive y userPermission. Valida que el proveedor/baseUrl final siga teniendo API Key si la requiere y nunca devuelve secretos.",
+      "Actualiza un proveedor de modelo existente (id) cambiando solo los campos indicados: name, provider, modelName, typeModel, baseUrl, apiKey (nueva reemplaza; omitida o '[configured]' conserva), contextWindow, maxOutputTokens, temperature, protocol, capabilities, headers, isDefault, fallbackGroup, priority, isActive y userPermission. Si el modelo pertenece a una conexión de proveedor, provider/baseUrl/apiKey/headers se editan en la conexión y aquí se rechazan. Valida que el proveedor/baseUrl final siga teniendo API Key si la requiere y nunca devuelve secretos.",
     schema: z.object({
       id: z.string().min(1),
       name: z.string().min(1).max(200).optional(),

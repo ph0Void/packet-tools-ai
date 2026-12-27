@@ -7,7 +7,6 @@ const messages = {
   tabsAriaLabel: "Authentication",
   tabLogin: "Sign in",
   tabRegister: "Sign up",
-  visitUs: "Visit us at:",
   github: "View code on GitHub",
   usernameLabel: "Username",
   passwordLabel: "Password",

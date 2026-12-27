@@ -1,6 +1,11 @@
 declare global {
   interface Window {
-    __PACKET_TOOLS_RUNTIME__?: { backendUrl?: string };
+    __PACKET_TOOLS_RUNTIME__?: {
+      backendUrl?: string;
+      version?: string;
+      runtime?: string;
+      updateToken?: string;
+    };
   }
 }
 

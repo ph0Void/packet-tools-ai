@@ -2,6 +2,31 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.4.5
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.5.
+
+- **Chat attachments aligned with the server MIME list**: the web composer's `accept` attribute and client-side validation now mirror the server's closed MIME allowlist (`image/png`, `image/jpeg`, `image/gif`, `image/webp`, `application/pdf`, `text/plain`, `text/markdown`, `text/csv`, `application/json`), without `image/*` or `.doc/.xls` tokens the backend rejects; browsers reporting empty, `application/octet-stream` or generic `image/*` types have the MIME normalized from the allowed extension, the check runs on file picker selection, drag-and-drop and paste, and unsupported files are rejected with clear ES/EN messages listing the supported formats. The server `MIME_NO_ADMITIDO` message now lists the supported formats and suggests converting AVIF images to PNG, JPEG or WEBP.
+- **AVIF to WebP conversion**: AVIF images are decoded and converted to WebP in the browser (file picker, drag-and-drop and paste) before attachment validation, with 10 MB / 4096² pixel limits, a stale-conversion guard and canvas/object-URL cleanup; when the browser cannot decode the file, the user gets a notice to convert it manually and is reminded that supported image inputs are PNG, JPEG, GIF and WEBP.
+- **Duplicate toasts removed**: dropped the second Sonner toaster mounted in the dashboard layout so notifications under `/dashboard/*` render once, keeping only the root layout toaster.
+- **Packet Tracer connection test**: `testDeviceProviderConnection` now handles `PACKET_TRACER` providers by checking the simulation bridge extension status (`simulationBridge.isPacketTracerConnected`), updating the provider to `ONLINE`/`UNREACHABLE` and writing the audit entry, and the GNS3 branch is restricted to `GNS3` providers instead of every `SIMULATION` protocol provider.
+- **Tests and checks**: added regression tests for the `PACKET_TRACER` and `GNS3` provider connection tests, AVIF rejection and the `MIME_NO_ADMITIDO` message, fixed a stale `parsearDataUrl` test expectation, and expanded `packages/web/scripts/check-adjuntos.ts` to 64 checks covering the allowed MIME mirror, `accept` tokens, MIME normalization and AVIF detection.
+
+## v1.4.4
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.4.
+
+- **Centralized AI provider credentials**: new `AiProviderConnection` table (1:N with `ModelProvider`) stores the connection name, provider, base URL, API key and headers; secrets are encrypted with AES-256-GCM and masked as `[configured]`. Editing a connection's API key or base URL applies automatically to every linked model. The migration backfills existing rows idempotently into connections grouped by identical credentials, while legacy row fields remain as a fallback for rows without a connection. Runtime resolution, embeddings, chat validation, agent admin tools, `/api/config/available-models` and `/api/config/models/test` resolve credentials from the connection.
+- **Model discovery and bulk management**: new ADMIN-only `/api/ai-providers` API with `POST /discover-models` (server-side OpenAI-compatible, Google Gemini and Anthropic adapters with URL validation, 10 s timeout and clear auth/URL/network errors), connection CRUD, batch add and per-model PATCH/DELETE. The configuration UI is grouped by connection (edit connection, add models, delete connection) and adds a discovery dialog with search, select-all/deselect-all respecting the current filter, selected counter, per-model CHAT/EMBEDDING type, input-modality chips (text, image, audio, video, PDF) and batch save; model rows support active toggle, edit and delete, plus connection testing with stored credentials.
+- **Tests and hardening**: migration backfill, secret encryption/masking, centralized credential updates, discovery adapters/errors, duplicate handling, role checks, header merge semantics and cascade delete are covered by `packages/server/test/ai-providers.test.ts`; i18n ES/EN and a pure discovery-selection check (`packages/web/scripts/check-model-discovery.ts`).
+
+## v1.4.3
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.3.
+
+- **In-app updater for desktop and web app**: the login page shows `v{version}` with an update button when a newer release exists; the dashboard shows a dismissible notification with a 24-hour snooze. On Electron, `electron-updater` downloads and stages the NSIS/AppImage update and prompts to close and reopen; other platforms open the release page. The npm web app updates through its launcher (`@packet-tools-ai/app@latest`), reloads the open tab, and retries safely after failures with a persistent local token. Backend adds `GET /api/update/status` and token-protected `POST /api/update/apply`.
+- **Release metadata**: desktop builds use `Packet.Tools.Setup.<version>.exe`, publish config for GitHub and `latest.yml`; upload `latest.yml`, installer and `.blockmap` together in a published GitHub release.
+
 ## v1.4.2
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.2.

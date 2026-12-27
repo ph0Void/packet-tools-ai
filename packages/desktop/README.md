@@ -7,7 +7,7 @@ Aplicación de escritorio de **Packet Tools**: empaqueta el backend, el frontend
 
 ## Descarga e instalación
 
-1. Descarga `Packet Tools Setup <versión>.exe` desde la sección [Releases](https://github.com/ph0Void/packet-tools-ai/releases).
+1. Descarga `Packet.Tools.Setup.<versión>.exe` desde la sección [Releases](https://github.com/ph0Void/packet-tools-ai/releases).
 2. Ejecuta el instalador (permite elegir la carpeta de instalación y crea accesos directos).
 3. Abre **Packet Tools**: la aplicación levanta el backend y el frontend, y abre su propia ventana.
 

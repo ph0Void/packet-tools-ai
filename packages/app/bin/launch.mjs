@@ -21,6 +21,10 @@ const BOOTSTRAP_TIMEOUT_MS = 120000;
 const SERVER_TIMEOUT_MS = 60000;
 const WEB_TIMEOUT_MS = 90000;
 const REBUILD_TIMEOUT_MS = 120000;
+const UPDATE_INSTALL_TIMEOUT_MS = 300000;
+const UPDATE_FLUSH_DELAY_MS = 300;
+const CHILD_STOP_TIMEOUT_MS = 5000;
+const PROXY_CLOSE_TIMEOUT_MS = 3000;
 const NATIVE_ERROR_MARKERS = [
   "NODE_MODULE_VERSION",
   "ERR_DLOPEN_FAILED",
@@ -32,8 +36,10 @@ const NATIVE_ERROR_MARKERS = [
 const children = new Map();
 const webProxySockets = new Set();
 let isClosing = false;
+let updateInProgress = false;
 let activeRebuild = null;
 let webProxyServer = null;
+let selfUpdateContext = null;
 
 function log(message) {
   console.log(`[app] ${message}`);
@@ -121,6 +127,57 @@ function shellQuote(value) {
     return `"${text.replace(/"/g, '""')}"`;
   }
   return `'${text.replace(/'/g, "'\\''")}'`;
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function samePath(left, right) {
+  const a = path.resolve(left);
+  const b = path.resolve(right);
+  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+function readGlobalRoot() {
+  const npmBin = process.env.PACKET_TOOLS_NPM_BIN || "npm";
+  const isWindows = process.platform === "win32";
+  const binary = isWindows ? process.env.ComSpec || "cmd.exe" : npmBin;
+  const args = isWindows
+    ? ["/d", "/s", "/c", [shellQuote(npmBin), "root", "-g"].join(" ")]
+    : ["root", "-g"];
+  try {
+    const result = spawnSync(binary, args, {
+      encoding: "utf8",
+      timeout: 8000,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    if (result.error || result.status !== 0) return null;
+    const value = String(result.stdout ?? "").trim().replace(/^"|"$/g, "").trim();
+    return value || null;
+  } catch {
+    return null;
+  }
+}
+
+function detectInstallMode() {
+  const runtimeEnv = (process.env.PACKET_TOOLS_APP_RUNTIME_DIR ?? "").trim();
+  const appRuntimeDir = runtimeEnv
+    ? path.resolve(runtimeEnv)
+    : path.join(os.homedir(), ".packet-tools", "app-runtime");
+  const normalizedPackageDir = PACKAGE_DIR.replace(/\\/g, "/");
+  if (/(^|\/)_npx(\/|$)/.test(normalizedPackageDir)) {
+    return { mode: "npx", appRuntimeDir };
+  }
+  if (samePath(PACKAGE_DIR, path.join(appRuntimeDir, "node_modules", "@packet-tools-ai", "app"))) {
+    return { mode: "managed", appRuntimeDir };
+  }
+  const globalRoot = readGlobalRoot();
+  if (globalRoot && samePath(path.resolve(globalRoot, "@packet-tools-ai", "app"), PACKAGE_DIR)) {
+    return { mode: "global", appRuntimeDir };
+  }
+  return { mode: "local", appRuntimeDir };
 }
 
 function rebuildBetterSqlite3(root) {
@@ -253,6 +310,37 @@ function getJwtSecret(userDir) {
   return secret;
 }
 
+function getOrCreateUpdateToken(dataDir) {
+  const tokenPath = path.join(dataDir, ".update-token");
+  let existing = "";
+  try {
+    existing = fs.readFileSync(tokenPath, "utf8").trim();
+  } catch {
+  }
+  if (/^[0-9a-f]{64}$/.test(existing)) return existing;
+  const token = crypto.randomBytes(32).toString("hex");
+  const tmpPath = path.join(
+    dataDir,
+    `.update-token.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`,
+  );
+  try {
+    fs.writeFileSync(tmpPath, token, { mode: 0o600 });
+    try {
+      fs.renameSync(tmpPath, tokenPath);
+    } catch {
+      fs.writeFileSync(tokenPath, token, { mode: 0o600 });
+    }
+  } catch (error) {
+    console.warn(`[app] No se pudo persistir el token de actualización: ${error.message}`);
+  } finally {
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch {
+    }
+  }
+  return token;
+}
+
 function testListen(port, host) {
   return new Promise((resolve) => {
     const testServer = net.createServer();
@@ -308,7 +396,7 @@ async function findEphemeralPort(exclude = []) {
   throw new Error("No se encontró un puerto libre para el servidor web interno.");
 }
 
-function launchChild(name, script, workDir, envVars, logsDir) {
+function launchChild(name, script, workDir, envVars, logsDir, options = {}) {
   const logPath = path.join(logsDir, `${name}.log`);
   fs.appendFileSync(logPath, `\n===== ${new Date().toISOString()} ${name} =====\n`, "utf8");
   const appendLog = (text) => {
@@ -321,7 +409,7 @@ function launchChild(name, script, workDir, envVars, logsDir) {
   const childProcess = spawn(process.execPath, [script], {
     cwd: workDir,
     env: { ...process.env, ...envVars },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: options.ipc ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
   childProcess.stdout.on("data", (data) => {
@@ -332,6 +420,7 @@ function launchChild(name, script, workDir, envVars, logsDir) {
     process.stderr.write(`[${name}] ${data.toString()}`);
     appendLog(data);
   });
+  if (options.onMessage) childProcess.on("message", options.onMessage);
   childProcess.on("error", (error) => {
     appendLog(`[error] ${error.stack || error.message}\n`);
     if (!isClosing) fail(`No se pudo iniciar "${name}": ${error.message}`, logPath);
@@ -495,17 +584,28 @@ function listenProxy(proxy, port) {
 function closeWebProxy() {
   const proxy = webProxyServer;
   webProxyServer = null;
-  if (!proxy) return;
-  try {
-    proxy.closeAllConnections?.();
-  } catch {
-  }
-  try {
-    proxy.close();
-  } catch {
-  }
-  for (const socket of webProxySockets) socket.destroy();
-  webProxySockets.clear();
+  if (!proxy) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, PROXY_CLOSE_TIMEOUT_MS);
+    try {
+      proxy.closeAllConnections?.();
+    } catch {
+    }
+    for (const socket of webProxySockets) socket.destroy();
+    webProxySockets.clear();
+    try {
+      proxy.close(finish);
+    } catch {
+      finish();
+    }
+  });
 }
 
 function locateWebServer(baseDir) {
@@ -590,6 +690,179 @@ function killChildren() {
   closeWebProxy();
 }
 
+function waitForProcessExit(child, timeoutMs) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      child.removeListener("exit", finish);
+      child.removeListener("close", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    child.once("exit", finish);
+    child.once("close", finish);
+  });
+}
+
+async function waitForPortsAvailable(ports, timeoutMs) {
+  const uniquePorts = [...new Set((ports ?? []).filter((port) => Number.isInteger(port)))];
+  if (uniquePorts.length === 0) return true;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const statuses = await Promise.all(uniquePorts.map((port) => isPortAvailable(port)));
+    if (statuses.every(Boolean)) return true;
+    await delay(250);
+  }
+  return false;
+}
+
+function runUpdateInstall(mode, appRuntimeDir, logPath) {
+  const npmBin = process.env.PACKET_TOOLS_NPM_BIN || "npm";
+  const args =
+    mode === "global"
+      ? ["install", "-g", "--no-audit", "--no-fund", "@packet-tools-ai/app@latest"]
+      : ["install", "--no-audit", "--no-fund", "@packet-tools-ai/app@latest"];
+  const isWindows = process.platform === "win32";
+  const binary = isWindows ? process.env.ComSpec || "cmd.exe" : npmBin;
+  const finalArgs = isWindows
+    ? ["/d", "/s", "/c", [shellQuote(npmBin), ...args.map(shellQuote)].join(" ")]
+    : args;
+  const cwd = mode === "managed" ? appRuntimeDir : process.cwd();
+  try {
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+  } catch {
+  }
+  const appendLog = (text) => {
+    try {
+      fs.appendFileSync(logPath, text, "utf8");
+    } catch {
+    }
+  };
+  appendLog(`\n===== ${new Date().toISOString()} ${mode} =====\n`);
+  return new Promise((resolve) => {
+    let childProcess;
+    let settled = false;
+    let timer = null;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(result);
+    };
+    const header = `[app] ${[npmBin, ...args].join(" ")}\n`;
+    appendLog(header);
+    process.stdout.write(`[update] ${header}`);
+    const streamOutput = (chunk, target) => {
+      const text = chunk.toString();
+      target.write(`[update] ${text}`);
+      appendLog(text);
+    };
+    try {
+      childProcess = spawn(binary, finalArgs, {
+        cwd,
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      });
+    } catch (error) {
+      appendLog(`[error] ${error.stack || error.message}\n`);
+      finish({ code: 1, error });
+      return;
+    }
+    childProcess.stdout.on("data", (chunk) => streamOutput(chunk, process.stdout));
+    childProcess.stderr.on("data", (chunk) => streamOutput(chunk, process.stderr));
+    childProcess.on("error", (error) => {
+      appendLog(`[error] ${error.stack || error.message}\n`);
+      finish({ code: 1, error });
+    });
+    childProcess.on("close", (code, signal) => {
+      appendLog(`[salida] código=${code} señal=${signal}\n`);
+      finish({ code: code ?? 1 });
+    });
+    timer = setTimeout(() => {
+      killTree(childProcess, "SIGTERM");
+      const error = new Error("Tiempo de espera agotado al instalar la actualización.");
+      appendLog(`[error] ${error.message}\n`);
+      finish({ code: 1, error });
+    }, UPDATE_INSTALL_TIMEOUT_MS);
+  });
+}
+
+function spawnUpdatedLauncher(updateError = "") {
+  const launcherPath = path.join(PACKAGE_DIR, "bin", "launch.mjs");
+  return new Promise((resolve, reject) => {
+    let childProcess;
+    try {
+      childProcess = spawn(process.execPath, [launcherPath, ...process.argv.slice(2)], {
+        cwd: process.cwd(),
+        env: { ...process.env, PACKET_TOOLS_UPDATED: "1", PACKET_TOOLS_UPDATE_ERROR: updateError },
+        stdio: "inherit",
+        windowsHide: false,
+      });
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    childProcess.once("error", reject);
+    childProcess.once("spawn", () => {
+      childProcess.removeListener("error", reject);
+      setTimeout(resolve, 200);
+    });
+  });
+}
+
+async function performSelfUpdate() {
+  if (updateInProgress || isClosing) return;
+  const context = selfUpdateContext;
+  if (!context || (context.mode !== "global" && context.mode !== "managed")) return;
+  updateInProgress = true;
+  log("Actualización solicitada...");
+  await delay(UPDATE_FLUSH_DELAY_MS);
+  isClosing = true;
+  const stopPromises = [];
+  for (const [name, entry] of children) {
+    try {
+      log(`Deteniendo proceso "${name}"...`);
+      killTree(entry.childProcess, "SIGTERM");
+      stopPromises.push(waitForProcessExit(entry.childProcess, CHILD_STOP_TIMEOUT_MS));
+    } catch (error) {
+      console.error(`[app] No se pudo detener "${name}": ${error.message}`);
+    }
+  }
+  if (activeRebuild) {
+    killTree(activeRebuild, "SIGTERM");
+    activeRebuild = null;
+  }
+  await Promise.allSettled(stopPromises);
+  children.clear();
+  await closeWebProxy();
+  const portsFree = await waitForPortsAvailable(context.ports, 8000);
+  if (!portsFree) log("Algunos puertos siguen ocupados; se continúa con la actualización.");
+  const result = await runUpdateInstall(context.mode, context.appRuntimeDir, context.updateLogPath);
+  if (result.error || result.code !== 0) {
+    const detail = result.error?.message ?? `código ${result.code}`;
+    console.error(`[app] No se pudo instalar la actualización (${detail}). Revisa ${context.updateLogPath}`);
+    try {
+      await spawnUpdatedLauncher("No se pudo instalar la actualización.");
+    } catch (error) {
+      console.error(`[app] No se pudo relanzar la aplicación: ${error.message}`);
+      process.exit(1);
+    }
+    process.exit(0);
+  }
+  log("Actualización instalada correctamente; reiniciando la aplicación...");
+  try {
+    await spawnUpdatedLauncher("");
+  } catch (error) {
+    console.error(`[app] No se pudo relanzar la aplicación tras la actualización: ${error.message}`);
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
 function stop(exitCode) {
   if (isClosing) return;
   isClosing = true;
@@ -606,6 +879,11 @@ async function main() {
   fs.mkdirSync(path.join(dataDir, "uploads", "documents"), { recursive: true });
   fs.mkdirSync(logsDir, { recursive: true });
   const buildInfo = readBuildInfo();
+  const installInfo = detectInstallMode();
+  const selfUpdateEnabled =
+    process.env.PACKET_TOOLS_NO_SELF_UPDATE !== "1" &&
+    (installInfo.mode === "global" || installInfo.mode === "managed");
+  const updatedRestart = process.env.PACKET_TOOLS_UPDATED === "1";
   const preferredServerPort =
     parsePort(process.env.SERVER_PORT) ?? (Number(buildInfo.serverPort) || DEFAULT_SERVER_PORT);
   const serverPort = await findFreePort(preferredServerPort, { exclude: [] });
@@ -618,6 +896,23 @@ async function main() {
     log(`El puerto ${preferredWebPort} del frontend está ocupado; usando ${webPort}.`);
   }
   const internalWebPort = await findEphemeralPort([serverPort, webPort]);
+  selfUpdateContext = {
+    mode: installInfo.mode,
+    appRuntimeDir: installInfo.appRuntimeDir,
+    updateLogPath: path.join(logsDir, "update.log"),
+    ports: [serverPort, webPort, internalWebPort],
+  };
+  const sharedRuntimeEnv = {
+    PACKET_TOOLS_RUNTIME: "app",
+    PACKET_TOOLS_VERSION: String(buildInfo.version),
+    PACKET_TOOLS_SELF_UPDATE: selfUpdateEnabled ? "1" : "0",
+    ...(selfUpdateEnabled
+      ? {
+          PACKET_TOOLS_UPDATE_TOKEN: getOrCreateUpdateToken(dataDir),
+          PACKET_TOOLS_LAUNCHER_IPC: "1",
+        }
+      : {}),
+  };
   const serverEntry = path.join(RUNTIME_DIR, "server", "dist", "app.js");
   const bootstrapEntry = path.join(RUNTIME_DIR, "server", "dist", "desktop", "Bootstrap.js");
   const migrationsDir = path.join(RUNTIME_DIR, "server", "migrations");
@@ -681,8 +976,21 @@ async function main() {
       JWT_SECRET: jwtSecret,
       NAME: buildInfo.name,
       VERSION: String(buildInfo.version),
+      ...sharedRuntimeEnv,
     },
     logsDir,
+    {
+      ipc: selfUpdateEnabled,
+      onMessage: selfUpdateEnabled
+        ? (message) => {
+            if (message?.type === "packet-tools:update") {
+              performSelfUpdate().catch((error) => {
+                console.error(`[app] Error al actualizar: ${error.message ?? error}`);
+              });
+            }
+          }
+        : undefined,
+    },
   );
   try {
     await waitForHttp(`http://127.0.0.1:${serverPort}/api/health`, SERVER_TIMEOUT_MS);
@@ -707,6 +1015,7 @@ async function main() {
       PORT: String(internalWebPort),
       HOSTNAME: "127.0.0.1",
       PACKET_TOOLS_BACKEND_URL: `http://localhost:${serverPort}`,
+      ...sharedRuntimeEnv,
     },
     logsDir,
   );
@@ -724,10 +1033,10 @@ async function main() {
     return;
   }
   const webUrl = `http://localhost:${webPort}`;
-  const shouldOpen = process.env.PACKET_TOOLS_NO_OPEN !== "1";
+  const shouldOpen = !updatedRestart && process.env.PACKET_TOOLS_NO_OPEN !== "1";
   if (shouldOpen) openBrowser(webUrl);
   console.log(`\n✅ Web corriendo en ${webUrl} (Ctrl+C para detener)\n`);
-  if (!shouldOpen && !process.stdin.isTTY) {
+  if (!shouldOpen && !process.stdin.isTTY && !updatedRestart) {
     process.stdin.resume();
     process.stdin.on("end", () => stop(0));
     process.stdin.on("close", () => stop(0));

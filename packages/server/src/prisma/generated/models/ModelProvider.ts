@@ -61,6 +61,7 @@ export type ModelProviderMinAggregateOutputType = {
   updatedAt: Date | null
   userPermission: string | null
   configurationId: string | null
+  connectionId: string | null
 }
 
 export type ModelProviderMaxAggregateOutputType = {
@@ -84,6 +85,7 @@ export type ModelProviderMaxAggregateOutputType = {
   updatedAt: Date | null
   userPermission: string | null
   configurationId: string | null
+  connectionId: string | null
 }
 
 export type ModelProviderCountAggregateOutputType = {
@@ -109,6 +111,7 @@ export type ModelProviderCountAggregateOutputType = {
   updatedAt: number
   userPermission: number
   configurationId: number
+  connectionId: number
   _all: number
 }
 
@@ -148,6 +151,7 @@ export type ModelProviderMinAggregateInputType = {
   updatedAt?: true
   userPermission?: true
   configurationId?: true
+  connectionId?: true
 }
 
 export type ModelProviderMaxAggregateInputType = {
@@ -171,6 +175,7 @@ export type ModelProviderMaxAggregateInputType = {
   updatedAt?: true
   userPermission?: true
   configurationId?: true
+  connectionId?: true
 }
 
 export type ModelProviderCountAggregateInputType = {
@@ -196,6 +201,7 @@ export type ModelProviderCountAggregateInputType = {
   updatedAt?: true
   userPermission?: true
   configurationId?: true
+  connectionId?: true
   _all?: true
 }
 
@@ -308,6 +314,7 @@ export type ModelProviderGroupByOutputType = {
   updatedAt: Date
   userPermission: string
   configurationId: string | null
+  connectionId: string | null
   _count: ModelProviderCountAggregateOutputType | null
   _avg: ModelProviderAvgAggregateOutputType | null
   _sum: ModelProviderSumAggregateOutputType | null
@@ -356,7 +363,9 @@ export type ModelProviderWhereInput = {
   updatedAt?: Prisma.DateTimeFilter<"ModelProvider"> | Date | string
   userPermission?: Prisma.StringFilter<"ModelProvider"> | string
   configurationId?: Prisma.StringNullableFilter<"ModelProvider"> | string | null
+  connectionId?: Prisma.StringNullableFilter<"ModelProvider"> | string | null
   configuration?: Prisma.XOR<Prisma.ConfigurationNullableScalarRelationFilter, Prisma.ConfigurationWhereInput> | null
+  connection?: Prisma.XOR<Prisma.AiProviderConnectionNullableScalarRelationFilter, Prisma.AiProviderConnectionWhereInput> | null
 }
 
 export type ModelProviderOrderByWithRelationInput = {
@@ -382,7 +391,9 @@ export type ModelProviderOrderByWithRelationInput = {
   updatedAt?: Prisma.SortOrder
   userPermission?: Prisma.SortOrder
   configurationId?: Prisma.SortOrderInput | Prisma.SortOrder
+  connectionId?: Prisma.SortOrderInput | Prisma.SortOrder
   configuration?: Prisma.ConfigurationOrderByWithRelationInput
+  connection?: Prisma.AiProviderConnectionOrderByWithRelationInput
 }
 
 export type ModelProviderWhereUniqueInput = Prisma.AtLeast<{
@@ -411,7 +422,9 @@ export type ModelProviderWhereUniqueInput = Prisma.AtLeast<{
   updatedAt?: Prisma.DateTimeFilter<"ModelProvider"> | Date | string
   userPermission?: Prisma.StringFilter<"ModelProvider"> | string
   configurationId?: Prisma.StringNullableFilter<"ModelProvider"> | string | null
+  connectionId?: Prisma.StringNullableFilter<"ModelProvider"> | string | null
   configuration?: Prisma.XOR<Prisma.ConfigurationNullableScalarRelationFilter, Prisma.ConfigurationWhereInput> | null
+  connection?: Prisma.XOR<Prisma.AiProviderConnectionNullableScalarRelationFilter, Prisma.AiProviderConnectionWhereInput> | null
 }, "id">
 
 export type ModelProviderOrderByWithAggregationInput = {
@@ -437,6 +450,7 @@ export type ModelProviderOrderByWithAggregationInput = {
   updatedAt?: Prisma.SortOrder
   userPermission?: Prisma.SortOrder
   configurationId?: Prisma.SortOrderInput | Prisma.SortOrder
+  connectionId?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.ModelProviderCountOrderByAggregateInput
   _avg?: Prisma.ModelProviderAvgOrderByAggregateInput
   _max?: Prisma.ModelProviderMaxOrderByAggregateInput
@@ -470,6 +484,7 @@ export type ModelProviderScalarWhereWithAggregatesInput = {
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"ModelProvider"> | Date | string
   userPermission?: Prisma.StringWithAggregatesFilter<"ModelProvider"> | string
   configurationId?: Prisma.StringNullableWithAggregatesFilter<"ModelProvider"> | string | null
+  connectionId?: Prisma.StringNullableWithAggregatesFilter<"ModelProvider"> | string | null
 }
 
 export type ModelProviderCreateInput = {
@@ -495,6 +510,7 @@ export type ModelProviderCreateInput = {
   updatedAt?: Date | string
   userPermission?: string
   configuration?: Prisma.ConfigurationCreateNestedOneWithoutModelProvidersInput
+  connection?: Prisma.AiProviderConnectionCreateNestedOneWithoutModelsInput
 }
 
 export type ModelProviderUncheckedCreateInput = {
@@ -520,6 +536,7 @@ export type ModelProviderUncheckedCreateInput = {
   updatedAt?: Date | string
   userPermission?: string
   configurationId?: string | null
+  connectionId?: string | null
 }
 
 export type ModelProviderUpdateInput = {
@@ -545,6 +562,7 @@ export type ModelProviderUpdateInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   userPermission?: Prisma.StringFieldUpdateOperationsInput | string
   configuration?: Prisma.ConfigurationUpdateOneWithoutModelProvidersNestedInput
+  connection?: Prisma.AiProviderConnectionUpdateOneWithoutModelsNestedInput
 }
 
 export type ModelProviderUncheckedUpdateInput = {
@@ -570,6 +588,7 @@ export type ModelProviderUncheckedUpdateInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   userPermission?: Prisma.StringFieldUpdateOperationsInput | string
   configurationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  connectionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type ModelProviderCreateManyInput = {
@@ -595,6 +614,7 @@ export type ModelProviderCreateManyInput = {
   updatedAt?: Date | string
   userPermission?: string
   configurationId?: string | null
+  connectionId?: string | null
 }
 
 export type ModelProviderUpdateManyMutationInput = {
@@ -644,6 +664,7 @@ export type ModelProviderUncheckedUpdateManyInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   userPermission?: Prisma.StringFieldUpdateOperationsInput | string
   configurationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  connectionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type ModelProviderListRelationFilter = {
@@ -679,6 +700,7 @@ export type ModelProviderCountOrderByAggregateInput = {
   updatedAt?: Prisma.SortOrder
   userPermission?: Prisma.SortOrder
   configurationId?: Prisma.SortOrder
+  connectionId?: Prisma.SortOrder
 }
 
 export type ModelProviderAvgOrderByAggregateInput = {
@@ -709,6 +731,7 @@ export type ModelProviderMaxOrderByAggregateInput = {
   updatedAt?: Prisma.SortOrder
   userPermission?: Prisma.SortOrder
   configurationId?: Prisma.SortOrder
+  connectionId?: Prisma.SortOrder
 }
 
 export type ModelProviderMinOrderByAggregateInput = {
@@ -732,6 +755,7 @@ export type ModelProviderMinOrderByAggregateInput = {
   updatedAt?: Prisma.SortOrder
   userPermission?: Prisma.SortOrder
   configurationId?: Prisma.SortOrder
+  connectionId?: Prisma.SortOrder
 }
 
 export type ModelProviderSumOrderByAggregateInput = {
@@ -783,8 +807,46 @@ export type ModelProviderUncheckedUpdateManyWithoutConfigurationNestedInput = {
   deleteMany?: Prisma.ModelProviderScalarWhereInput | Prisma.ModelProviderScalarWhereInput[]
 }
 
-export type EnumAiProviderFieldUpdateOperationsInput = {
-  set?: $Enums.AiProvider
+export type ModelProviderCreateNestedManyWithoutConnectionInput = {
+  create?: Prisma.XOR<Prisma.ModelProviderCreateWithoutConnectionInput, Prisma.ModelProviderUncheckedCreateWithoutConnectionInput> | Prisma.ModelProviderCreateWithoutConnectionInput[] | Prisma.ModelProviderUncheckedCreateWithoutConnectionInput[]
+  connectOrCreate?: Prisma.ModelProviderCreateOrConnectWithoutConnectionInput | Prisma.ModelProviderCreateOrConnectWithoutConnectionInput[]
+  createMany?: Prisma.ModelProviderCreateManyConnectionInputEnvelope
+  connect?: Prisma.ModelProviderWhereUniqueInput | Prisma.ModelProviderWhereUniqueInput[]
+}
+
+export type ModelProviderUncheckedCreateNestedManyWithoutConnectionInput = {
+  create?: Prisma.XOR<Prisma.ModelProviderCreateWithoutConnectionInput, Prisma.ModelProviderUncheckedCreateWithoutConnectionInput> | Prisma.ModelProviderCreateWithoutConnectionInput[] | Prisma.ModelProviderUncheckedCreateWithoutConnectionInput[]
+  connectOrCreate?: Prisma.ModelProviderCreateOrConnectWithoutConnectionInput | Prisma.ModelProviderCreateOrConnectWithoutConnectionInput[]
+  createMany?: Prisma.ModelProviderCreateManyConnectionInputEnvelope
+  connect?: Prisma.ModelProviderWhereUniqueInput | Prisma.ModelProviderWhereUniqueInput[]
+}
+
+export type ModelProviderUpdateManyWithoutConnectionNestedInput = {
+  create?: Prisma.XOR<Prisma.ModelProviderCreateWithoutConnectionInput, Prisma.ModelProviderUncheckedCreateWithoutConnectionInput> | Prisma.ModelProviderCreateWithoutConnectionInput[] | Prisma.ModelProviderUncheckedCreateWithoutConnectionInput[]
+  connectOrCreate?: Prisma.ModelProviderCreateOrConnectWithoutConnectionInput | Prisma.ModelProviderCreateOrConnectWithoutConnectionInput[]
+  upsert?: Prisma.ModelProviderUpsertWithWhereUniqueWithoutConnectionInput | Prisma.ModelProviderUpsertWithWhereUniqueWithoutConnectionInput[]
+  createMany?: Prisma.ModelProviderCreateManyConnectionInputEnvelope
+  set?: Prisma.ModelProviderWhereUniqueInput | Prisma.ModelProviderWhereUniqueInput[]
+  disconnect?: Prisma.ModelProviderWhereUniqueInput | Prisma.ModelProviderWhereUniqueInput[]
+  delete?: Prisma.ModelProviderWhereUniqueInput | Prisma.ModelProviderWhereUniqueInput[]
+  connect?: Prisma.ModelProviderWhereUniqueInput | Prisma.ModelProviderWhereUniqueInput[]
+  update?: Prisma.ModelProviderUpdateWithWhereUniqueWithoutConnectionInput | Prisma.ModelProviderUpdateWithWhereUniqueWithoutConnectionInput[]
+  updateMany?: Prisma.ModelProviderUpdateManyWithWhereWithoutConnectionInput | Prisma.ModelProviderUpdateManyWithWhereWithoutConnectionInput[]
+  deleteMany?: Prisma.ModelProviderScalarWhereInput | Prisma.ModelProviderScalarWhereInput[]
+}
+
+export type ModelProviderUncheckedUpdateManyWithoutConnectionNestedInput = {
+  create?: Prisma.XOR<Prisma.ModelProviderCreateWithoutConnectionInput, Prisma.ModelProviderUncheckedCreateWithoutConnectionInput> | Prisma.ModelProviderCreateWithoutConnectionInput[] | Prisma.ModelProviderUncheckedCreateWithoutConnectionInput[]
+  connectOrCreate?: Prisma.ModelProviderCreateOrConnectWithoutConnectionInput | Prisma.ModelProviderCreateOrConnectWithoutConnectionInput[]
+  upsert?: Prisma.ModelProviderUpsertWithWhereUniqueWithoutConnectionInput | Prisma.ModelProviderUpsertWithWhereUniqueWithoutConnectionInput[]
+  createMany?: Prisma.ModelProviderCreateManyConnectionInputEnvelope
+  set?: Prisma.ModelProviderWhereUniqueInput | Prisma.ModelProviderWhereUniqueInput[]
+  disconnect?: Prisma.ModelProviderWhereUniqueInput | Prisma.ModelProviderWhereUniqueInput[]
+  delete?: Prisma.ModelProviderWhereUniqueInput | Prisma.ModelProviderWhereUniqueInput[]
+  connect?: Prisma.ModelProviderWhereUniqueInput | Prisma.ModelProviderWhereUniqueInput[]
+  update?: Prisma.ModelProviderUpdateWithWhereUniqueWithoutConnectionInput | Prisma.ModelProviderUpdateWithWhereUniqueWithoutConnectionInput[]
+  updateMany?: Prisma.ModelProviderUpdateManyWithWhereWithoutConnectionInput | Prisma.ModelProviderUpdateManyWithWhereWithoutConnectionInput[]
+  deleteMany?: Prisma.ModelProviderScalarWhereInput | Prisma.ModelProviderScalarWhereInput[]
 }
 
 export type EnumTypeModelFieldUpdateOperationsInput = {
@@ -837,6 +899,7 @@ export type ModelProviderCreateWithoutConfigurationInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   userPermission?: string
+  connection?: Prisma.AiProviderConnectionCreateNestedOneWithoutModelsInput
 }
 
 export type ModelProviderUncheckedCreateWithoutConfigurationInput = {
@@ -861,6 +924,7 @@ export type ModelProviderUncheckedCreateWithoutConfigurationInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   userPermission?: string
+  connectionId?: string | null
 }
 
 export type ModelProviderCreateOrConnectWithoutConfigurationInput = {
@@ -914,6 +978,82 @@ export type ModelProviderScalarWhereInput = {
   updatedAt?: Prisma.DateTimeFilter<"ModelProvider"> | Date | string
   userPermission?: Prisma.StringFilter<"ModelProvider"> | string
   configurationId?: Prisma.StringNullableFilter<"ModelProvider"> | string | null
+  connectionId?: Prisma.StringNullableFilter<"ModelProvider"> | string | null
+}
+
+export type ModelProviderCreateWithoutConnectionInput = {
+  id?: string
+  name: string
+  provider?: $Enums.AiProvider
+  modelName: string
+  typeModel?: $Enums.TypeModel
+  baseUrl?: string | null
+  apiKey?: string | null
+  contextWindow?: number | null
+  temperature?: number
+  maxOutputTokens?: number | null
+  protocol?: string | null
+  capabilities?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  headers?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  isDefault?: boolean
+  fallbackGroup?: string | null
+  priority?: number
+  apiKeyEncrypted?: string | null
+  isActive?: boolean
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  userPermission?: string
+  configuration?: Prisma.ConfigurationCreateNestedOneWithoutModelProvidersInput
+}
+
+export type ModelProviderUncheckedCreateWithoutConnectionInput = {
+  id?: string
+  name: string
+  provider?: $Enums.AiProvider
+  modelName: string
+  typeModel?: $Enums.TypeModel
+  baseUrl?: string | null
+  apiKey?: string | null
+  contextWindow?: number | null
+  temperature?: number
+  maxOutputTokens?: number | null
+  protocol?: string | null
+  capabilities?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  headers?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  isDefault?: boolean
+  fallbackGroup?: string | null
+  priority?: number
+  apiKeyEncrypted?: string | null
+  isActive?: boolean
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  userPermission?: string
+  configurationId?: string | null
+}
+
+export type ModelProviderCreateOrConnectWithoutConnectionInput = {
+  where: Prisma.ModelProviderWhereUniqueInput
+  create: Prisma.XOR<Prisma.ModelProviderCreateWithoutConnectionInput, Prisma.ModelProviderUncheckedCreateWithoutConnectionInput>
+}
+
+export type ModelProviderCreateManyConnectionInputEnvelope = {
+  data: Prisma.ModelProviderCreateManyConnectionInput | Prisma.ModelProviderCreateManyConnectionInput[]
+}
+
+export type ModelProviderUpsertWithWhereUniqueWithoutConnectionInput = {
+  where: Prisma.ModelProviderWhereUniqueInput
+  update: Prisma.XOR<Prisma.ModelProviderUpdateWithoutConnectionInput, Prisma.ModelProviderUncheckedUpdateWithoutConnectionInput>
+  create: Prisma.XOR<Prisma.ModelProviderCreateWithoutConnectionInput, Prisma.ModelProviderUncheckedCreateWithoutConnectionInput>
+}
+
+export type ModelProviderUpdateWithWhereUniqueWithoutConnectionInput = {
+  where: Prisma.ModelProviderWhereUniqueInput
+  data: Prisma.XOR<Prisma.ModelProviderUpdateWithoutConnectionInput, Prisma.ModelProviderUncheckedUpdateWithoutConnectionInput>
+}
+
+export type ModelProviderUpdateManyWithWhereWithoutConnectionInput = {
+  where: Prisma.ModelProviderScalarWhereInput
+  data: Prisma.XOR<Prisma.ModelProviderUpdateManyMutationInput, Prisma.ModelProviderUncheckedUpdateManyWithoutConnectionInput>
 }
 
 export type ModelProviderCreateManyConfigurationInput = {
@@ -938,6 +1078,7 @@ export type ModelProviderCreateManyConfigurationInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   userPermission?: string
+  connectionId?: string | null
 }
 
 export type ModelProviderUpdateWithoutConfigurationInput = {
@@ -962,6 +1103,7 @@ export type ModelProviderUpdateWithoutConfigurationInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   userPermission?: Prisma.StringFieldUpdateOperationsInput | string
+  connection?: Prisma.AiProviderConnectionUpdateOneWithoutModelsNestedInput
 }
 
 export type ModelProviderUncheckedUpdateWithoutConfigurationInput = {
@@ -986,6 +1128,7 @@ export type ModelProviderUncheckedUpdateWithoutConfigurationInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   userPermission?: Prisma.StringFieldUpdateOperationsInput | string
+  connectionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type ModelProviderUncheckedUpdateManyWithoutConfigurationInput = {
@@ -1010,6 +1153,107 @@ export type ModelProviderUncheckedUpdateManyWithoutConfigurationInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   userPermission?: Prisma.StringFieldUpdateOperationsInput | string
+  connectionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+}
+
+export type ModelProviderCreateManyConnectionInput = {
+  id?: string
+  name: string
+  provider?: $Enums.AiProvider
+  modelName: string
+  typeModel?: $Enums.TypeModel
+  baseUrl?: string | null
+  apiKey?: string | null
+  contextWindow?: number | null
+  temperature?: number
+  maxOutputTokens?: number | null
+  protocol?: string | null
+  capabilities?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  headers?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  isDefault?: boolean
+  fallbackGroup?: string | null
+  priority?: number
+  apiKeyEncrypted?: string | null
+  isActive?: boolean
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  userPermission?: string
+  configurationId?: string | null
+}
+
+export type ModelProviderUpdateWithoutConnectionInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  provider?: Prisma.EnumAiProviderFieldUpdateOperationsInput | $Enums.AiProvider
+  modelName?: Prisma.StringFieldUpdateOperationsInput | string
+  typeModel?: Prisma.EnumTypeModelFieldUpdateOperationsInput | $Enums.TypeModel
+  baseUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  apiKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contextWindow?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  temperature?: Prisma.FloatFieldUpdateOperationsInput | number
+  maxOutputTokens?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  protocol?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  capabilities?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  headers?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  fallbackGroup?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  priority?: Prisma.IntFieldUpdateOperationsInput | number
+  apiKeyEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  userPermission?: Prisma.StringFieldUpdateOperationsInput | string
+  configuration?: Prisma.ConfigurationUpdateOneWithoutModelProvidersNestedInput
+}
+
+export type ModelProviderUncheckedUpdateWithoutConnectionInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  provider?: Prisma.EnumAiProviderFieldUpdateOperationsInput | $Enums.AiProvider
+  modelName?: Prisma.StringFieldUpdateOperationsInput | string
+  typeModel?: Prisma.EnumTypeModelFieldUpdateOperationsInput | $Enums.TypeModel
+  baseUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  apiKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contextWindow?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  temperature?: Prisma.FloatFieldUpdateOperationsInput | number
+  maxOutputTokens?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  protocol?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  capabilities?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  headers?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  fallbackGroup?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  priority?: Prisma.IntFieldUpdateOperationsInput | number
+  apiKeyEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  userPermission?: Prisma.StringFieldUpdateOperationsInput | string
+  configurationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+}
+
+export type ModelProviderUncheckedUpdateManyWithoutConnectionInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  provider?: Prisma.EnumAiProviderFieldUpdateOperationsInput | $Enums.AiProvider
+  modelName?: Prisma.StringFieldUpdateOperationsInput | string
+  typeModel?: Prisma.EnumTypeModelFieldUpdateOperationsInput | $Enums.TypeModel
+  baseUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  apiKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  contextWindow?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  temperature?: Prisma.FloatFieldUpdateOperationsInput | number
+  maxOutputTokens?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  protocol?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  capabilities?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  headers?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  isDefault?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  fallbackGroup?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  priority?: Prisma.IntFieldUpdateOperationsInput | number
+  apiKeyEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  userPermission?: Prisma.StringFieldUpdateOperationsInput | string
+  configurationId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 
@@ -1037,7 +1281,9 @@ export type ModelProviderSelect<ExtArgs extends runtime.Types.Extensions.Interna
   updatedAt?: boolean
   userPermission?: boolean
   configurationId?: boolean
+  connectionId?: boolean
   configuration?: boolean | Prisma.ModelProvider$configurationArgs<ExtArgs>
+  connection?: boolean | Prisma.ModelProvider$connectionArgs<ExtArgs>
 }, ExtArgs["result"]["modelProvider"]>
 
 export type ModelProviderSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -1063,7 +1309,9 @@ export type ModelProviderSelectCreateManyAndReturn<ExtArgs extends runtime.Types
   updatedAt?: boolean
   userPermission?: boolean
   configurationId?: boolean
+  connectionId?: boolean
   configuration?: boolean | Prisma.ModelProvider$configurationArgs<ExtArgs>
+  connection?: boolean | Prisma.ModelProvider$connectionArgs<ExtArgs>
 }, ExtArgs["result"]["modelProvider"]>
 
 export type ModelProviderSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -1089,7 +1337,9 @@ export type ModelProviderSelectUpdateManyAndReturn<ExtArgs extends runtime.Types
   updatedAt?: boolean
   userPermission?: boolean
   configurationId?: boolean
+  connectionId?: boolean
   configuration?: boolean | Prisma.ModelProvider$configurationArgs<ExtArgs>
+  connection?: boolean | Prisma.ModelProvider$connectionArgs<ExtArgs>
 }, ExtArgs["result"]["modelProvider"]>
 
 export type ModelProviderSelectScalar = {
@@ -1115,23 +1365,28 @@ export type ModelProviderSelectScalar = {
   updatedAt?: boolean
   userPermission?: boolean
   configurationId?: boolean
+  connectionId?: boolean
 }
 
-export type ModelProviderOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "provider" | "modelName" | "typeModel" | "baseUrl" | "apiKey" | "contextWindow" | "temperature" | "maxOutputTokens" | "protocol" | "capabilities" | "headers" | "isDefault" | "fallbackGroup" | "priority" | "apiKeyEncrypted" | "isActive" | "createdAt" | "updatedAt" | "userPermission" | "configurationId", ExtArgs["result"]["modelProvider"]>
+export type ModelProviderOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "provider" | "modelName" | "typeModel" | "baseUrl" | "apiKey" | "contextWindow" | "temperature" | "maxOutputTokens" | "protocol" | "capabilities" | "headers" | "isDefault" | "fallbackGroup" | "priority" | "apiKeyEncrypted" | "isActive" | "createdAt" | "updatedAt" | "userPermission" | "configurationId" | "connectionId", ExtArgs["result"]["modelProvider"]>
 export type ModelProviderInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   configuration?: boolean | Prisma.ModelProvider$configurationArgs<ExtArgs>
+  connection?: boolean | Prisma.ModelProvider$connectionArgs<ExtArgs>
 }
 export type ModelProviderIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   configuration?: boolean | Prisma.ModelProvider$configurationArgs<ExtArgs>
+  connection?: boolean | Prisma.ModelProvider$connectionArgs<ExtArgs>
 }
 export type ModelProviderIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   configuration?: boolean | Prisma.ModelProvider$configurationArgs<ExtArgs>
+  connection?: boolean | Prisma.ModelProvider$connectionArgs<ExtArgs>
 }
 
 export type $ModelProviderPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "ModelProvider"
   objects: {
     configuration: Prisma.$ConfigurationPayload<ExtArgs> | null
+    connection: Prisma.$AiProviderConnectionPayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1156,6 +1411,7 @@ export type $ModelProviderPayload<ExtArgs extends runtime.Types.Extensions.Inter
     updatedAt: Date
     userPermission: string
     configurationId: string | null
+    connectionId: string | null
   }, ExtArgs["result"]["modelProvider"]>
   composites: {}
 }
@@ -1551,6 +1807,7 @@ readonly fields: ModelProviderFieldRefs;
 export interface Prisma__ModelProviderClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   configuration<T extends Prisma.ModelProvider$configurationArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.ModelProvider$configurationArgs<ExtArgs>>): Prisma.Prisma__ConfigurationClient<runtime.Types.Result.GetResult<Prisma.$ConfigurationPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+  connection<T extends Prisma.ModelProvider$connectionArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.ModelProvider$connectionArgs<ExtArgs>>): Prisma.Prisma__AiProviderConnectionClient<runtime.Types.Result.GetResult<Prisma.$AiProviderConnectionPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1602,6 +1859,7 @@ export interface ModelProviderFieldRefs {
   readonly updatedAt: Prisma.FieldRef<"ModelProvider", 'DateTime'>
   readonly userPermission: Prisma.FieldRef<"ModelProvider", 'String'>
   readonly configurationId: Prisma.FieldRef<"ModelProvider", 'String'>
+  readonly connectionId: Prisma.FieldRef<"ModelProvider", 'String'>
 }
     
 
@@ -2017,6 +2275,25 @@ export type ModelProvider$configurationArgs<ExtArgs extends runtime.Types.Extens
    */
   include?: Prisma.ConfigurationInclude<ExtArgs> | null
   where?: Prisma.ConfigurationWhereInput
+}
+
+/**
+ * ModelProvider.connection
+ */
+export type ModelProvider$connectionArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the AiProviderConnection
+   */
+  select?: Prisma.AiProviderConnectionSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the AiProviderConnection
+   */
+  omit?: Prisma.AiProviderConnectionOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AiProviderConnectionInclude<ExtArgs> | null
+  where?: Prisma.AiProviderConnectionWhereInput
 }
 
 /**

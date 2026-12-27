@@ -11,6 +11,7 @@ import { PnetLabClient } from "@/labs/virtual/PnetLabClient";
 import { containerlabService } from "@/labs/containerlab/ContainerlabService";
 import { parseContainerlabProfile } from "@/labs/containerlab/profile";
 import { detectWslDistros } from "@/labs/containerlab/runner";
+import { simulationBridge } from "@/sockets/SimulationBridge";
 import { envConfig } from "@/config/EnvConfig";
 import {
   AdminError,
@@ -515,7 +516,34 @@ export const testDeviceProviderConnectionTool = tool(
         }
       }
 
-      if (provider.typeDevice === "GNS3" || provider.protocol === "SIMULATION") {
+      if (provider.typeDevice === "PACKET_TRACER") {
+        // Packet Tracer no tiene servidor al que consultar: la prueba real es si la
+        // extensión está enganchada al bridge del backend (mismo criterio que DevicesRouter).
+        const connected = simulationBridge.isPacketTracerConnected;
+        await prismaClient.deviceProviders
+          .update({
+            where: { id },
+            data: { status: connected ? "ONLINE" : "UNREACHABLE" },
+          })
+          .catch(() => undefined);
+        await auditar({
+          accion: "testDeviceProviderConnection",
+          objetivo: provider.name,
+          resultado: connected ? "ok" : "error",
+          detalle: { connected },
+        });
+        return {
+          success: connected,
+          protocol: "SIMULATION",
+          typeDevice: "PACKET_TRACER",
+          status: connected ? "ONLINE" : "UNREACHABLE",
+          detail: connected
+            ? "Extensión de Packet Tracer conectada y lista."
+            : "No hay ninguna extensión Packet Tracer conectada al backend. Abre Packet Tracer con la extensión activa e inténtalo de nuevo.",
+        };
+      }
+
+      if (provider.typeDevice === "GNS3") {
         const cliente = await Gns3Client.forRequest(id);
         const resultado = await cliente.testConnection();
         return {
@@ -585,7 +613,7 @@ export const testDeviceProviderConnectionTool = tool(
   {
     name: "testDeviceProviderConnection",
     description:
-      "Comprueba si una conexión registrada responde: GNS3 consulta el endpoint de estado, EVE-NG/PNetLab validan login y salud por su API, Containerlab comprueba Docker, el binario y la distro WSL seleccionada (nunca pide contraseña), SSH abre una conexión real de prueba y TELNET abre y cierra una conexión real. Para SERIAL solo confirma que el registro existe. Es de solo lectura: no pide aprobación.",
+      "Comprueba si una conexión registrada responde: GNS3 consulta el endpoint de estado, Packet Tracer comprueba si la extensión está conectada al backend, EVE-NG/PNetLab validan login y salud por su API, Containerlab comprueba Docker, el binario y la distro WSL seleccionada (nunca pide contraseña), SSH abre una conexión real de prueba y TELNET abre y cierra una conexión real. Para SERIAL solo confirma que el registro existe. Es de solo lectura: no pide aprobación.",
     schema: z.object({ id: z.string().min(1) }),
   },
 );

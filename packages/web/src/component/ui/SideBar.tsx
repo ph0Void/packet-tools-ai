@@ -24,7 +24,8 @@ import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/authStore";
 import { useUiStore } from "@/store/uiStore";
 import { useT } from "@/hooks/useT";
-import { envConfig } from "@/config/EnvConfig";
+import { useAppUpdate } from "@/component/update/UpdateProvider";
+import { versionLabel } from "@/lib/appUpdate";
 
 interface MenuItem {
   name: string;
@@ -40,6 +41,7 @@ function isActivePath(pathname: string, itemPath: string): boolean {
 export default function SideBar() {
   const t = useT();
   const pathname = usePathname();
+  const { currentVersion } = useAppUpdate();
   const user = useAuthStore((state) => state.user);
   const isMenuOpen = useUiStore((state) => state.isMenuOpen);
   const closeMenu = useUiStore((state) => state.closeMenu);
@@ -109,7 +111,7 @@ export default function SideBar() {
             <h1 className="flex items-center gap-1.5 font-heading text-sm font-bold tracking-tight text-sidebar-primary">
               <span className="truncate">PACKET TOOLS AI</span>
               <span className="shrink-0 font-mono text-xs font-medium text-muted-foreground">
-                [{envConfig.VERSION || "v1.0.0"}]
+                [{versionLabel(currentVersion)}]
               </span>
             </h1>
           )}

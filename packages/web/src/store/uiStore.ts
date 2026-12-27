@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { normalizeVersion, UPDATE_SNOOZE_MS } from "@/lib/appUpdate";
 
 export const CHAT_PANEL_MIN_WIDTH = 320;
 export const CHAT_PANEL_MAX_WIDTH = 760;
@@ -15,6 +16,10 @@ interface stateUIStore {
 
   chatDraft: string | null;
 
+  updateSnoozedVersion: string | null;
+  updateSnoozedUntil: number | null;
+  updateDismissedVersion: string | null;
+
   openMenu: () => void;
   closeMenu: () => void;
   toggleMenu: () => void;
@@ -25,6 +30,8 @@ interface stateUIStore {
   setChatPanelWidth: (width: number) => void;
   setChatDraft: (text: string) => void;
   consumeChatDraft: () => string | null;
+  snoozeUpdate: (version: string | null) => void;
+  dismissUpdate: (version: string | null) => void;
 }
 
 export const useUiStore = create<stateUIStore>()(
@@ -36,6 +43,9 @@ export const useUiStore = create<stateUIStore>()(
       isChatPanelOpen: false,
       chatPanelWidth: CHAT_PANEL_DEFAULT_WIDTH,
       chatDraft: null,
+      updateSnoozedVersion: null,
+      updateSnoozedUntil: null,
+      updateDismissedVersion: null,
 
       openMenu: () => set({ isMenuOpen: true }),
       closeMenu: () => set({ isMenuOpen: false }),
@@ -65,6 +75,15 @@ export const useUiStore = create<stateUIStore>()(
         if (actual !== null) set({ chatDraft: null });
         return actual;
       },
+
+      snoozeUpdate: (version) =>
+        set({
+          updateSnoozedVersion: normalizeVersion(version) || null,
+          updateSnoozedUntil: Date.now() + UPDATE_SNOOZE_MS,
+        }),
+
+      dismissUpdate: (version) =>
+        set({ updateDismissedVersion: normalizeVersion(version) || null }),
     }),
     {
       name: "ui-storage",
@@ -72,6 +91,9 @@ export const useUiStore = create<stateUIStore>()(
       partialize: (state) => ({
         theme: state.theme,
         chatPanelWidth: state.chatPanelWidth,
+        updateSnoozedVersion: state.updateSnoozedVersion,
+        updateSnoozedUntil: state.updateSnoozedUntil,
+        updateDismissedVersion: state.updateDismissedVersion,
       }),
     },
   ),

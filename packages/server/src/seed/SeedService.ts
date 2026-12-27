@@ -3,6 +3,40 @@ import { userService } from "@/service/UserService";
 import { Logger } from "@/utils/Logger";
 import { PROMT_SEED, esSeedAnteriorSinPersonalizar } from "./promtSeed";
 
+// Conexión de proveedor que agrupa las credenciales de los modelos locales del seed.
+const NOMBRE_CONEXION_SEED_LMSTUDIO = "LM Studio local";
+const MODELOS_SEED_LMSTUDIO = ["qwen3.5-4b", "text-embedding-nomic-embed-text-v1.5"];
+
+async function asegurarConexionLmStudio(): Promise<string> {
+  const existente = await prismaClient.aiProviderConnection.findFirst({
+    where: { name: NOMBRE_CONEXION_SEED_LMSTUDIO, provider: "LMSTUDIO" },
+    select: { id: true },
+  });
+  if (existente) return existente.id;
+  const creada = await prismaClient.aiProviderConnection.create({
+    data: { name: NOMBRE_CONEXION_SEED_LMSTUDIO, provider: "LMSTUDIO" },
+  });
+  return creada.id;
+}
+
+/** Vincula los modelos LM Studio del seed que aún no tengan conexión (idempotente). */
+async function vincularModelosSeed(): Promise<void> {
+  const sinConexion = await prismaClient.modelProvider.findMany({
+    where: {
+      provider: "LMSTUDIO",
+      connectionId: null,
+      modelName: { in: MODELOS_SEED_LMSTUDIO },
+    },
+    select: { id: true },
+  });
+  if (sinConexion.length === 0) return;
+  const conexionId = await asegurarConexionLmStudio();
+  await prismaClient.modelProvider.updateMany({
+    where: { id: { in: sinConexion.map((modelo) => modelo.id) } },
+    data: { connectionId: conexionId },
+  });
+}
+
 export async function runSeed(): Promise<void> {
   const existingAdmin = await prismaClient.user.findUnique({
     where: { username: "admin" },
@@ -64,6 +98,8 @@ export async function runSeed(): Promise<void> {
         isActive: false,
       },
     });
+
+  await vincularModelosSeed();
 
   let config = await prismaClient.configuration.findFirst();
   if (!config)

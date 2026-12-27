@@ -5,10 +5,8 @@ import { useRouter } from "next/navigation";
 import {
   Cpu,
   Edit2,
-  Globe,
-  Key,
-  Loader2,
-  PlugZap,
+  KeyRound,
+  Link2,
   Plus,
   Sparkles,
   Trash2,
@@ -22,338 +20,346 @@ import {
 } from "@/lib/dataEvents";
 import { playSound } from "@/lib/sounds/playSound";
 import {
-  deleteModelProviderAction,
+  deleteModelProviderByIdAction,
+  deleteProviderConnectionAction,
   getAllModelProvidersAction,
-  saveModelProviderAction,
-  testModelProviderAction,
+  getProviderConnectionsAction,
+  updateModelProviderPartialAction,
 } from "@/action/ConfigAction";
-import type { ModelProvider } from "@/service/ConfigService";
+import type {
+  ModelProvider,
+  ProviderConnection,
+  ProviderConnectionModel,
+  ProviderConnectionsData,
+} from "@/service/ConfigService";
+import ConfirmDialog from "@/component/ui/ConfirmDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/hooks/useT";
 import { interp } from "@/i18n/interp";
+import ModelEditDialog from "./ModelEditDialog";
+import ProviderConnectionDialog, {
+  ETIQUETAS_PROVEEDOR,
+  type ModoDialogoConexion,
+} from "./ProviderConnectionDialog";
 
 /**
- * Espejo del enum `AiProvider` de Prisma (`packages/server/prisma/schema.prisma`).
- * Si se añade un valor al enum hay que añadirlo aquí o el panel no deja elegirlo.
+ * Normaliza la respuesta de conexiones de forma defensiva: se acepta la forma
+ * del contrato `{ connections, orphanModels }` y, si el backend no está aún
+ * disponible, la lista legacy se muestra como modelos huérfanos.
  */
-const PROVIDERS = [
-  "OPENAI",
-  "GOOGLE",
-  "OPENROUTER",
-  "ANTHROPIC",
-  "OLLAMA",
-  "LMSTUDIO",
-  "CUSTOM",
-  "GROK",
-  "DEEPSEEK",
-  "ZAI",
-  "XIAOMI",
-  "QWEN",
-  "MOONSHOT",
-  "META",
-] as const;
+function normalizarDatos(
+  datos: unknown,
+): ProviderConnectionsData | null {
+  if (!datos || typeof datos !== "object") return null;
 
-/** Nombre legible para el `<SelectItem>`: el valor crudo del enum no dice nada al usuario. */
-const ETIQUETAS_PROVEEDOR: Record<string, string> = {
-  OPENAI: "OpenAI",
-  GOOGLE: "Google Gemini",
-  OPENROUTER: "OpenRouter",
-  ANTHROPIC: "Anthropic (Claude)",
-  OLLAMA: "Ollama",
-  LMSTUDIO: "LM Studio",
-  GROK: "xAI · Grok",
-  DEEPSEEK: "DeepSeek",
-  ZAI: "Z.ai · GLM",
-  XIAOMI: "Xiaomi · MiMo",
-  QWEN: "Qwen · DashScope",
-  MOONSHOT: "Moonshot · Kimi",
-  META: "Meta · Llama",
-};
+  const normalizarModelo = (
+    modelo: ProviderConnectionModel,
+  ): ProviderConnectionModel => ({
+    ...modelo,
+    typeModel: modelo.typeModel ?? "CHAT",
+    isActive: Boolean(modelo.isActive),
+  });
 
-const TYPE_MODELS = ["CHAT", "EMBEDDING"] as const;
+  if (Array.isArray(datos)) {
+    return {
+      connections: [],
+      orphanModels: (datos as ProviderConnectionModel[]).map(
+        normalizarModelo,
+      ),
+    };
+  }
 
-const LOCAL_PROVIDERS = ["OLLAMA", "LMSTUDIO", "CUSTOM"];
-
-/** Endpoint por defecto de los proveedores OpenAI-compatible, para mostrarlo de ayuda. */
-const URL_POR_DEFECTO: Record<string, string> = {
-  GROK: "https://api.x.ai/v1",
-  DEEPSEEK: "https://api.deepseek.com/v1",
-  ZAI: "https://api.z.ai/api/paas/v4",
-  XIAOMI: "https://api.xiaomimimo.com/v1",
-  QWEN: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-  MOONSHOT: "https://api.moonshot.ai/v1",
-  META: "https://api.llama.com/compat/v1",
-};
-
-interface ProviderForm {
-  id?: string;
-  name: string;
-  provider: string;
-  modelName: string;
-  typeModel: string;
-  baseUrl: string;
-  apiKey: string;
-  contextWindow: string;
-  temperature: number;
-  isActive: boolean;
-  userPermission: string;
+  const registro = datos as Partial<ProviderConnectionsData>;
+  const connections = (registro.connections ?? []).map((conexion) => ({
+    ...conexion,
+    models: (conexion.models ?? []).map(normalizarModelo),
+    modelCount: conexion.modelCount ?? conexion.models?.length ?? 0,
+  }));
+  return {
+    connections,
+    orphanModels: (registro.orphanModels ?? []).map(normalizarModelo),
+  };
 }
 
-const EMPTY_FORM: ProviderForm = {
-  name: "",
-  provider: "OPENAI",
-  modelName: "",
-  typeModel: "CHAT",
-  baseUrl: "",
-  apiKey: "",
-  contextWindow: "",
-  temperature: 0.7,
-  isActive: true,
-  userPermission: "USER,STAFF,ADMIN",
-};
-
-function buildPayload(form: ProviderForm): FormData {
-  const fd = new FormData();
-  if (form.id) fd.set("id", form.id);
-  fd.set("name", form.name.trim());
-  fd.set("provider", form.provider);
-  fd.set("modelName", form.modelName.trim());
-  fd.set("typeModel", form.typeModel);
-  if (form.baseUrl.trim()) fd.set("baseUrl", form.baseUrl.trim());
-  if (form.apiKey.trim() && form.apiKey !== "[configured]") {
-    fd.set("apiKey", form.apiKey.trim());
-  }
-  if (form.contextWindow.trim()) fd.set("contextWindow", form.contextWindow.trim());
-  fd.set("temperature", String(form.temperature));
-  fd.set("isActive", String(form.isActive));
-  fd.set("userPermission", form.userPermission.trim());
-  return fd;
+interface DialogoConexionEstado {
+  mode: ModoDialogoConexion;
+  connection?: ProviderConnection;
 }
 
 export default function ModelProvidersManager() {
   const t = useT();
   const router = useRouter();
-  const [models, setModels] = useState<ModelProvider[]>([]);
+  const [connections, setConnections] = useState<ProviderConnection[]>([]);
+  const [orphanModels, setOrphanModels] = useState<
+    ProviderConnectionModel[]
+  >([]);
   const [loading, setLoading] = useState(true);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [form, setForm] = useState<ProviderForm>(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
-  const [testing, setTesting] = useState(false);
+  const [dialogoConexion, setDialogoConexion] =
+    useState<DialogoConexionEstado | null>(null);
+  const [modeloEditando, setModeloEditando] =
+    useState<ProviderConnectionModel | null>(null);
+  const [conexionAEliminar, setConexionAEliminar] =
+    useState<ProviderConnection | null>(null);
+  const [modeloAEliminar, setModeloAEliminar] =
+    useState<ProviderConnectionModel | null>(null);
+  const [eliminandoConexion, setEliminandoConexion] = useState(false);
+  const [eliminandoModelo, setEliminandoModelo] = useState(false);
+  const [togglingIds, setTogglingIds] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
 
   const providerLabel = (provider: string) =>
     provider === "CUSTOM"
       ? t.configuration.models.providers.custom
       : (ETIQUETAS_PROVEEDOR[provider] ?? provider);
 
-  const loadModels = useCallback(async () => {
-    const result = await getAllModelProvidersAction();
-    if (result.success && Array.isArray(result.data)) {
-      setModels(result.data as ModelProvider[]);
-    } else {
-      notifyError(
-        result.message || t.configuration.models.toasts.loadError,
-      );
-    }
-    setLoading(false);
-  }, [t]);
+  const loadConnections = useCallback(
+    async (mostrarCargando = false) => {
+      if (mostrarCargando) setLoading(true);
+      const result = await getProviderConnectionsAction();
+      const datos = result.success ? normalizarDatos(result.data) : null;
+
+      if (datos) {
+        setConnections(datos.connections);
+        setOrphanModels(datos.orphanModels);
+        setLoading(false);
+        return;
+      }
+
+      // Respaldo legacy: sin endpoint nuevo, la lista anterior sigue visible.
+      const legacy = await getAllModelProvidersAction();
+      const legacyDatos = legacy.success
+        ? normalizarDatos(legacy.data)
+        : null;
+      if (legacyDatos) {
+        setConnections(legacyDatos.connections);
+        setOrphanModels(
+          legacyDatos.orphanModels.length > 0
+            ? legacyDatos.orphanModels
+            : (legacy.data as ModelProvider[]).map((m) => ({
+                ...m,
+                connectionId: null,
+                connectionName: null,
+              })),
+        );
+      } else {
+        notifyError(
+          result.message || t.configuration.models.toasts.loadError,
+        );
+      }
+      setLoading(false);
+    },
+    [t],
+  );
 
   useEffect(() => {
     queueMicrotask(() => {
-      void loadModels();
+      void loadConnections();
     });
-  }, [loadModels]);
+  }, [loadConnections]);
 
   useEffect(
     () =>
       subscribeDataEvent(DATA_EVENTS.models, () => {
-        void loadModels();
+        void loadConnections();
       }),
-    [loadModels],
+    [loadConnections],
   );
 
-  const openCreateDialog = () => {
-    setForm({ ...EMPTY_FORM });
-    setIsDialogOpen(true);
-  };
+  /** Recarga tras una mutación: refresco de ruta + evento global de modelos. */
+  const recargarTrasMutacion = useCallback(() => {
+    router.refresh();
+    void loadConnections(true);
+    emitDataEvent(DATA_EVENTS.models);
+  }, [loadConnections, router]);
 
-  const openEditDialog = (model: ModelProvider) => {
-    setForm({
-      id: model.id,
-      name: model.name,
-      provider: model.provider || "CUSTOM",
-      modelName: model.modelName,
-      typeModel: model.typeModel || "CHAT",
-      baseUrl: model.baseUrl ?? "",
-      apiKey: "",
-      contextWindow:
-        typeof model.contextWindow === "number" ? String(model.contextWindow) : "",
-      temperature: model.temperature ?? 0.7,
-      isActive: model.isActive,
-      userPermission: model.userPermission ?? "USER,STAFF,ADMIN",
-    });
-    setIsDialogOpen(true);
-  };
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.name.trim() || !form.modelName.trim()) {
-      notifyError(t.configuration.models.toasts.required);
-      return;
-    }
-    if (form.temperature < 0 || form.temperature > 2) {
-      notifyError(t.configuration.models.toasts.temperatureRange);
-      return;
-    }
-    setSaving(true);
-    const result = await saveModelProviderAction(
-      { success: false, message: "" },
-      buildPayload(form),
-    );
-    setSaving(false);
-    if (result.success) {
-      toast.success(result.message || t.configuration.models.toasts.saved);
-      playSound(form.id ? "update" : "create");
-      setIsDialogOpen(false);
-      router.refresh();
-      setLoading(true);
-      void loadModels();
-      emitDataEvent(DATA_EVENTS.models);
-    } else {
-      notifyError(result.message || t.configuration.models.toasts.saveError);
-    }
-  };
-
-  const handleToggleActive = async (model: ModelProvider, checked: boolean) => {
-    const result = await saveModelProviderAction(
-      { success: false, message: "" },
-      buildPayload({
-        id: model.id,
-        name: model.name,
-        provider: model.provider || "CUSTOM",
-        modelName: model.modelName,
-        typeModel: model.typeModel || "CHAT",
-        baseUrl: model.baseUrl ?? "",
-        apiKey: "",
-        contextWindow:
-          typeof model.contextWindow === "number"
-            ? String(model.contextWindow)
-            : "",
-        temperature: model.temperature ?? 0.7,
-        isActive: checked,
-        userPermission: model.userPermission ?? "USER,STAFF,ADMIN",
-      }),
-    );
-    if (result.success) {
-      toast.success(
-        checked
-          ? t.configuration.models.toasts.activated
-          : t.configuration.models.toasts.deactivated,
+  const actualizarModeloEnEstado = useCallback(
+    (id: string, parche: Partial<ProviderConnectionModel>) => {
+      setConnections((prev) =>
+        prev.map((conexion) => ({
+          ...conexion,
+          models: conexion.models.map((m) =>
+            m.id === id ? { ...m, ...parche } : m,
+          ),
+        })),
       );
-      playSound("update");
-      setModels((prev) =>
-        prev.map((m) => (m.id === model.id ? { ...m, isActive: checked } : m)),
+      setOrphanModels((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, ...parche } : m)),
       );
-      router.refresh();
-      emitDataEvent(DATA_EVENTS.models);
-    } else {
-      notifyError(result.message || t.configuration.models.toasts.toggleError);
-    }
-  };
+    },
+    [],
+  );
 
-  const handleDelete = async (model: ModelProvider) => {
-    if (
-      !confirm(
-        interp(t.configuration.models.toasts.deleteConfirm, {
-          name: model.name,
-        }),
-      )
-    ) {
-      return;
-    }
-    const result = await deleteModelProviderAction(model.id);
-    if (result.success) {
-      toast.success(result.message || t.configuration.models.toasts.deleted);
-      setModels((prev) => prev.filter((m) => m.id !== model.id));
-      router.refresh();
-      emitDataEvent(DATA_EVENTS.models);
-    } else {
-      notifyError(result.message || t.configuration.models.toasts.deleteError);
-    }
-  };
+  const handleToggleActive = async (
+    model: ProviderConnectionModel,
+    checked: boolean,
+  ) => {
+    if (togglingIds.has(model.id)) return;
+    const anterior = model.isActive;
+    // Optimista: se aplica ya y se revierte si el servidor rechaza.
+    actualizarModeloEnEstado(model.id, { isActive: checked });
+    setTogglingIds((prev) => new Set(prev).add(model.id));
 
-  const handleTestConnection = async () => {
-    if (!form.modelName.trim()) {
-      notifyError(t.configuration.models.toasts.modelNameRequired);
-      return;
-    }
-
-    const isLocal = LOCAL_PROVIDERS.includes(form.provider);
-    const typedApiKey = form.apiKey.trim();
-    const hasFormApiKey =
-      typedApiKey.length > 0 && typedApiKey !== "[configured]";
-
-    const storedModel = form.id
-      ? models.find((m) => m.id === form.id)
-      : undefined;
-    const hasStoredApiKey = Boolean(storedModel?.apiKey);
-
-    if (!isLocal && !hasFormApiKey && !hasStoredApiKey) {
-      notifyError(t.configuration.models.toasts.apiKeyMissing);
-      return;
-    }
-
-    setTesting(true);
     try {
-      const result = await testModelProviderAction(
+      const result = await updateModelProviderPartialAction(
         { success: false, message: "" },
-        {
-          id: form.id || undefined,
-          provider: form.provider,
-          modelName: form.modelName.trim(),
-          typeModel: form.typeModel,
-          baseUrl: form.baseUrl.trim() || undefined,
-          apiKey: hasFormApiKey ? typedApiKey : undefined,
-          temperature: form.temperature,
-        },
+        { id: model.id, isActive: checked },
       );
-
       if (result.success) {
-        toast.success(result.message || t.configuration.models.toasts.testOk);
+        toast.success(
+          checked
+            ? t.configuration.models.toasts.activated
+            : t.configuration.models.toasts.deactivated,
+        );
+        playSound("update");
+        emitDataEvent(DATA_EVENTS.models);
+      } else {
+        actualizarModeloEnEstado(model.id, { isActive: anterior });
+        notifyError(
+          result.message || t.configuration.models.toasts.toggleError,
+        );
+      }
+    } catch {
+      actualizarModeloEnEstado(model.id, { isActive: anterior });
+      notifyError(t.configuration.models.toasts.toggleError);
+    } finally {
+      setTogglingIds((prev) => {
+        const siguiente = new Set(prev);
+        siguiente.delete(model.id);
+        return siguiente;
+      });
+    }
+  };
+
+  const handleEliminarConexion = async () => {
+    if (!conexionAEliminar || eliminandoConexion) return;
+    setEliminandoConexion(true);
+    try {
+      const result = await deleteProviderConnectionAction(
+        conexionAEliminar.id,
+      );
+      if (result.success) {
+        toast.success(
+          result.message ||
+            t.configuration.models.toasts.connectionDeleted,
+        );
+        setConexionAEliminar(null);
+        recargarTrasMutacion();
       } else {
         notifyError(
-          result.message || t.configuration.models.toasts.testError,
+          result.message ||
+            t.configuration.models.toasts.connectionDeleteError,
         );
       }
     } finally {
-      setTesting(false);
+      setEliminandoConexion(false);
     }
   };
 
-  const updateForm = <K extends keyof ProviderForm>(
-    key: K,
-    value: ProviderForm[K],
-  ) => setForm((prev) => ({ ...prev, [key]: value }));
+  const handleEliminarModelo = async () => {
+    if (!modeloAEliminar || eliminandoModelo) return;
+    setEliminandoModelo(true);
+    try {
+      const result = await deleteModelProviderByIdAction(modeloAEliminar.id);
+      if (result.success) {
+        toast.success(
+          result.message || t.configuration.models.toasts.deleted,
+        );
+        setModeloAEliminar(null);
+        recargarTrasMutacion();
+      } else {
+        notifyError(
+          result.message || t.configuration.models.toasts.deleteError,
+        );
+      }
+    } finally {
+      setEliminandoModelo(false);
+    }
+  };
 
-  const isLocalSelected = LOCAL_PROVIDERS.includes(form.provider);
+  const handleConexionGuardada = (mode: ModoDialogoConexion) => {
+    setDialogoConexion(null);
+    playSound(mode === "create" ? "create" : "update");
+    recargarTrasMutacion();
+  };
+
+  const handleModeloGuardado = () => {
+    setModeloEditando(null);
+    playSound("update");
+    recargarTrasMutacion();
+  };
+
+  const filaModelo = (m: ProviderConnectionModel) => (
+    <tr key={m.id} className="hover:bg-muted/30 transition-colors">
+      <td className="p-4 font-semibold text-foreground">
+        <span className="flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-primary shrink-0" />
+          {m.name}
+        </span>
+      </td>
+      <td className="p-4">
+        <Badge variant="outline" className="font-mono text-xs">
+          {providerLabel(m.provider)}
+        </Badge>
+      </td>
+      <td className="p-4 font-mono text-xs text-muted-foreground">
+        {m.modelName}
+      </td>
+      <td className="p-4">
+        <Badge
+          variant={m.typeModel === "EMBEDDING" ? "secondary" : "default"}
+        >
+          {m.typeModel || "CHAT"}
+        </Badge>
+      </td>
+      <td className="p-4 font-mono text-xs text-muted-foreground max-w-[160px] truncate">
+        {m.baseUrl || t.configuration.models.defaultCloud}
+      </td>
+      <td className="p-4 font-mono text-xs text-muted-foreground">
+        {m.hasApiKey || m.apiKey ? "[configured]" : "—"}
+      </td>
+      <td className="p-4 text-center">
+        <Switch
+          checked={m.isActive}
+          disabled={togglingIds.has(m.id)}
+          onCheckedChange={(checked: boolean) =>
+            void handleToggleActive(m, checked)
+          }
+          aria-label={interp(t.configuration.models.toggleAria, {
+            name: m.name,
+          })}
+        />
+      </td>
+      <td className="p-4 text-right space-x-1 whitespace-nowrap">
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={interp(t.configuration.models.editAria, {
+            name: m.name,
+          })}
+          onClick={() => setModeloEditando(m)}
+        >
+          <Edit2 className="w-4 h-4" />
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="text-destructive hover:bg-destructive/10"
+          aria-label={interp(t.configuration.models.deleteAria, {
+            name: m.name,
+          })}
+          onClick={() => setModeloAEliminar(m)}
+        >
+          <Trash2 className="w-4 h-4" />
+        </Button>
+      </td>
+    </tr>
+  );
+
+  const sinFilas = connections.length === 0 && orphanModels.length === 0;
 
   return (
     <section className="rounded-xl border border-border bg-card p-4 md:p-6 shadow-sm space-y-6">
@@ -371,7 +377,10 @@ export default function ModelProvidersManager() {
             </p>
           </div>
         </div>
-        <Button onClick={openCreateDialog} className="gap-2 w-full sm:w-auto">
+        <Button
+          onClick={() => setDialogoConexion({ mode: "create" })}
+          className="gap-2 w-full sm:w-auto"
+        >
           <Plus className="w-4 h-4" /> {t.configuration.models.add}
         </Button>
       </div>
@@ -407,331 +416,211 @@ export default function ModelProvidersManager() {
                     </span>
                   </td>
                 </tr>
-              ) : models.length === 0 ? (
+              ) : sinFilas ? (
                 <tr>
                   <td
                     colSpan={8}
                     className="p-8 text-center text-muted-foreground"
                   >
-                    {t.configuration.models.empty}
+                    {t.configuration.models.noConnections}
                   </td>
                 </tr>
               ) : (
-                models.map((m) => (
-                  <tr
-                    key={m.id}
-                    className="hover:bg-muted/30 transition-colors"
-                  >
-                    <td className="p-4 font-semibold text-foreground">
-                      <span className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-primary shrink-0" />
-                        {m.name}
-                      </span>
-                    </td>
-                    <td className="p-4">
-                      <Badge variant="outline" className="font-mono text-xs">
-                        {m.provider}
-                      </Badge>
-                    </td>
-                    <td className="p-4 font-mono text-xs text-muted-foreground">
-                      {m.modelName}
-                    </td>
-                    <td className="p-4">
-                      <Badge
-                        variant={
-                          m.typeModel === "EMBEDDING" ? "secondary" : "default"
-                        }
-                      >
-                        {m.typeModel || "CHAT"}
-                      </Badge>
-                    </td>
-                    <td className="p-4 font-mono text-xs text-muted-foreground max-w-[160px] truncate">
-                      {m.baseUrl || t.configuration.models.defaultCloud}
-                    </td>
-                    <td className="p-4 font-mono text-xs text-muted-foreground">
-                      {m.apiKey ? "[configured]" : "—"}
-                    </td>
-                    <td className="p-4 text-center">
-                      <Switch
-                        checked={m.isActive}
-                        onCheckedChange={(checked: boolean) =>
-                          handleToggleActive(m, checked)
-                        }
-                        aria-label={interp(
-                          t.configuration.models.toggleAria,
-                          { name: m.name },
-                        )}
-                      />
-                    </td>
-                    <td className="p-4 text-right space-x-1 whitespace-nowrap">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={interp(t.configuration.models.editAria, {
-                          name: m.name,
-                        })}
-                        onClick={() => openEditDialog(m)}
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="text-destructive hover:bg-destructive/10"
-                        aria-label={interp(
-                          t.configuration.models.deleteAria,
-                          { name: m.name },
-                        )}
-                        onClick={() => handleDelete(m)}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </td>
-                  </tr>
-                ))
+                <>
+                  {connections.map((conexion) => (
+                    <React.Fragment key={conexion.id}>
+                      <tr className="bg-muted/50">
+                        <td colSpan={8} className="p-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link2
+                              className="h-4 w-4 shrink-0 text-primary"
+                              aria-hidden="true"
+                            />
+                            <span className="font-semibold text-foreground">
+                              {conexion.name}
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className="font-mono text-xs"
+                            >
+                              {providerLabel(conexion.provider)}
+                            </Badge>
+                            <Badge variant="secondary" className="text-xs">
+                              {interp(
+                                t.configuration.models.modelsCount,
+                                {
+                                  count:
+                                    conexion.modelCount ??
+                                    conexion.models.length,
+                                },
+                              )}
+                            </Badge>
+                            <span className="hidden max-w-[220px] truncate font-mono text-xs text-muted-foreground md:inline">
+                              {conexion.baseUrl ||
+                                t.configuration.models.defaultCloud}
+                            </span>
+                            <span className="hidden items-center gap-1 font-mono text-xs text-muted-foreground sm:inline-flex">
+                              <KeyRound
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                              {conexion.apiKey ? "[configured]" : "—"}
+                            </span>
+                            <span className="ml-auto flex flex-wrap items-center gap-1">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="gap-1.5"
+                                aria-label={interp(
+                                  t.configuration.models.editConnectionAria,
+                                  { name: conexion.name },
+                                )}
+                                onClick={() =>
+                                  setDialogoConexion({
+                                    mode: "edit",
+                                    connection: conexion,
+                                  })
+                                }
+                              >
+                                <Edit2 className="h-3.5 w-3.5" />
+                                {t.configuration.models.editConnection}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="gap-1.5"
+                                aria-label={interp(
+                                  t.configuration.models.addModelsAria,
+                                  { name: conexion.name },
+                                )}
+                                onClick={() =>
+                                  setDialogoConexion({
+                                    mode: "add-models",
+                                    connection: conexion,
+                                  })
+                                }
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                                {t.configuration.models.addModels}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="text-destructive hover:bg-destructive/10"
+                                aria-label={interp(
+                                  t.configuration.models
+                                    .deleteConnectionAria,
+                                  { name: conexion.name },
+                                )}
+                                onClick={() =>
+                                  setConexionAEliminar(conexion)
+                                }
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                      {conexion.models.map(filaModelo)}
+                    </React.Fragment>
+                  ))}
+
+                  {orphanModels.length > 0 && (
+                    <>
+                      <tr className="bg-muted/50">
+                        <td colSpan={8} className="p-3">
+                          <div className="flex flex-wrap items-baseline gap-2">
+                            <span className="font-semibold text-foreground">
+                              {t.configuration.models.orphanSection}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {
+                                t.configuration.models
+                                  .orphanDescription
+                              }
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                      {orphanModels.map(filaModelo)}
+                    </>
+                  )}
+                </>
               )}
             </tbody>
           </table>
         </div>
       </div>
 
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {form.id
-                ? t.configuration.models.editTitle
-                : t.configuration.models.newTitle}
-            </DialogTitle>
-          </DialogHeader>
+      {dialogoConexion && (
+        <ProviderConnectionDialog
+          open
+          mode={dialogoConexion.mode}
+          connection={dialogoConexion.connection}
+          onOpenChange={(abierto) => {
+            if (!abierto) setDialogoConexion(null);
+          }}
+          onSaved={() => handleConexionGuardada(dialogoConexion.mode)}
+        />
+      )}
 
-          <form onSubmit={handleSave} className="space-y-4 py-2">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="provider-name">
-                  {t.configuration.models.fields.name}
-                </Label>
-                <Input
-                  id="provider-name"
-                  placeholder={t.configuration.models.fields.namePlaceholder}
-                  value={form.name}
-                  onChange={(e) => updateForm("name", e.target.value)}
-                  required
-                />
-              </div>
+      {modeloEditando && (
+        <ModelEditDialog
+          open
+          model={modeloEditando}
+          onOpenChange={(abierto) => {
+            if (!abierto) setModeloEditando(null);
+          }}
+          onSaved={handleModeloGuardado}
+        />
+      )}
 
-              <div className="space-y-2">
-                <Label>{t.configuration.models.fields.provider}</Label>
-                <Select
-                  value={form.provider}
-                  onValueChange={(val) => updateForm("provider", val)}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PROVIDERS.map((p) => (
-                      <SelectItem key={p} value={p}>
-                        {providerLabel(p)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+      <ConfirmDialog
+        open={conexionAEliminar !== null}
+        onOpenChange={(abierto) => {
+          if (!abierto && !eliminandoConexion) setConexionAEliminar(null);
+        }}
+        title={t.configuration.models.deleteConnectionTitle}
+        description={
+          conexionAEliminar
+            ? interp(t.configuration.models.deleteConnectionConfirm, {
+                name: conexionAEliminar.name,
+                count:
+                  conexionAEliminar.modelCount ??
+                  conexionAEliminar.models.length,
+              })
+            : undefined
+        }
+        confirmLabel={t.configuration.models.deleteConnection}
+        cancelLabel={t.common.cancel}
+        destructive
+        pending={eliminandoConexion}
+        onConfirm={() => void handleEliminarConexion()}
+      />
 
-              <div className="space-y-2">
-                <Label>{t.configuration.models.fields.typeModel}</Label>
-                <Select
-                  value={form.typeModel}
-                  onValueChange={(val) => updateForm("typeModel", val)}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TYPE_MODELS.map((typeModel) => (
-                      <SelectItem key={typeModel} value={typeModel}>
-                        {typeModel}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="provider-model-name">
-                  {t.configuration.models.fields.modelId}
-                </Label>
-                <Input
-                  id="provider-model-name"
-                  placeholder={
-                    t.configuration.models.fields.modelIdPlaceholder
-                  }
-                  value={form.modelName}
-                  onChange={(e) => updateForm("modelName", e.target.value)}
-                  required
-                />
-              </div>
-
-              {isLocalSelected && (
-                <div className="space-y-2 sm:col-span-2">
-                  <Label
-                    htmlFor="provider-base-url"
-                    className="flex items-center gap-1.5"
-                  >
-                    <Globe className="w-3.5 h-3.5" />{" "}
-                    {t.configuration.models.fields.baseUrl}
-                  </Label>
-                  <Input
-                    id="provider-base-url"
-                    placeholder={
-                      URL_POR_DEFECTO[form.provider] ??
-                      t.configuration.models.fields.baseUrlPlaceholder
-                    }
-                    value={form.baseUrl}
-                    onChange={(e) => updateForm("baseUrl", e.target.value)}
-                  />
-                  {URL_POR_DEFECTO[form.provider] && !form.baseUrl.trim() && (
-                    <p className="text-[11px] text-muted-foreground">
-                      {interp(
-                        t.configuration.models.fields.defaultEndpoint,
-                        { provider: providerLabel(form.provider) },
-                      )}{" "}
-                      <code className="font-mono">{URL_POR_DEFECTO[form.provider]}</code>
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <div className="space-y-2 sm:col-span-2">
-                <Label
-                  htmlFor="provider-api-key"
-                  className="flex items-center gap-1.5"
-                >
-                  <Key className="w-3.5 h-3.5" />{" "}
-                  {t.configuration.models.fields.apiKey}{" "}
-                  {isLocalSelected
-                    ? t.configuration.models.fields.apiKeyOptional
-                    : ""}
-                </Label>
-                <Input
-                  id="provider-api-key"
-                  type="password"
-                  autoComplete="off"
-                  placeholder={
-                    form.id
-                      ? t.configuration.models.fields.apiKeyPlaceholderEdit
-                      : t.configuration.models.fields.apiKeyPlaceholderNew
-                  }
-                  value={form.apiKey}
-                  onChange={(e) => updateForm("apiKey", e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="provider-temperature">
-                  {t.configuration.models.fields.temperature}
-                </Label>
-                <Input
-                  id="provider-temperature"
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="2"
-                  value={form.temperature}
-                  onChange={(e) =>
-                    updateForm("temperature", Number(e.target.value))
-                  }
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="provider-context-window">
-                  {t.configuration.models.fields.contextWindow}
-                </Label>
-                <Input
-                  id="provider-context-window"
-                  type="number"
-                  min="1"
-                  step="1"
-                  placeholder={t.configuration.models.fields.contextWindowPlaceholder}
-                  value={form.contextWindow}
-                  onChange={(e) => updateForm("contextWindow", e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="provider-permissions">
-                  {t.configuration.models.fields.permissions}
-                </Label>
-                <Input
-                  id="provider-permissions"
-                  placeholder={
-                    t.configuration.models.fields.permissionsPlaceholder
-                  }
-                  value={form.userPermission}
-                  onChange={(e) => updateForm("userPermission", e.target.value)}
-                />
-              </div>
-
-              <div className="flex items-center justify-between rounded-lg border border-border p-3 sm:col-span-2">
-                <div>
-                  <p className="text-sm font-medium">
-                    {t.configuration.models.fields.active}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {t.configuration.models.fields.activeHint}
-                  </p>
-                </div>
-                <Switch
-                  checked={form.isActive}
-                  onCheckedChange={(checked: boolean) =>
-                    updateForm("isActive", checked)
-                  }
-                  aria-label={t.configuration.models.fields.activeAria}
-                />
-              </div>
-            </div>
-
-            <DialogFooter className="mt-4 flex-col sm:flex-row gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={testing || saving}
-                onClick={() => void handleTestConnection()}
-                className="w-full sm:w-auto gap-2"
-              >
-                {testing ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <PlugZap className="w-4 h-4" />
-                )}
-                {testing
-                  ? t.configuration.models.testing
-                  : t.configuration.models.test}
-              </Button>
-              <div className="flex gap-2 w-full sm:w-auto">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsDialogOpen(false)}
-                  className="flex-1 sm:flex-none"
-                >
-                  {t.configuration.models.cancel}
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={saving}
-                  className="flex-1 sm:flex-none gap-2"
-                >
-                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {t.configuration.models.save}
-                </Button>
-              </div>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={modeloAEliminar !== null}
+        onOpenChange={(abierto) => {
+          if (!abierto && !eliminandoModelo) setModeloAEliminar(null);
+        }}
+        title={t.common.delete}
+        description={
+          modeloAEliminar
+            ? interp(t.configuration.models.toasts.deleteConfirm, {
+                name: modeloAEliminar.name,
+              })
+            : undefined
+        }
+        confirmLabel={t.common.delete}
+        cancelLabel={t.common.cancel}
+        destructive
+        pending={eliminandoModelo}
+        onConfirm={() => void handleEliminarModelo()}
+      />
     </section>
   );
 }

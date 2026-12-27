@@ -1,5 +1,5 @@
 "use strict";
-const { app, BrowserWindow, Menu, dialog } = require("electron");
+const { app, BrowserWindow, Menu, dialog, shell, ipcMain, net: electronNet } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
@@ -24,8 +24,285 @@ let mainWindow = null;
 let isClosing = false;
 let webProxyServer = null;
 const webProxySockets = new Set();
+const GITHUB_RELEASES_REPO = "ph0Void/packet-tools-ai";
+const GITHUB_LATEST_RELEASE_URL = `https://api.github.com/repos/${GITHUB_RELEASES_REPO}/releases/latest`;
+const UPDATE_CHANNEL = "packet-tools:update-state";
+let autoUpdater = null;
+let checkingUpdates = false;
+let downloadingUpdate = false;
+let lastCheckTriggeredByUser = false;
 function log(message) {
   console.log(`[main] ${message}`);
+}
+function normalizeVersion(value) {
+  return String(value ?? "").trim().replace(/^v/i, "");
+}
+function createUpdateState(version, canAutoUpdate) {
+  return {
+    status: "idle",
+    currentVersion: normalizeVersion(version),
+    latestVersion: null,
+    updateAvailable: false,
+    progress: null,
+    canAutoUpdate,
+    releaseUrl: null,
+    releaseNotes: null,
+    error: null,
+  };
+}
+let updateState = createUpdateState(app.getVersion(), false);
+function normalizeReleaseNotes(value) {
+  if (Array.isArray(value)) {
+    return value.map((entry) => (typeof entry === "string" ? entry : entry?.note)).filter(Boolean).join("\n\n") || null;
+  }
+  if (typeof value === "string") return value.trim() || null;
+  return null;
+}
+function compareVersions(left, right) {
+  const first = normalizeVersion(left).split(/[-+]/);
+  const second = normalizeVersion(right).split(/[-+]/);
+  const firstNumbers = first[0].split(".").map((part) => Number.parseInt(part, 10) || 0);
+  const secondNumbers = second[0].split(".").map((part) => Number.parseInt(part, 10) || 0);
+  for (let index = 0; index < 3; index += 1) {
+    const diff = (firstNumbers[index] || 0) - (secondNumbers[index] || 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  const firstPre = first[1] || "";
+  const secondPre = second[1] || "";
+  if (firstPre === secondPre) return 0;
+  if (!firstPre) return 1;
+  if (!secondPre) return -1;
+  return firstPre.localeCompare(secondPre, undefined, { numeric: true }) > 0 ? 1 : -1;
+}
+function broadcastUpdateState() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    if (mainWindow.webContents && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.send(UPDATE_CHANNEL, { ...updateState });
+    }
+  } catch (error) {
+    console.error(`[main] No se pudo notificar el estado de actualización: ${error.message}`);
+  }
+}
+function setUpdateState(patch) {
+  updateState = { ...updateState, ...patch };
+  broadcastUpdateState();
+}
+function isAutoUpdateSupported() {
+  if (!app.isPackaged) return false;
+  if (process.platform === "win32") return true;
+  return process.platform === "linux" && Boolean(process.env.APPIMAGE);
+}
+const updaterLogger = {
+  info: (message) => log(`[updater] ${message}`),
+  warn: (message) => console.warn(`[main] [updater] ${message}`),
+  error: (message) => console.error(`[main] [updater] ${message}`),
+  debug: (message) => log(`[updater] ${message}`),
+};
+function registerAutoUpdaterEvents() {
+  autoUpdater.on("checking-for-update", () => {
+    setUpdateState({ status: "checking", error: null, progress: null });
+  });
+  autoUpdater.on("update-available", (info) => {
+    const latestVersion = normalizeVersion(info?.version);
+    setUpdateState({
+      status: "available",
+      latestVersion,
+      updateAvailable: true,
+      progress: null,
+      canAutoUpdate: true,
+      releaseUrl: `https://github.com/${GITHUB_RELEASES_REPO}/releases/tag/v${latestVersion}`,
+      releaseNotes: normalizeReleaseNotes(info?.releaseNotes),
+      error: null,
+    });
+  });
+  autoUpdater.on("update-not-available", (info) => {
+    setUpdateState({
+      status: "idle",
+      latestVersion: normalizeVersion(info?.version) || updateState.currentVersion,
+      updateAvailable: false,
+      progress: null,
+      releaseUrl: null,
+      releaseNotes: null,
+      error: null,
+    });
+  });
+  autoUpdater.on("download-progress", (progressInfo) => {
+    setUpdateState({
+      status: "downloading",
+      progress: Math.round(Number(progressInfo?.percent) || 0),
+      error: null,
+    });
+  });
+  autoUpdater.on("update-downloaded", (info) => {
+    setUpdateState({
+      status: "downloaded",
+      latestVersion: normalizeVersion(info?.version) || updateState.latestVersion,
+      updateAvailable: true,
+      progress: 100,
+      error: null,
+    });
+  });
+  autoUpdater.on("error", (error) => {
+    const message = error?.message || String(error || "Error desconocido");
+    log(`Error del actualizador: ${message}`);
+    if (updateState.status === "downloaded") return;
+    if (updateState.status === "downloading" || lastCheckTriggeredByUser) {
+      setUpdateState({ status: "error", error: message, progress: null });
+    } else {
+      setUpdateState({
+        status: "idle",
+        error: null,
+        progress: null,
+        updateAvailable: false,
+        latestVersion: updateState.currentVersion,
+        releaseUrl: null,
+        releaseNotes: null,
+      });
+    }
+  });
+}
+function initializeUpdater(rawVersion) {
+  const version = normalizeVersion(rawVersion || app.getVersion());
+  const canAutoUpdate = isAutoUpdateSupported();
+  if (!autoUpdater) {
+    updateState = createUpdateState(version, canAutoUpdate);
+    if (!canAutoUpdate) return;
+    const { autoUpdater: updater } = require("electron-updater");
+    autoUpdater = updater;
+    autoUpdater.logger = updaterLogger;
+    autoUpdater.autoDownload = false;
+    autoUpdater.autoInstallOnAppQuit = true;
+    registerAutoUpdaterEvents();
+  }
+  updateState.currentVersion = version;
+  updateState.canAutoUpdate = canAutoUpdate;
+}
+async function checkGithubLatestRelease() {
+  setUpdateState({ status: "checking", error: null, progress: null });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await electronNet.fetch(GITHUB_LATEST_RELEASE_URL, {
+      headers: {
+        accept: "application/vnd.github+json",
+        "user-agent": "packet-tools",
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`GitHub respondió con el estado ${response.status}.`);
+    const release = await response.json();
+    const latestVersion = normalizeVersion(release?.tag_name);
+    if (latestVersion && compareVersions(latestVersion, updateState.currentVersion) > 0) {
+      const htmlUrl = typeof release.html_url === "string" && /^https?:\/\//i.test(release.html_url)
+        ? release.html_url
+        : `https://github.com/${GITHUB_RELEASES_REPO}/releases/tag/v${latestVersion}`;
+      const body = typeof release.body === "string" ? release.body.trim().slice(0, 4000) : "";
+      setUpdateState({
+        status: "available",
+        latestVersion,
+        updateAvailable: true,
+        progress: null,
+        canAutoUpdate: false,
+        releaseUrl: htmlUrl,
+        releaseNotes: body || null,
+        error: null,
+      });
+    } else {
+      setUpdateState({
+        status: "idle",
+        latestVersion: latestVersion || updateState.currentVersion,
+        updateAvailable: false,
+        progress: null,
+        releaseUrl: null,
+        releaseNotes: null,
+        error: null,
+      });
+    }
+    return updateState;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+async function checkForUpdates(fromUser = false) {
+  if (!app.isPackaged || checkingUpdates || downloadingUpdate || updateState.status === "downloaded") {
+    return updateState;
+  }
+  const canAutoUpdate = updateState.canAutoUpdate;
+  checkingUpdates = true;
+  lastCheckTriggeredByUser = fromUser;
+  try {
+    if (!canAutoUpdate) return await checkGithubLatestRelease();
+    setUpdateState({ status: "checking", error: null, progress: null });
+    await autoUpdater.checkForUpdates();
+    return updateState;
+  } catch (error) {
+    const message = error?.message || String(error || "Error desconocido");
+    log(`No se pudo comprobar si hay actualizaciones: ${message}`);
+    if (canAutoUpdate && updateState.status !== "checking") return updateState;
+    if (fromUser) {
+      setUpdateState({ status: "error", error: message, progress: null });
+    } else {
+      setUpdateState({
+        status: "idle",
+        error: null,
+        progress: null,
+        updateAvailable: false,
+        latestVersion: updateState.currentVersion,
+        releaseUrl: null,
+        releaseNotes: null,
+      });
+    }
+    return updateState;
+  } finally {
+    checkingUpdates = false;
+    lastCheckTriggeredByUser = false;
+  }
+}
+async function downloadUpdate() {
+  if (!autoUpdater || !updateState.canAutoUpdate) return updateState;
+  const retryAfterError =
+    updateState.status === "error" && updateState.updateAvailable && Boolean(updateState.latestVersion);
+  if (
+    updateState.status === "downloaded" ||
+    (updateState.status !== "available" && !retryAfterError) ||
+    downloadingUpdate
+  ) {
+    return updateState;
+  }
+  downloadingUpdate = true;
+  setUpdateState({ status: "downloading", progress: 0, error: null });
+  try {
+    await autoUpdater.downloadUpdate();
+    return updateState;
+  } catch (error) {
+    const message = error?.message || String(error || "Error desconocido");
+    log(`No se pudo descargar la actualización: ${message}`);
+    if (updateState.status !== "downloaded") {
+      setUpdateState({ status: "error", error: message, progress: null });
+    }
+    return updateState;
+  } finally {
+    downloadingUpdate = false;
+  }
+}
+function registerUpdateIpc() {
+  ipcMain.handle("packet-tools:update:get-state", () => ({ ...updateState }));
+  ipcMain.handle("packet-tools:update:check", () => checkForUpdates(true));
+  ipcMain.handle("packet-tools:update:download", () => downloadUpdate());
+  ipcMain.handle("packet-tools:update:open-external", (_event, url) => {
+    const target = String(url ?? "");
+    let parsed;
+    try {
+      parsed = new URL(target);
+    } catch {
+      throw new Error("Enlace no válido.");
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("Solo se permiten enlaces http:// o https://.");
+    }
+    return shell.openExternal(parsed.toString());
+  });
 }
 function readBuildInfo(appResources) {
   const defaults = {
@@ -421,6 +698,7 @@ function createWindow(url, appResources) {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      preload: path.join(__dirname, "preload.js"),
     },
   });
   mainWindow.on("closed", () => {
@@ -438,6 +716,10 @@ function createWindow(url, appResources) {
     },
   );
   registerDownloadHandler(mainWindow);
+  mainWindow.webContents.once("did-finish-load", () => {
+    broadcastUpdateState();
+    checkForUpdates(false);
+  });
   mainWindow.loadURL(url);
 }
 async function startProduction() {
@@ -448,6 +730,7 @@ async function startProduction() {
   fs.mkdirSync(path.join(userDir, "uploads", "documents"), { recursive: true });
   fs.mkdirSync(logsDir, { recursive: true });
   const buildInfo = readBuildInfo(appResources);
+  initializeUpdater(buildInfo.version);
   const requestedServerPort = Number(buildInfo.serverPort) || DEFAULT_SERVER_PORT;
   const serverPort = await findFreePort(requestedServerPort, []);
   if (serverPort !== requestedServerPort) {
@@ -490,6 +773,8 @@ async function startProduction() {
       MIGRATIONS_DIR: path.join(appResources, "server", "migrations"),
       NAME: buildInfo.name,
       VERSION: buildInfo.version,
+      PACKET_TOOLS_RUNTIME: "desktop",
+      PACKET_TOOLS_VERSION: buildInfo.version,
     },
     logsDir,
   );
@@ -517,6 +802,8 @@ async function startProduction() {
       JWT_SECRET: jwtSecret,
       NAME: buildInfo.name,
       VERSION: buildInfo.version,
+      PACKET_TOOLS_RUNTIME: "desktop",
+      PACKET_TOOLS_VERSION: buildInfo.version,
     },
     logsDir,
   );
@@ -538,6 +825,8 @@ async function startProduction() {
       PORT: String(internalWebPort),
       HOSTNAME: "127.0.0.1",
       PACKET_TOOLS_BACKEND_URL: `http://localhost:${serverPort}`,
+      PACKET_TOOLS_RUNTIME: "desktop",
+      PACKET_TOOLS_VERSION: buildInfo.version,
     },
     logsDir,
   );
@@ -567,6 +856,8 @@ if (!gotLock) {
   });
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
+    registerUpdateIpc();
+    initializeUpdater(app.getVersion());
     try {
       if (!app.isPackaged) {
         const devUrl = process.env.ELECTRON_START_URL || `http://localhost:${DEFAULT_WEB_PORT}`;

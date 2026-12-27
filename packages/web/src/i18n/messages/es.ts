@@ -21,6 +21,7 @@ import forms from "./es/forms";
 import errors from "./es/errors";
 import toasts from "./es/toasts";
 import mcp from "./es/mcp";
+import updates from "./es/updates";
 
 const es = {
   common,
@@ -46,6 +47,7 @@ const es = {
   errors,
   toasts,
   mcp,
+  updates,
 };
 
 export type Dictionary = typeof es;

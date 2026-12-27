@@ -1,6 +1,11 @@
 import { Prisma, Role, TypeModel } from "@/prisma/generated/client";
 import { prismaClient } from "@/prisma/lib/PrismaClient";
 import { Logger } from "@/utils/Logger";
+import {
+  MASKED_SECRET,
+  hasConfiguredApiKey,
+  withConnectionCredentials,
+} from "@/llm/connections";
 import { selectModelRefs } from "@/llm/resolver";
 import { providerAllowsRole } from "@/llm/roles";
 import type { ProviderRecord } from "@/llm/types";
@@ -10,12 +15,15 @@ import {
   invalidarCacheLogsDeAgente,
 } from "@/agent/deep/agentLog";
 
-/** Proyección pública de un ModelProvider: nunca apiKey, apiKeyEncrypted ni headers. */
+/** Proyección pública de un ModelProvider: nunca apiKey, apiKeyEncrypted, headers ni connection. */
 function toPublicModelProvider(row: unknown): Record<string, unknown> {
   const copy: Record<string, unknown> = { ...(row as Record<string, unknown>) };
   delete copy.apiKey;
   delete copy.apiKeyEncrypted;
   delete copy.headers;
+  const connection = copy.connection as { name?: string | null } | null | undefined;
+  copy.connectionName = connection?.name ?? null;
+  delete copy.connection;
   return copy;
 }
 
@@ -39,6 +47,7 @@ class ConfigService {
         include: {
           modelProviders: {
             where: { isActive: true },
+            include: { connection: true },
           },
         },
       });
@@ -49,14 +58,18 @@ class ConfigService {
             systemPrompt: "Eres un asistente de red útil y profesional.",
           },
           include: {
-            modelProviders: true,
+            modelProviders: { include: { connection: true } },
           },
         });
       }
 
-      const modelProviders = config.modelProviders.filter((provider) =>
-        providerAllowsRole(provider.userPermission, user.role),
-      );
+      const modelProviders = config.modelProviders
+        .filter((provider) =>
+          providerAllowsRole(provider.userPermission, user.role),
+        )
+        .map((provider) =>
+          toPublicModelProvider(withConnectionCredentials(provider)),
+        );
       return { ...config, modelProviders };
     } catch (error: any) {
       Logger.error({
@@ -97,10 +110,15 @@ class ConfigService {
           isActive: true,
           typeModel: TypeModel.CHAT,
         },
+        include: { connection: true },
       });
       return rows
+        .map((row) => withConnectionCredentials(row))
         .filter((row) => providerAllowsRole(row.userPermission, user.role))
-        .map(toPublicModelProvider);
+        .map((row) => ({
+          ...toPublicModelProvider(row),
+          ...(hasConfiguredApiKey(row) ? { apiKey: MASKED_SECRET } : {}),
+        }));
     } catch (error: any) {
       Logger.error({
         message: "Error al obtener proveedores de modelos.",
@@ -115,9 +133,11 @@ class ConfigService {
       let providerConfig = null;
 
       if (modelProviderId) {
-        const found = await prismaClient.modelProvider.findUnique({
+        const encontrado = await prismaClient.modelProvider.findUnique({
           where: { id: modelProviderId },
+          include: { connection: true },
         });
+        const found = encontrado ? withConnectionCredentials(encontrado) : null;
 
         if (
           found &&
@@ -133,9 +153,13 @@ class ConfigService {
         const candidates = await prismaClient.modelProvider.findMany({
           where: { isActive: true, typeModel: TypeModel.CHAT },
           orderBy: { createdAt: "desc" },
+          include: { connection: true },
         });
+        const fusionados = candidates.map((candidate) =>
+          withConnectionCredentials(candidate),
+        );
         providerConfig =
-          candidates.find((candidate) =>
+          fusionados.find((candidate) =>
             providerAllowsRole(candidate.userPermission, role),
           ) ?? null;
       }
@@ -162,8 +186,10 @@ class ConfigService {
         throw new Error("Usuario no encontrado.");
       }
 
-      const rows = await prismaClient.modelProvider.findMany();
-      return rows.map(toPublicModelProvider);
+      const rows = await prismaClient.modelProvider.findMany({
+        include: { connection: true },
+      });
+      return rows.map((row) => toPublicModelProvider(withConnectionCredentials(row)));
     } catch (error: any) {
       Logger.error({
         message: "Error al obtener proveedores de modelos.",
@@ -180,30 +206,35 @@ class ConfigService {
   async listModelProvidersForResolution(): Promise<ProviderRecord[]> {
     const rows = await prismaClient.modelProvider.findMany({
       where: { isActive: true },
+      include: { connection: true },
     });
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      provider: row.provider,
-      modelName: row.modelName,
-      typeModel: row.typeModel,
-      baseUrl: row.baseUrl,
-      apiKey: row.apiKey,
-      apiKeyEncrypted: row.apiKeyEncrypted,
-      // JSON crudo a propósito: Model.ts descifra solo la fila seleccionada, así una
-      // cabecera corrupta no rompe la resolución de todas las filas.
-      headers: (row.headers as Record<string, string> | null) ?? null,
-      temperature: row.temperature,
-      isActive: row.isActive,
-      protocol: row.protocol,
-      capabilities: (row.capabilities as ProviderRecord["capabilities"]) ?? null,
-      contextWindow: row.contextWindow,
-      maxOutputTokens: row.maxOutputTokens,
-      isDefault: row.isDefault,
-      fallbackGroup: row.fallbackGroup,
-      priority: row.priority,
-      userPermission: row.userPermission,
-    }));
+    return rows.map((raw) => {
+      // La conexión (si existe) aporta provider/baseUrl/secretos/cabeceras.
+      const row = withConnectionCredentials(raw);
+      return {
+        id: row.id,
+        name: row.name,
+        provider: row.provider,
+        modelName: row.modelName,
+        typeModel: row.typeModel,
+        baseUrl: row.baseUrl,
+        apiKey: row.apiKey,
+        apiKeyEncrypted: row.apiKeyEncrypted,
+        // JSON crudo a propósito: Model.ts descifra solo la fila seleccionada, así una
+        // cabecera corrupta no rompe la resolución de todas las filas.
+        headers: (row.headers as Record<string, string> | null) ?? null,
+        temperature: row.temperature,
+        isActive: row.isActive,
+        protocol: row.protocol,
+        capabilities: (row.capabilities as ProviderRecord["capabilities"]) ?? null,
+        contextWindow: row.contextWindow,
+        maxOutputTokens: row.maxOutputTokens,
+        isDefault: row.isDefault,
+        fallbackGroup: row.fallbackGroup,
+        priority: row.priority,
+        userPermission: row.userPermission,
+      };
+    });
   }
 
   async findEmbeddingModelProvider() {
@@ -211,9 +242,11 @@ class ConfigService {
       const records = await this.listModelProvidersForResolution();
       const [best] = selectModelRefs(records, { task: "embedding", role: "ADMIN" });
       if (!best) return null;
-      return await prismaClient.modelProvider.findUnique({
+      const row = await prismaClient.modelProvider.findUnique({
         where: { id: best.providerId },
+        include: { connection: true },
       });
+      return row ? withConnectionCredentials(row) : null;
     } catch (error: any) {
       Logger.error({
         message: "Error al resolver el proveedor de embeddings.",

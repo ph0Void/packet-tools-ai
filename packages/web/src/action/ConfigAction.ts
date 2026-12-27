@@ -2,14 +2,27 @@
 
 import { revalidatePath } from "next/cache";
 import {
+  addConnectionModels,
+  createProviderConnection,
   deleteModelProvider,
+  deleteModelProviderById,
+  deleteProviderConnection,
+  discoverModels,
   getAvailableModels,
   getConfig,
   getModelProviders,
+  getProviderConnections,
   saveModelProvider,
   testModelProvider,
   updateAgentLogsEnabled,
+  updateModelProviderPartial,
+  updateProviderConnection,
   updateSystemPrompt,
+  type ConnectionModelInput,
+  type DiscoverModelsInput,
+  type ModelProviderPatchInput,
+  type ProviderConnectionInput,
+  type ProviderConnectionUpdateInput,
   type TestModelProviderInput,
 } from "@/service/ConfigService";
 import { getServerDictionary } from "@/i18n/server";
@@ -244,5 +257,217 @@ export async function updateAgentLogsEnabledAction(
       success: false,
       message: messages.agentLogsChangeError,
     };
+  }
+}
+
+// ── Conexiones de proveedor: las mutaciones revalidan ambas rutas ──
+
+function revalidarRutasProveedores() {
+  revalidatePath("/dashboard/configuration");
+  revalidatePath("/dashboard/providers");
+}
+
+export async function getProviderConnectionsAction(): Promise<FormConfigState> {
+  const t = await getServerDictionary();
+  try {
+    const result = await getProviderConnections();
+    if (!result.success || !result.data) {
+      return {
+        success: false,
+        message: result.message || t.forms.config.connectionsFetchError,
+        data: { connections: [], orphanModels: [] },
+      };
+    }
+    return {
+      success: true,
+      message: t.forms.config.connectionsFetched,
+      data: result.data,
+    };
+  } catch (error) {
+    console.error("Error en getProviderConnectionsAction:", error);
+    return {
+      success: false,
+      message: t.forms.config.connectionsFetchError,
+      data: { connections: [], orphanModels: [] },
+    };
+  }
+}
+
+export async function discoverModelsAction(
+  prevState: FormConfigState,
+  payload: DiscoverModelsInput,
+): Promise<FormConfigState> {
+  const t = await getServerDictionary();
+  void prevState;
+  try {
+    const result = await discoverModels(payload);
+    if (!result.success || !result.data) {
+      // El mensaje del backend (401/timeout/URL inválida…) llega tal cual: es accionable.
+      return {
+        success: false,
+        message: result.message || t.forms.config.discoverError,
+        data: null,
+      };
+    }
+    return {
+      success: true,
+      message: result.message || t.forms.config.modelsDiscovered,
+      data: result.data,
+    };
+  } catch (error) {
+    console.error("Error en discoverModelsAction:", error);
+    return { success: false, message: t.forms.config.discoverError, data: null };
+  }
+}
+
+export async function createProviderConnectionAction(
+  prevState: FormConfigState,
+  payload: ProviderConnectionInput,
+): Promise<FormConfigState> {
+  const t = await getServerDictionary();
+  const messages = t.forms.config;
+  void prevState;
+  try {
+    if (!payload.name?.trim() || !payload.provider) {
+      return { success: false, message: messages.connectionRequired };
+    }
+    const result = await createProviderConnection(payload);
+    if (!result.success) {
+      return { success: false, message: result.message || messages.connectionSaveError };
+    }
+    revalidarRutasProveedores();
+    return {
+      success: true,
+      message: messages.connectionSaved,
+      data: result.data,
+    };
+  } catch (error) {
+    console.error("Error en createProviderConnectionAction:", error);
+    return { success: false, message: messages.connectionSaveError };
+  }
+}
+
+export async function updateProviderConnectionAction(
+  prevState: FormConfigState,
+  payload: { id: string } & ProviderConnectionUpdateInput,
+): Promise<FormConfigState> {
+  const t = await getServerDictionary();
+  const messages = t.forms.config;
+  void prevState;
+  try {
+    const { id, ...input } = payload;
+    if (!id) {
+      return { success: false, message: messages.connectionRequired };
+    }
+    const result = await updateProviderConnection(id, input);
+    if (!result.success) {
+      return { success: false, message: result.message || messages.connectionUpdateError };
+    }
+    revalidarRutasProveedores();
+    return {
+      success: true,
+      message: messages.connectionUpdated,
+      data: result.data,
+    };
+  } catch (error) {
+    console.error("Error en updateProviderConnectionAction:", error);
+    return { success: false, message: messages.connectionUpdateError };
+  }
+}
+
+export async function deleteProviderConnectionAction(
+  id: string,
+): Promise<FormConfigState> {
+  const t = await getServerDictionary();
+  try {
+    const result = await deleteProviderConnection(id);
+    if (!result.success) {
+      return { success: false, message: result.message || t.forms.config.connectionDeleteError };
+    }
+    revalidarRutasProveedores();
+    return {
+      success: true,
+      message: t.forms.config.connectionDeleted,
+      data: result.data,
+    };
+  } catch (error) {
+    console.error("Error en deleteProviderConnectionAction:", error);
+    return { success: false, message: t.forms.config.connectionDeleteError };
+  }
+}
+
+export async function addConnectionModelsAction(
+  prevState: FormConfigState,
+  payload: { id: string; models: ConnectionModelInput[] },
+): Promise<FormConfigState> {
+  const t = await getServerDictionary();
+  const messages = t.forms.config;
+  void prevState;
+  try {
+    if (!payload.id || !payload.models?.length) {
+      return { success: false, message: messages.modelsRequired };
+    }
+    const result = await addConnectionModels(payload.id, payload.models);
+    if (!result.success) {
+      return { success: false, message: result.message || messages.modelsAddError };
+    }
+    revalidarRutasProveedores();
+    return {
+      success: true,
+      message: messages.modelsAdded,
+      data: result.data,
+    };
+  } catch (error) {
+    console.error("Error en addConnectionModelsAction:", error);
+    return { success: false, message: messages.modelsAddError };
+  }
+}
+
+export async function updateModelProviderPartialAction(
+  prevState: FormConfigState,
+  payload: { id: string } & ModelProviderPatchInput,
+): Promise<FormConfigState> {
+  const t = await getServerDictionary();
+  const messages = t.forms.config;
+  void prevState;
+  try {
+    const { id, ...input } = payload;
+    if (!id) {
+      return { success: false, message: messages.modelRequired };
+    }
+    const result = await updateModelProviderPartial(id, input);
+    if (!result.success) {
+      return { success: false, message: result.message || messages.modelUpdateError };
+    }
+    revalidarRutasProveedores();
+    return {
+      success: true,
+      message: messages.modelUpdated,
+      data: result.data,
+    };
+  } catch (error) {
+    console.error("Error en updateModelProviderPartialAction:", error);
+    return { success: false, message: messages.modelUpdateError };
+  }
+}
+
+export async function deleteModelProviderByIdAction(
+  id: string,
+): Promise<FormConfigState> {
+  const t = await getServerDictionary();
+  try {
+    const result = await deleteModelProviderById(id);
+    if (!result.success) {
+      return { success: false, message: result.message || t.forms.config.modelDeleteError };
+    }
+    revalidarRutasProveedores();
+    return {
+      success: true,
+      message: t.forms.config.modelDeleted,
+      data: result.data,
+    };
+  } catch (error) {
+    console.error("Error en deleteModelProviderByIdAction:", error);
+    return { success: false, message: t.forms.config.modelDeleteError };
   }
 }
