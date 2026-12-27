@@ -66,6 +66,7 @@
         "AppImage",
         "deb"
       ],
+      "executableName": "packet-tools",
       "icon": "assets/ico.png",
       "category": "Network",
       "maintainer": "ph0Byte"

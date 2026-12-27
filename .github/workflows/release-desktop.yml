@@ -105,7 +105,13 @@ jobs:
             npm install --no-save --no-audit --no-fund "${PKG_LIST[@]}"
           fi
 
-      - name: Build desktop installers
+      - name: Build desktop installers (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: npm run build-desktop -- $env:BUILD_FLAG
+
+      - name: Build desktop installers (Linux)
+        if: matrix.platform == 'linux'
         shell: bash
         run: npm run build-desktop -- "$BUILD_FLAG"
 
