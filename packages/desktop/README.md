@@ -43,6 +43,8 @@ npm run build-desktop -- --linux   # AppImage / .deb — se compila en Linux
 
 Los artefactos quedan en `packages/desktop/dist/`. El proceso descarga Electron, el runtime de Node y las herramientas de empaquetado (requiere conexión a internet) y no necesita Visual Studio Build Tools. Con `DESKTOP_OBFUSCATE=true` en el `.env` raíz, el código propio se compila además a bytecode V8 antes de empaquetar. Detalles técnicos del pipeline en [`AGENTS.md`](./AGENTS.md).
 
+Al empujar un tag `v<versión>` (por ejemplo `v1.4.5`), el workflow `.github/workflows/release-desktop.yml` compila automáticamente los instaladores `.exe`, `.AppImage` y `.deb` en runners de GitHub (`windows-latest` y `ubuntu-latest`) y los publica en el GitHub Release del tag. Las notas de cada versión se leen de `.github/release-notes/v<versión>.md`; si el archivo no existe se publica una nota genérica. El workflow también se puede lanzar manualmente (`workflow_dispatch`), en cuyo caso solo compila y no publica el Release.
+
 ## Solución de problemas
 
 - **"El puerto ya está en uso"**: en la app de escritorio no hace falta cerrar nada: backend y frontend prefieren `7531`/`3090` y, si están ocupados, el lanzador toma el siguiente libre (el cambio del backend se registra en el log) y abre la URL impresa. El desarrollo con `npm run dev` sí usa los puertos del `.env` fijos: libera el puerto o exporta otro `SERVER_PORT`/`PORT`.
