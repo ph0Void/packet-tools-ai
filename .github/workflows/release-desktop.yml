@@ -74,7 +74,39 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Workaround: package-lock.json was generated on Windows and omits other platforms' optional native dependencies.
+      - name: Install missing Linux native optional packages
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          PKGS="$(node <<'NODE'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const parents = ["next", "lightningcss", "@tailwindcss/oxide", "sharp", "@napi-rs/canvas"];
+          const selected = [];
+          for (const parent of parents) {
+            const manifest = path.join("node_modules", parent, "package.json");
+            if (!fs.existsSync(manifest)) continue;
+            const optional = JSON.parse(fs.readFileSync(manifest, "utf8")).optionalDependencies || {};
+            for (const [name, version] of Object.entries(optional)) {
+              if (!/linux-x64(-gnu)?$/.test(name) || name.includes("musl")) continue;
+              if (fs.existsSync(path.join("node_modules", name, "package.json"))) continue;
+              selected.push(`${name}@${version}`);
+            }
+          }
+          process.stdout.write([...new Set(selected)].join(" "));
+          NODE
+          )"
+          if [ -z "$PKGS" ]; then
+            echo "All Linux native optional packages are already installed."
+          else
+            echo "Installing missing Linux native optional packages: $PKGS"
+            read -r -a PKG_LIST <<< "$PKGS"
+            npm install --no-save --no-audit --no-fund "${PKG_LIST[@]}"
+          fi
+
       - name: Build desktop installers
+        shell: bash
         run: npm run build-desktop -- "$BUILD_FLAG"
 
       - name: Verify artifacts
