@@ -11,7 +11,9 @@ const chat = {
     maxFiles: "You can only attach {max} files per message.",
     maxFileSize: "Each file must be at most {size} MB.",
     unsupportedType:
-      "That file type is not supported: use images, PDF or text.",
+      "That file type is not supported. Supported formats: PNG, JPEG, GIF, WEBP, PDF, TXT, MD, CSV and JSON. AVIF, HEIC or other images must be converted to PNG, JPEG or WEBP first.",
+    avifConversionFailed:
+      "The AVIF image could not be converted to WebP in the browser. Convert it manually to PNG, JPEG or WEBP and try again.",
     placeholder:
       "Write your network request. Use @rag, @web, @skill or @device…",
     defaultPlaceholder: "What would you like to know?",

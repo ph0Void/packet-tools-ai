@@ -42,6 +42,14 @@ import {
 import { ArrowRight, Ban, Paperclip } from "lucide-react";
 
 import AttachedImagePreviews from "./items/AttachedImagePreviews";
+import {
+  ACCEPT_ADJUNTOS,
+  esAdjuntoAvif,
+  mimeEfectivo,
+  normalizarMime,
+  tipoDeMime,
+} from "./adjuntos";
+import { convertirAdjuntoAWebp } from "./convertirAdjunto";
 import { McpSelector } from "./items/McpSelector";
 import {
   MentionList,
@@ -58,6 +66,24 @@ const MAX_ADJUNTO_BYTES = 10 * 1024 * 1024;
 
 const CLASE_KBD =
   "rounded border border-border bg-muted/40 px-1 py-px font-mono text-[10.5px] text-muted-foreground";
+
+// Los AVIF se convierten a WebP en el navegador. Los demás archivos solo
+// completan su mime desde la extensión cuando el navegador no informa uno
+// útil (vacío o `application/octet-stream`): sin eso, un `.md` llegaría al
+// servidor como `application/octet-stream` y sería rechazado. Un mime
+// presente y no admitido nunca se sobrescribe: lo rechaza el accept.
+async function transformarAdjunto(file: File): Promise<File> {
+  if (esAdjuntoAvif(file)) {
+    return convertirAdjuntoAWebp(file, MAX_ADJUNTO_BYTES);
+  }
+  const efectivo = mimeEfectivo(file);
+  return efectivo === normalizarMime(file.type)
+    ? file
+    : new File([file], file.name, {
+        lastModified: file.lastModified,
+        type: efectivo,
+      });
+}
 
 class EnvioNoRealizado extends Error {
   constructor(motivo: string) {
@@ -236,10 +262,9 @@ export function ChatInputComponent({ children }: ChatAgentSelectorProps) {
       }
 
       const attachments: ChatAttachment[] = files.map((f) => {
-        const isImage = f.mediaType?.startsWith("image/") ?? false;
         return {
           fileName: f.filename || "archivo",
-          fileType: isImage ? "IMAGE" : "DOCUMENT",
+          fileType: tipoDeMime(f.mediaType) ?? "DOCUMENT",
           ...(f.mediaType ? { mimeType: f.mediaType } : {}),
 
           ...(f.url ? { fileUrl: f.url } : {}),
@@ -307,10 +332,13 @@ export function ChatInputComponent({ children }: ChatAgentSelectorProps) {
                           MAX_ADJUNTO_BYTES / (1024 * 1024),
                         ),
                       })
-                    : t.chat.input.unsupportedType,
+                    : err.code === "transform"
+                      ? t.chat.input.avifConversionFailed
+                      : t.chat.input.unsupportedType,
               )
             }
-            accept="image/*,application/pdf,text/plain,text/markdown,text/csv,application/json,.doc,.docx,.xls,.xlsx"
+            accept={ACCEPT_ADJUNTOS}
+            transformFile={transformarAdjunto}
             className="rounded-lg border border-border bg-card shadow-sm transition-all duration-150 focus-within:border-primary/50 focus-within:ring-[3px] focus-within:ring-primary/14"
           >
             <PromptInputHeader>

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { requestContext } from "@/utils/RequestContext";
 import { prismaClient } from "@/prisma/lib/PrismaClient";
 import { containerlabService } from "@/labs/containerlab/ContainerlabService";
+import { simulationBridge } from "@/sockets/SimulationBridge";
+import { Gns3Client } from "@/client/Gns3Client";
 import { getToolPolicy } from "@/agent/security/ToolPolicy";
 import {
   bloquearToolDeCron,
@@ -613,5 +615,117 @@ describe("validación y secretos de las tools de conexión", () => {
       wslDistro: "Ubuntu",
       isDefault: true,
     });
+  });
+});
+
+describe("testDeviceProviderConnection según typeDevice (Packet Tracer / GNS3)", () => {
+  async function crearProveedor(data: Record<string, unknown>) {
+    const creado = JSON.parse(
+      await invocarComo<string>("ADMIN", "createDeviceProvider", data),
+    ) as { success: boolean; provider: { id: string } };
+    expect(creado.success).toBe(true);
+    return creado.provider;
+  }
+
+  it("PACKET_TRACER con la extensión conectada responde ONLINE sin consultar GNS3", async () => {
+    const provider = await crearProveedor({
+      name: `${prefijo}_pt_online`,
+      protocol: "SIMULATION",
+      typeDevice: "PACKET_TRACER",
+    });
+    const gns3Spy = vi.spyOn(Gns3Client, "forRequest");
+    const getterSpy = vi
+      .spyOn(simulationBridge, "isPacketTracerConnected", "get")
+      .mockReturnValue(true);
+    try {
+      const raw = await invocarComo<string>("STAFF", "testDeviceProviderConnection", {
+        id: provider.id,
+      });
+      const prueba = JSON.parse(raw) as Record<string, unknown>;
+      expect(prueba).toMatchObject({
+        success: true,
+        protocol: "SIMULATION",
+        typeDevice: "PACKET_TRACER",
+        status: "ONLINE",
+        detail: "Extensión de Packet Tracer conectada y lista.",
+      });
+      expect(raw).not.toContain("GNS3");
+      expect(gns3Spy).not.toHaveBeenCalled();
+
+      const enBd = await prismaClient.deviceProviders.findUnique({
+        where: { id: provider.id },
+      });
+      expect(enBd?.status).toBe("ONLINE");
+    } finally {
+      getterSpy.mockRestore();
+      gns3Spy.mockRestore();
+    }
+  });
+
+  it("PACKET_TRACER sin extensión responde UNREACHABLE con el mensaje de extensión no conectada", async () => {
+    const provider = await crearProveedor({
+      name: `${prefijo}_pt_offline`,
+      protocol: "SIMULATION",
+      typeDevice: "PACKET_TRACER",
+    });
+    const gns3Spy = vi.spyOn(Gns3Client, "forRequest");
+    const getterSpy = vi
+      .spyOn(simulationBridge, "isPacketTracerConnected", "get")
+      .mockReturnValue(false);
+    try {
+      const raw = await invocarComo<string>("STAFF", "testDeviceProviderConnection", {
+        id: provider.id,
+      });
+      const prueba = JSON.parse(raw) as Record<string, unknown>;
+      expect(prueba).toMatchObject({
+        success: false,
+        protocol: "SIMULATION",
+        typeDevice: "PACKET_TRACER",
+        status: "UNREACHABLE",
+        detail:
+          "No hay ninguna extensión Packet Tracer conectada al backend. Abre Packet Tracer con la extensión activa e inténtalo de nuevo.",
+      });
+      expect(raw).not.toContain("GNS3");
+      expect(gns3Spy).not.toHaveBeenCalled();
+
+      const enBd = await prismaClient.deviceProviders.findUnique({
+        where: { id: provider.id },
+      });
+      expect(enBd?.status).toBe("UNREACHABLE");
+    } finally {
+      getterSpy.mockRestore();
+      gns3Spy.mockRestore();
+    }
+  });
+
+  it("GNS3 sigue usando Gns3Client.forRequest y devuelve el resultado de testConnection", async () => {
+    const provider = await crearProveedor({
+      name: `${prefijo}_gns3`,
+      protocol: "SIMULATION",
+      typeDevice: "GNS3",
+      host: "http://127.0.0.1:1",
+    });
+    const resultado = { ok: true, status: 200, version: "2.2.50" };
+    const testConnection = vi.fn().mockResolvedValue(resultado);
+    const forRequestSpy = vi
+      .spyOn(Gns3Client, "forRequest")
+      .mockResolvedValue({ testConnection } as unknown as Gns3Client);
+    try {
+      const prueba = JSON.parse(
+        await invocarComo<string>("STAFF", "testDeviceProviderConnection", {
+          id: provider.id,
+        }),
+      ) as Record<string, unknown>;
+      expect(forRequestSpy).toHaveBeenCalledWith(provider.id);
+      expect(testConnection).toHaveBeenCalledTimes(1);
+      expect(prueba).toMatchObject({
+        success: true,
+        protocol: "SIMULATION",
+        typeDevice: "GNS3",
+        detail: resultado,
+      });
+    } finally {
+      forRequestSpy.mockRestore();
+    }
   });
 });

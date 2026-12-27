@@ -123,7 +123,7 @@ describe("adjuntos: data-URL y tamaños", () => {
   it("rechaza base64 corrupto y payload vacío", () => {
     expect(parsearDataUrl("data:image/png;base64,%%%no-es-base64%%%")).toMatchObject({
       ok: false,
-      reason: "base64_invalido",
+      motivo: "base64_invalido",
     });
     expect(parsearDataUrl("data:image/png;base64,")).toMatchObject({ ok: false });
   });
@@ -139,7 +139,23 @@ describe("adjuntos: data-URL y tamaños", () => {
     expect(preparado.sizeBytes).toBe(1000);
   });
 
-  it("un archivo 1 byte mayor que el límite es ADJUNTO_DEMASIADO_GRANDE (400)", () => {
+  it("una imagen AVIF se rechaza como mime desconocido con el detalle de formatos admitidos", () => {
+    const avif = "data:image/avif;base64,AAAA";
+    expect(parsearDataUrl(avif)).toMatchObject({ ok: false, motivo: "mime_desconocido" });
+
+    let error: ErrorAdjunto | null = null;
+    try {
+      prepararAdjunto({ fileName: "foto.avif", fileUrl: avif }, 1024);
+    } catch (e) {
+      error = e as ErrorAdjunto;
+    }
+    expect(error?.codigo).toBe("MIME_NO_ADMITIDO");
+    expect(error?.message).toContain("Formatos admitidos");
+    expect(error?.message).toContain("AVIF");
+    expect(error?.message).toContain("conviértela");
+  });
+
+  it("un adjunto 1 byte mayor que el límite es ADJUNTO_DEMASIADO_GRANDE (400)", () => {
     const bytes = Buffer.alloc(1000, 0x41);
     const error = (() => {
       try {
@@ -434,6 +450,34 @@ describe("POST /:id/messages: límites y validación de adjuntos", () => {
     expect(reply.body.code).toBe("MIME_NO_ADMITIDO");
     const messages = await prismaClient.message.findMany({ where: { chatId } });
     expect(messages).toHaveLength(0);
+  }, 30000);
+
+  it("un adjunto con MIME image/avif es 400 MIME_NO_ADMITIDO y explica cómo convertirlo", async () => {
+    const cookie = await userWithSession();
+    const chatId = await createChat(cookie, "Mime AVIF");
+    const reply = await publicApi()
+      .post(`/api/chats/${chatId}/messages`)
+      .set("Cookie", cookie)
+      .send({
+        content: "te paso una imagen avif",
+        stream: false,
+        attachments: [
+          {
+            fileName: "foto.avif",
+            fileType: "IMAGE",
+            fileUrl: "data:image/avif;base64,AAAA",
+          },
+        ],
+      });
+    expect(reply.status).toBe(400);
+    expect(reply.body.success).toBe(false);
+    expect(reply.body.code).toBe("MIME_NO_ADMITIDO");
+    expect(reply.body.message).toContain("Formatos admitidos");
+    expect(reply.body.message).toContain("AVIF");
+    expect(reply.body.message).toContain("conviértela");
+    expect(reply.body.message).toContain("foto.avif");
+    expect(await prismaClient.message.findMany({ where: { chatId } })).toHaveLength(0);
+    expect(await prismaClient.attachment.findMany({ where: { message: { chatId } } })).toHaveLength(0);
   }, 30000);
 
   it("superar ATTACHMENT_MAX_BYTES (10 MB) es 400 con el código del límite", async () => {

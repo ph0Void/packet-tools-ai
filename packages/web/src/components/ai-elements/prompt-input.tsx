@@ -477,8 +477,10 @@ export type PromptInputProps = Omit<
   maxFiles?: number;
 
   maxFileSize?: number;
+
+  transformFile?: (file: File) => Promise<File>;
   onError?: (err: {
-    code: "max_files" | "max_file_size" | "accept";
+    code: "max_files" | "max_file_size" | "accept" | "transform";
     message: string;
   }) => void;
   onSubmit: (
@@ -495,6 +497,7 @@ export const PromptInput = ({
   syncHiddenInput,
   maxFiles,
   maxFileSize,
+  transformFile,
   onError,
   onSubmit,
   children,
@@ -517,8 +520,18 @@ export const PromptInput = ({
 
   const filesRef = useRef(files);
 
+  // Generación del compositor: se incrementa al limpiar, quitar o enviar,
+  // así una conversión en curso no re-añade adjuntos sobre un chat ya limpio.
+  const generacionRef = useRef(0);
+
+  // Archivos ocupados en el camino con provider: se incrementa de forma
+  // síncrona al insertar (antes de que React repinte) para que dos
+  // conversiones que terminan en el mismo tick no superen `maxFiles`.
+  const ocupadosRef = useRef(0);
+
   useEffect(() => {
     filesRef.current = files;
+    ocupadosRef.current = files.length;
   }, [files]);
 
   const openFileDialogLocal = useCallback(() => {
@@ -537,136 +550,248 @@ export const PromptInput = ({
         .filter(Boolean);
 
       return patterns.some((pattern) => {
-        if (pattern.endsWith("/*")) {
-
-          const prefix = pattern.slice(0, -1);
-          return f.type.startsWith(prefix);
+        const patron = pattern.toLowerCase();
+        // Token de extensión (`.png`): solo rescata archivos sin mime útil
+        // (vacío o genérico), porque `File.type` puede venir vacío. Un mime
+        // presente y no admitido no se salva con el nombre: el servidor lo
+        // rechazaría igual y el aviso sería engañoso.
+        if (patron.startsWith(".")) {
+          const tipo = f.type.toLowerCase();
+          const tipoGenerico =
+            tipo === "" ||
+            tipo === "*/*" ||
+            tipo === "application/octet-stream" ||
+            tipo.endsWith("/*");
+          return tipoGenerico && f.name.toLowerCase().endsWith(patron);
         }
-        return f.type === pattern;
+        if (patron.endsWith("/*")) {
+          const prefix = patron.slice(0, -1);
+          return f.type.toLowerCase().startsWith(prefix);
+        }
+        return f.type.toLowerCase() === patron;
       });
     },
     [accept]
   );
 
-  const addLocal = useCallback(
-    (fileList: File[] | FileList) => {
+  // Un único circuito para el selector, arrastrar/pegar y el portapapeles.
+  // El tamaño y el cupo se filtran ANTES de transformar: decodificar un AVIF
+  // es caro y nadie debe pagar 20 conversiones para quedarse con 4 huecos.
+  // Después se valida el tipo del resultado (una conversión AVIF→WebP sí
+  // pasa el accept) y se revalida el tamaño, porque convertir puede engordar.
+  const prepararArchivos = useCallback(
+    async (fileList: File[] | FileList): Promise<File[]> => {
       const incoming = [...fileList];
-      const accepted = incoming.filter((f) => matchesAccept(f));
-      if (incoming.length && accepted.length === 0) {
-        onError?.({
-          code: "accept",
-          message: "No files match the accepted types.",
-        });
-        return;
+      if (incoming.length === 0) {
+        return [];
       }
-      const withinSize = (f: File) =>
-        maxFileSize ? f.size <= maxFileSize : true;
-      const sized = accepted.filter(withinSize);
-      if (accepted.length > 0 && sized.length === 0) {
+
+      const dentroTamano = maxFileSize
+        ? incoming.filter((f) => f.size <= maxFileSize)
+        : incoming;
+      if (dentroTamano.length === 0) {
         onError?.({
           code: "max_file_size",
           message: "All files exceed the maximum size.",
         });
-        return;
+        return [];
       }
 
-      setItems((prev) => {
-        const capacity =
-          typeof maxFiles === "number"
-            ? Math.max(0, maxFiles - prev.length)
-            : undefined;
-        const capped =
-          typeof capacity === "number" ? sized.slice(0, capacity) : sized;
-        if (typeof capacity === "number" && sized.length > capacity) {
-          onError?.({
-            code: "max_files",
-            message: "Too many files. Some were not added.",
-          });
-        }
-        const next: (FileUIPart & { id: string })[] = [];
-        for (const file of capped) {
-          next.push({
-            filename: file.name,
-            id: nanoid(),
-            mediaType: file.type,
-            type: "file",
-            url: URL.createObjectURL(file),
-          });
-        }
-        return [...prev, ...next];
-      });
-    },
-    [matchesAccept, maxFiles, maxFileSize, onError]
-  );
-
-  const removeLocal = useCallback(
-    (id: string) =>
-      setItems((prev) => {
-        const found = prev.find((file) => file.id === id);
-        if (found?.url) {
-          URL.revokeObjectURL(found.url);
-        }
-        return prev.filter((file) => file.id !== id);
-      }),
-    []
-  );
-
-  const addWithProviderValidation = useCallback(
-    (fileList: File[] | FileList) => {
-      const incoming = [...fileList];
-      const accepted = incoming.filter((f) => matchesAccept(f));
-      if (incoming.length && accepted.length === 0) {
-        onError?.({
-          code: "accept",
-          message: "No files match the accepted types.",
-        });
-        return;
-      }
-      const withinSize = (f: File) =>
-        maxFileSize ? f.size <= maxFileSize : true;
-      const sized = accepted.filter(withinSize);
-      if (accepted.length > 0 && sized.length === 0) {
-        onError?.({
-          code: "max_file_size",
-          message: "All files exceed the maximum size.",
-        });
-        return;
-      }
-
-      const currentCount = files.length;
-      const capacity =
+      const ocupados = usingProvider
+        ? ocupadosRef.current
+        : filesRef.current.length;
+      const disponibles =
         typeof maxFiles === "number"
-          ? Math.max(0, maxFiles - currentCount)
-          : undefined;
-      const capped =
-        typeof capacity === "number" ? sized.slice(0, capacity) : sized;
-      if (typeof capacity === "number" && sized.length > capacity) {
+          ? Math.max(0, maxFiles - ocupados)
+          : Number.POSITIVE_INFINITY;
+      const aTransformar = dentroTamano.slice(0, disponibles);
+      if (dentroTamano.length > aTransformar.length) {
         onError?.({
           code: "max_files",
           message: "Too many files. Some were not added.",
         });
       }
-
-      if (capped.length > 0) {
-        controller?.attachments.add(capped);
+      if (aTransformar.length === 0) {
+        return [];
       }
+
+      const preparados: File[] = [];
+      let falloTransformacion = false;
+      for (const file of aTransformar) {
+        if (!transformFile) {
+          preparados.push(file);
+          continue;
+        }
+        try {
+          preparados.push(await transformFile(file));
+        } catch {
+          falloTransformacion = true;
+        }
+      }
+      if (falloTransformacion) {
+        onError?.({
+          code: "transform",
+          message: "One or more files could not be transformed.",
+        });
+      }
+
+      const accepted = preparados.filter((f) => matchesAccept(f));
+      if (preparados.length > 0 && accepted.length === 0) {
+        onError?.({
+          code: "accept",
+          message: "No files match the accepted types.",
+        });
+        return [];
+      }
+      if (accepted.length === 0) {
+        return [];
+      }
+      const withinSize = (f: File) =>
+        maxFileSize ? f.size <= maxFileSize : true;
+      const sized = accepted.filter(withinSize);
+      if (sized.length === 0) {
+        onError?.({
+          code: "max_file_size",
+          message: "All files exceed the maximum size.",
+        });
+        return [];
+      }
+      return sized;
     },
-    [matchesAccept, maxFileSize, maxFiles, onError, files.length, controller]
+    [
+      matchesAccept,
+      maxFileSize,
+      maxFiles,
+      onError,
+      transformFile,
+      usingProvider,
+    ]
   );
 
-  const clearAttachments = useCallback(
-    () =>
-      usingProvider
-        ? controller?.attachments.clear()
-        : setItems((prev) => {
-            for (const file of prev) {
-              if (file.url) {
-                URL.revokeObjectURL(file.url);
-              }
+  const addLocal = useCallback(
+    (fileList: File[] | FileList) => {
+      const generacion = generacionRef.current;
+      void prepararArchivos(fileList)
+        .then((sized) => {
+          if (generacion !== generacionRef.current || sized.length === 0) {
+            return;
+          }
+          setItems((prev) => {
+            const capacity =
+              typeof maxFiles === "number"
+                ? Math.max(0, maxFiles - prev.length)
+                : undefined;
+            const capped =
+              typeof capacity === "number" ? sized.slice(0, capacity) : sized;
+            if (typeof capacity === "number" && sized.length > capacity) {
+              onError?.({
+                code: "max_files",
+                message: "Too many files. Some were not added.",
+              });
             }
-            return [];
-          }),
-    [usingProvider, controller]
+            const next: (FileUIPart & { id: string })[] = [];
+            for (const file of capped) {
+              next.push({
+                filename: file.name,
+                id: nanoid(),
+                mediaType: file.type,
+                type: "file",
+                url: URL.createObjectURL(file),
+              });
+            }
+            return [...prev, ...next];
+          });
+        })
+        .catch(() => {
+          try {
+            onError?.({
+              code: "transform",
+              message: "One or more files could not be prepared.",
+            });
+          } catch {
+            // Nunca relanzar: esta ruta no debe dejar rechazos sin manejar.
+          }
+        });
+    },
+    [prepararArchivos, maxFiles, onError]
+  );
+
+  const removeLocal = useCallback((id: string) => {
+    generacionRef.current += 1;
+    setItems((prev) => {
+      const found = prev.find((file) => file.id === id);
+      if (found?.url) {
+        URL.revokeObjectURL(found.url);
+      }
+      return prev.filter((file) => file.id !== id);
+    });
+  }, []);
+
+  const addWithProviderValidation = useCallback(
+    (fileList: File[] | FileList) => {
+      const generacion = generacionRef.current;
+      void prepararArchivos(fileList)
+        .then((sized) => {
+          if (generacion !== generacionRef.current || sized.length === 0) {
+            return;
+          }
+          // El cupo se descuenta de `ocupadosRef`, incrementado aquí mismo
+          // de forma síncrona: dos inserciones en el mismo tick no lo
+          // superan aunque `files` aún no se haya repintado.
+          const capacity =
+            typeof maxFiles === "number"
+              ? Math.max(0, maxFiles - ocupadosRef.current)
+              : undefined;
+          const capped =
+            typeof capacity === "number" ? sized.slice(0, capacity) : sized;
+          if (typeof capacity === "number" && sized.length > capacity) {
+            onError?.({
+              code: "max_files",
+              message: "Too many files. Some were not added.",
+            });
+          }
+
+          if (capped.length > 0) {
+            ocupadosRef.current += capped.length;
+            controller?.attachments.add(capped);
+          }
+        })
+        .catch(() => {
+          try {
+            onError?.({
+              code: "transform",
+              message: "One or more files could not be prepared.",
+            });
+          } catch {
+            // Nunca relanzar: esta ruta no debe dejar rechazos sin manejar.
+          }
+        });
+    },
+    [prepararArchivos, maxFiles, onError, controller]
+  );
+
+  const clearAttachments = useCallback(() => {
+    generacionRef.current += 1;
+    if (usingProvider) {
+      controller?.attachments.clear();
+      return;
+    }
+    setItems((prev) => {
+      for (const file of prev) {
+        if (file.url) {
+          URL.revokeObjectURL(file.url);
+        }
+      }
+      return [];
+    });
+  }, [usingProvider, controller]);
+
+  const removeWithProvider = useCallback(
+    (id: string) => {
+      generacionRef.current += 1;
+      controller?.attachments.remove(id);
+    },
+    [controller]
   );
 
   const clearReferencedSources = useCallback(
@@ -675,7 +800,7 @@ export const PromptInput = ({
   );
 
   const add = usingProvider ? addWithProviderValidation : addLocal;
-  const remove = usingProvider ? controller.attachments.remove : removeLocal;
+  const remove = usingProvider ? removeWithProvider : removeLocal;
   const openFileDialog = usingProvider
     ? controller.attachments.openFileDialog
     : openFileDialogLocal;
@@ -812,6 +937,9 @@ export const PromptInput = ({
   const handleSubmit: FormEventHandler<HTMLFormElement> = useCallback(
     async (event) => {
       event.preventDefault();
+      // Enviar invalida cualquier preparación en curso: lo que se estaba
+      // convirtiendo no debe reaparecer en el compositor tras el envío.
+      generacionRef.current += 1;
 
       const text = usingProvider
         ? controller.textInput.value
@@ -994,6 +1122,9 @@ export const PromptInputTextarea = ({
 
       if (files.length > 0) {
         event.preventDefault();
+        // Dentro de `PromptInput`, `attachments.add` es el circuito local con
+        // validación (transformación, accept, tamaño y cupo), el mismo que
+        // usa el selector de archivos: pegar no se salta ningún filtro.
         attachments.add(files);
       }
     },
