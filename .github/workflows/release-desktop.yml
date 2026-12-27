@@ -1,0 +1,258 @@
+name: Release Desktop
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "24"
+  NEXT_PUBLIC_API_URL: http://localhost:7531
+  NEXT_PUBLIC_COOKIE_NAME: packet-tools-cookie
+  NAME: Packet Tools AI
+  DESKTOP_OBFUSCATE: "true"
+
+jobs:
+  build:
+    name: Build desktop (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+            flag: --win
+          - platform: linux
+            os: ubuntu-latest
+            flag: --linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      BUILD_FLAG: ${{ matrix.flag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Resolve version
+        shell: bash
+        run: |
+          PKG_VERSION="$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")"
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ "v${PKG_VERSION}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version v${PKG_VERSION}"
+            exit 1
+          fi
+          echo "PKG_VERSION=${PKG_VERSION}" >> "$GITHUB_ENV"
+          echo "VERSION=${PKG_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Materialize root .env for desktop build
+        shell: bash
+        run: |
+          printf 'NAME="Packet Tools AI"\nVERSION="%s"\nNEXT_PUBLIC_API_URL="http://localhost:7531"\nNEXT_PUBLIC_COOKIE_NAME="packet-tools-cookie"\nDESKTOP_OBFUSCATE=true\n' "$PKG_VERSION" > .env
+          cat .env
+
+      - name: Install Linux packaging prerequisites
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fakeroot dpkg
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Workaround: package-lock.json was generated on Windows and omits other platforms' optional native dependencies.
+      - name: Install missing Linux native optional packages
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          PKGS="$(node <<'NODE'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const parents = ["next", "lightningcss", "@tailwindcss/oxide", "sharp", "@napi-rs/canvas"];
+          const selected = [];
+          for (const parent of parents) {
+            const manifest = path.join("node_modules", parent, "package.json");
+            if (!fs.existsSync(manifest)) continue;
+            const optional = JSON.parse(fs.readFileSync(manifest, "utf8")).optionalDependencies || {};
+            for (const [name, version] of Object.entries(optional)) {
+              if (!/linux-x64(-gnu)?$/.test(name) || name.includes("musl")) continue;
+              if (fs.existsSync(path.join("node_modules", name, "package.json"))) continue;
+              selected.push(`${name}@${version}`);
+            }
+          }
+          process.stdout.write([...new Set(selected)].join(" "));
+          NODE
+          )"
+          if [ -z "$PKGS" ]; then
+            echo "All Linux native optional packages are already installed."
+          else
+            echo "Installing missing Linux native optional packages: $PKGS"
+            read -r -a PKG_LIST <<< "$PKGS"
+            npm install --no-save --no-audit --no-fund "${PKG_LIST[@]}"
+          fi
+
+      - name: Build desktop installers (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: npm run build-desktop -- $env:BUILD_FLAG
+
+      - name: Build desktop installers (Linux)
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: npm run build-desktop -- "$BUILD_FLAG"
+
+      - name: Verify artifacts
+        shell: bash
+        run: |
+          DIST="packages/desktop/dist"
+          missing=0
+          if [ "$PLATFORM" = "windows" ]; then
+            required=(
+              "Packet.Tools.Setup.${PKG_VERSION}.exe"
+              "Packet.Tools.Setup.${PKG_VERSION}.exe.blockmap"
+              "latest.yml"
+            )
+          else
+            required=(
+              "Packet.Tools.Setup.${PKG_VERSION}.AppImage"
+              "Packet.Tools.Setup.${PKG_VERSION}.deb"
+              "latest-linux.yml"
+            )
+          fi
+          for file in "${required[@]}"; do
+            if [ ! -f "${DIST}/${file}" ]; then
+              echo "::error::Missing artifact: ${file}"
+              missing=1
+            fi
+          done
+          ls -la "$DIST"
+          exit "$missing"
+
+      - name: Upload Windows artifacts
+        if: matrix.platform == 'windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-windows
+          path: |
+            packages/desktop/dist/Packet.Tools.Setup.*.exe
+            packages/desktop/dist/Packet.Tools.Setup.*.exe.blockmap
+            packages/desktop/dist/latest.yml
+          if-no-files-found: error
+
+      - name: Upload Linux artifacts
+        if: matrix.platform == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-linux
+          path: |
+            packages/desktop/dist/Packet.Tools.Setup.*.AppImage
+            packages/desktop/dist/Packet.Tools.Setup.*.AppImage.blockmap
+            packages/desktop/dist/Packet.Tools.Setup.*.deb
+            packages/desktop/dist/latest-linux.yml
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [build]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Prepare release notes
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          NOTES_FILE=".github/release-notes/${TAG}.md"
+          if [ -f "$NOTES_FILE" ]; then
+            cp "$NOTES_FILE" release-body.md
+          else
+            {
+              printf '## Packet Tools AI %s 🚀\n\n' "$TAG"
+              cat <<'EOF'
+          ### 🔐 Default Credentials
+          - **Username:** `admin`
+          - **Password:** `admin123`
+
+          ### ✨ What's New
+          - See the commit history for this release.
+
+          ### 📦 Quick Start
+          ```bash
+          npx -y --package=@packet-tools-ai/root packet-tools-ai
+          ```
+          EOF
+            } > release-body.md
+          fi
+          ls -la release-assets
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Packet Tools AI ${TAG}" --notes-file release-body.md --draft=false --prerelease=false
+          else
+            gh release create "$TAG" --verify-tag --title "Packet Tools AI ${TAG}" --notes-file release-body.md --draft=false --prerelease=false
+          fi
+          gh release upload "$TAG" release-assets/* --clobber
+
+      - name: Verify release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          RELEASE_JSON="$(gh release view "$TAG" --json name,tagName,isDraft,isPrerelease,assets)"
+          echo "$RELEASE_JSON" | jq .
+          errors=0
+          if ! echo "$RELEASE_JSON" | jq -e '.isDraft == false' >/dev/null; then
+            echo "::error::Release ${TAG} is still a draft"
+            errors=1
+          fi
+          if ! echo "$RELEASE_JSON" | jq -e '.isPrerelease == false' >/dev/null; then
+            echo "::error::Release ${TAG} is still a prerelease"
+            errors=1
+          fi
+          for asset in \
+            "Packet.Tools.Setup.${VERSION}.exe" \
+            "Packet.Tools.Setup.${VERSION}.exe.blockmap" \
+            "latest.yml" \
+            "Packet.Tools.Setup.${VERSION}.AppImage" \
+            "Packet.Tools.Setup.${VERSION}.deb" \
+            "latest-linux.yml"; do
+            if ! echo "$RELEASE_JSON" | jq -e --arg name "$asset" '.assets | map(.name) | index($name) != null' >/dev/null; then
+              echo "::error::Missing release asset: ${asset}"
+              errors=1
+            fi
+          done
+          echo "$RELEASE_JSON" | jq -r '.assets[].name'
+          exit "$errors"
