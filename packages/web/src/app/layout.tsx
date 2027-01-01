@@ -4,6 +4,7 @@ import { Archivo, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 import SonnerToast from "@/component/ui/SonnerToast";
 import SoundEnabler from "@/component/ui/SoundEnabler";
+import FontSizeSync from "@/component/ui/FontSizeSync";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { getServerLocale } from "@/i18n/server";
 import { envConfig } from "@/config/EnvConfig";
@@ -40,7 +41,7 @@ export const metadata: Metadata = {
   `,
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem("ui-storage");var theme=null;if(raw){var parsed=JSON.parse(raw);if(parsed&&parsed.state&&(parsed.state.theme==="light"||parsed.state.theme==="dark")){theme=parsed.state.theme;}}var root=document.documentElement;if(theme==="light"){root.classList.remove("dark");}else{root.classList.add("dark");}}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem("ui-storage");var theme=null;var fontSize="md";if(raw){var parsed=JSON.parse(raw);if(parsed&&parsed.state&&(parsed.state.theme==="light"||parsed.state.theme==="dark")){theme=parsed.state.theme;}if(parsed&&parsed.state&&["xs","sm","md","lg","xl"].indexOf(parsed.state.fontSize)>=0){fontSize=parsed.state.fontSize;}}var root=document.documentElement;if(theme==="light"){root.classList.remove("dark");}else{root.classList.add("dark");}root.dataset.fontSize=fontSize;}catch(e){}})();`;
 
 interface RootLayoutProps {
   children: React.ReactNode;
@@ -94,6 +95,7 @@ export default async function RootLayout({ children }: RootLayoutProps) {
           </UpdateProvider>
 
           <SoundEnabler />
+          <FontSizeSync />
           <SonnerToast />
         </LocaleProvider>
       </body>

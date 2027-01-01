@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getSessionUser } from "@/action/SecureAction";
 import { getConfig } from "@/service/ConfigService";
+import FontSizeCard from "@/component/configuration/FontSizeCard";
 import SoundSettingsCard from "@/component/configuration/SoundSettingsCard";
 import SystemPromptCard from "@/component/configuration/SystemPromptCard";
 import ModelProvidersManager from "@/component/configuration/ModelProvidersManager";
@@ -52,6 +53,8 @@ export default async function PageConfig() {
           <AgentLogsCard initialEnabled={agentLogsEnabled} />
         </>
       )}
+
+      <FontSizeCard />
 
       <SoundSettingsCard />
     </div>

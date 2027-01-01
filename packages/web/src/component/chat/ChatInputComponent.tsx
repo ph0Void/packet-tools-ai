@@ -361,7 +361,7 @@ export function ChatInputComponent({
                 ref={registrarTextarea}
                 value={texto}
                 placeholder={t.chat.input.placeholder}
-                className="max-h-[180px] min-h-[52px] resize-none bg-transparent px-4 pt-[12px] text-[15px] leading-relaxed md:text-[15px] placeholder:text-muted-foreground"
+                className="max-h-[180px] min-h-[52px] resize-none bg-transparent px-4 pt-[12px] text-[15px] leading-relaxed placeholder:text-muted-foreground"
                 onChange={manejarCambio}
                 onKeyDown={manejarTecla}
                 onClick={(e) =>

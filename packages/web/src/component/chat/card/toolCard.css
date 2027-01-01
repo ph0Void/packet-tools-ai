@@ -45,7 +45,7 @@
     isolation: isolate;
     overflow: hidden;
     width: 100%;
-    font-size: 0.75rem;
+    font-size: calc(0.75rem * var(--app-font-scale));
     line-height: 1.5;
     color: var(--foreground);
     border: 1px solid color-mix(in oklch, var(--tc-accent) 24%, var(--border));
@@ -136,7 +136,7 @@
 
 .tc-title {
     min-width: 0;
-    font-size: 0.8125rem;
+    font-size: calc(0.8125rem * var(--app-font-scale));
     font-weight: 600;
     line-height: 1.3;
     letter-spacing: -0.005em;
@@ -145,7 +145,7 @@
 
 .tc-sub {
     margin-top: 0.125rem;
-    font-size: 0.6875rem;
+    font-size: calc(0.6875rem * var(--app-font-scale));
     line-height: 1.5;
     color: var(--muted-foreground);
 }
@@ -158,7 +158,7 @@
     padding: 0 0.5rem;
     border-radius: 999px;
     font-family: var(--font-mono);
-    font-size: 0.625rem;
+    font-size: calc(0.625rem * var(--app-font-scale));
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -176,7 +176,7 @@
 
 .tc-label {
     font-family: var(--font-mono);
-    font-size: 0.625rem;
+    font-size: calc(0.625rem * var(--app-font-scale));
     font-weight: 600;
     line-height: 1;
     letter-spacing: 0.09em;
@@ -186,26 +186,26 @@
 
 .tc-count {
     font-family: var(--font-mono);
-    font-size: 0.625rem;
+    font-size: calc(0.625rem * var(--app-font-scale));
     font-variant-numeric: tabular-nums;
     color: color-mix(in oklch, var(--muted-foreground) 75%, transparent);
 }
 
 .tc-text {
-    font-size: 0.6875rem;
+    font-size: calc(0.6875rem * var(--app-font-scale));
     line-height: 1.55;
     color: var(--muted-foreground);
 }
 
 .tc-text-strong {
-    font-size: 0.6875rem;
+    font-size: calc(0.6875rem * var(--app-font-scale));
     line-height: 1.55;
     color: color-mix(in oklch, var(--foreground) 82%, transparent);
 }
 
 .tc-code {
     font-family: var(--font-mono);
-    font-size: 0.6875rem;
+    font-size: calc(0.6875rem * var(--app-font-scale));
     line-height: 1.55;
     word-break: break-word;
     color: color-mix(in oklch, var(--foreground) 92%, transparent);
@@ -283,7 +283,7 @@ button.tc-block-head:hover {
     overflow: auto;
     padding: 0.5rem 0.75rem;
     font-family: var(--font-mono);
-    font-size: 0.6875rem;
+    font-size: calc(0.6875rem * var(--app-font-scale));
     line-height: 1.6;
     white-space: pre-wrap;
     word-break: break-word;
@@ -302,7 +302,7 @@ button.tc-block-head:hover {
     border: 1px solid color-mix(in oklch, var(--primary) 14%, var(--border));
     background: color-mix(in oklch, var(--primary) 6%, var(--background));
     font-family: var(--font-mono);
-    font-size: 0.625rem;
+    font-size: calc(0.625rem * var(--app-font-scale));
     line-height: 1.6;
     white-space: pre-wrap;
     word-break: break-word;
@@ -334,7 +334,7 @@ a.tc-row:hover {
     padding: 0 0.25rem;
     border-radius: 0.375rem;
     font-family: var(--font-mono);
-    font-size: 0.625rem;
+    font-size: calc(0.625rem * var(--app-font-scale));
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--primary);
@@ -348,7 +348,7 @@ a.tc-row:hover {
     padding: 0.0625rem 0.375rem;
     border-radius: 0.375rem;
     font-family: var(--font-mono);
-    font-size: 0.625rem;
+    font-size: calc(0.625rem * var(--app-font-scale));
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -371,7 +371,7 @@ a.tc-row:hover {
     padding: 0.125rem 0.375rem;
     border-radius: 0.375rem;
     font-family: var(--font-mono);
-    font-size: 0.625rem;
+    font-size: calc(0.625rem * var(--app-font-scale));
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -396,7 +396,7 @@ a.tc-row:hover {
     border: 1px dashed color-mix(in oklch, var(--primary) 28%, var(--border));
     background: transparent;
     font-family: var(--font-mono);
-    font-size: 0.625rem;
+    font-size: calc(0.625rem * var(--app-font-scale));
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -434,7 +434,7 @@ a.tc-row:hover {
     border-radius: 0.625rem;
     border: 1px solid color-mix(in oklch, var(--tc-accent) 26%, var(--border));
     background: color-mix(in oklch, var(--tc-accent) 9%, transparent);
-    font-size: 0.75rem;
+    font-size: calc(0.75rem * var(--app-font-scale));
     line-height: 1.6;
     color: color-mix(in oklch, var(--tc-accent) 62%, var(--foreground));
 }
@@ -449,7 +449,7 @@ a.tc-row:hover {
 
 .tc-callout-title {
     font-weight: 600;
-    font-size: 0.78125rem;
+    font-size: calc(0.78125rem * var(--app-font-scale));
     line-height: 1.4;
 }
 
@@ -481,7 +481,7 @@ a.tc-row:hover {
 .tc-kv-item>.tc-label {
     display: block;
     margin-bottom: 0.25rem;
-    font-size: 0.5625rem;
+    font-size: calc(0.5625rem * var(--app-font-scale));
 }
 
 .tc-kv-value {
@@ -490,7 +490,7 @@ a.tc-row:hover {
     gap: 0.375rem;
     min-width: 0;
     font-family: var(--font-mono);
-    font-size: 0.6875rem;
+    font-size: calc(0.6875rem * var(--app-font-scale));
     font-weight: 500;
     color: var(--foreground);
 }
@@ -514,7 +514,7 @@ a.tc-row:hover {
     width: 100%;
     padding: 0.4375rem 0.875rem;
     font-family: var(--font-mono);
-    font-size: 0.625rem;
+    font-size: calc(0.625rem * var(--app-font-scale));
     font-weight: 600;
     letter-spacing: 0.09em;
     text-transform: uppercase;
@@ -654,7 +654,7 @@ a.tc-row:focus-visible {
 }
 
 .tc-name {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--app-font-scale));
     font-weight: 500;
     letter-spacing: -0.002em;
     color: var(--foreground);
@@ -663,7 +663,7 @@ a.tc-row:focus-visible {
 
 .tc-submono {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: calc(11px * var(--app-font-scale));
     color: var(--muted-foreground);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -682,7 +682,7 @@ a.tc-row:focus-visible {
 
 .tc-tag {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: calc(10px * var(--app-font-scale));
     font-weight: 600;
     letter-spacing: 0.09em;
     text-transform: uppercase;
@@ -705,7 +705,7 @@ a.tc-row:focus-visible {
 
 .tc-meta {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--app-font-scale));
     color: var(--muted-foreground);
     white-space: nowrap;
 }
@@ -733,7 +733,7 @@ a.tc-row:focus-visible {
     grid-template-columns: 2.4rem minmax(0, 1fr);
     align-items: baseline;
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--app-font-scale));
     line-height: 1.62;
     color: var(--muted-foreground);
 }
@@ -742,7 +742,7 @@ a.tc-row:focus-visible {
 .tc-cmds-lines > li > .n {
     text-align: right;
     padding-right: 0.75rem;
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--app-font-scale));
     color: var(--muted-foreground);
     opacity: 0.45;
     user-select: none;
@@ -785,7 +785,7 @@ a.tc-row:focus-visible {
     display: inline-flex;
     align-items: center;
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--app-font-scale));
     color: var(--destructive);
     background: color-mix(in oklch, var(--destructive) 14%, transparent);
     border: 1px solid color-mix(in oklch, var(--destructive) 34%, transparent);
@@ -833,7 +833,7 @@ a.tc-row:focus-visible {
 }
 
 .tc-hitl-title {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--app-font-scale));
     font-weight: 600;
     color: var(--foreground);
 }
@@ -855,7 +855,7 @@ a.tc-row:focus-visible {
     align-items: center;
     gap: 6px;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--app-font-scale));
     color: var(--muted-foreground);
 }
 

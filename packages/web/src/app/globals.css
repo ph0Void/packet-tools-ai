@@ -68,8 +68,41 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+html[data-font-size="xs"] {
+  --app-font-scale: 0.875;
+}
+
+html[data-font-size="sm"] {
+  --app-font-scale: 0.9375;
+}
+
+html[data-font-size="md"] {
+  --app-font-scale: 1;
+}
+
+html[data-font-size="lg"] {
+  --app-font-scale: 1.125;
+}
+
+html[data-font-size="xl"] {
+  --app-font-scale: 1.25;
+}
+
+/* Los --text-*-line-height de Tailwind son ratios unitless: escalan solos con font-size, no tocarlos. */
+html[data-font-size] {
+  --text-xs: calc(0.75rem * var(--app-font-scale));
+  --text-sm: calc(0.875rem * var(--app-font-scale));
+  --text-base: calc(1rem * var(--app-font-scale));
+  --text-lg: calc(1.125rem * var(--app-font-scale));
+  --text-xl: calc(1.25rem * var(--app-font-scale));
+  --text-2xl: calc(1.5rem * var(--app-font-scale));
+  --text-3xl: calc(1.875rem * var(--app-font-scale));
+  --text-4xl: calc(2.25rem * var(--app-font-scale));
+}
+
 :root {
   color-scheme: light;
+  --app-font-scale: 1;
   accent-color: var(--primary);
   --background: oklch(0.952 0.005 250);
   --foreground: oklch(0.28 0.018 255);
@@ -217,6 +250,7 @@
 
   body {
     @apply bg-background text-foreground;
+    font-size: calc(1rem * var(--app-font-scale));
   }
 
   html {
@@ -267,7 +301,7 @@
 
   .eyebrow {
     font-family: var(--font-mono);
-    font-size: 0.6875rem;
+    font-size: calc(0.6875rem * var(--app-font-scale));
     font-weight: 600;
     line-height: 1;
     letter-spacing: 0.09em;
@@ -349,13 +383,13 @@
     border: 1px solid var(--hair);
     border-radius: var(--radius-xl) var(--radius-xl) var(--radius-sm) var(--radius-xl);
     background-color: var(--surface-1);
-    font-size: 0.8438rem;
+    font-size: calc(0.8438rem * var(--app-font-scale));
     line-height: 1.6;
     color: var(--text);
   }
 
   .ans-open {
-    font-size: 0.8438rem;
+    font-size: calc(0.8438rem * var(--app-font-scale));
     line-height: 1.72;
     color: var(--text);
   }
@@ -382,7 +416,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.7813rem;
+    font-size: calc(0.7813rem * var(--app-font-scale));
     color: var(--text-3);
   }
 
@@ -413,7 +447,7 @@
     align-items: flex-start;
     gap: 0.75rem;
     padding: 5px 1rem;
-    font-size: 0.7813rem;
+    font-size: calc(0.7813rem * var(--app-font-scale));
     color: var(--text-2);
   }
 
@@ -548,7 +582,7 @@
     border-bottom: 1px solid var(--hair);
     background-color: color-mix(in oklch, var(--surface-1) 45%, var(--surface-3));
     font-family: var(--font-mono);
-    font-size: 0.6563rem;
+    font-size: calc(0.6563rem * var(--app-font-scale));
     color: var(--text-3);
   }
 
@@ -559,7 +593,7 @@
     overflow-x: auto;
     counter-reset: term-line;
     font-family: var(--font-mono);
-    font-size: 0.7188rem;
+    font-size: calc(0.7188rem * var(--app-font-scale));
     line-height: 1.62;
     color: var(--text-2);
   }
@@ -576,7 +610,7 @@
     content: counter(term-line);
     text-align: right;
     padding-right: 0.75rem;
-    font-size: 0.6563rem;
+    font-size: calc(0.6563rem * var(--app-font-scale));
     color: var(--text-3);
     opacity: 0.45;
     user-select: none;
@@ -601,7 +635,7 @@
     padding: 6px 0.75rem;
     border-top: 1px solid var(--hair);
     font-family: var(--font-mono);
-    font-size: 0.6563rem;
+    font-size: calc(0.6563rem * var(--app-font-scale));
     color: var(--text-3);
   }
 
@@ -610,7 +644,7 @@
     border-radius: var(--radius-lg);
     background-color: var(--crit-soft);
     padding: 0.75rem 1rem;
-    font-size: 0.75rem;
+    font-size: calc(0.75rem * var(--app-font-scale));
     line-height: 1.6;
     color: var(--text-2);
   }
@@ -638,7 +672,7 @@
     display: grid;
     grid-template-columns: 2.4rem 1fr;
     font-family: var(--font-mono);
-    font-size: 0.7188rem;
+    font-size: calc(0.7188rem * var(--app-font-scale));
     line-height: 1.62;
     color: var(--text);
   }
@@ -648,7 +682,7 @@
     content: counter(cmd-line);
     text-align: right;
     padding-right: 0.75rem;
-    font-size: 0.6563rem;
+    font-size: calc(0.6563rem * var(--app-font-scale));
     color: var(--text-3);
     opacity: 0.45;
     user-select: none;
@@ -673,7 +707,7 @@
     border: 1px solid var(--hair);
     border-radius: var(--radius-lg);
     background-color: var(--surface-1);
-    font-size: 0.7813rem;
+    font-size: calc(0.7813rem * var(--app-font-scale));
     color: var(--text-2);
   }
 
@@ -702,7 +736,7 @@
     border: 0;
     background: transparent;
     padding: 11px 1rem 0;
-    font-size: 0.8438rem;
+    font-size: calc(0.8438rem * var(--app-font-scale));
     color: var(--text);
   }
 
@@ -725,7 +759,7 @@
 
   .hero-empty p {
     margin: 0;
-    font-size: 0.7813rem;
+    font-size: calc(0.7813rem * var(--app-font-scale));
     color: var(--text-3);
     max-width: 34rem;
   }
@@ -758,7 +792,7 @@
     border-radius: var(--radius-lg);
     background-color: var(--surface-2);
     box-shadow: 0 12px 32px -12px oklch(0 0 0 / 0.55);
-    font-size: 0.7813rem;
+    font-size: calc(0.7813rem * var(--app-font-scale));
     line-height: 1.55;
     color: var(--text);
   }
@@ -805,7 +839,7 @@
   }
 
   .prose-cisco {
-    font-size: 1rem;
+    font-size: calc(1rem * var(--app-font-scale));
     line-height: 1.7;
     color: var(--foreground);
   }
@@ -825,17 +859,17 @@
   }
 
   .prose-cisco h1 {
-    font-size: 1.3125rem;
+    font-size: calc(1.3125rem * var(--app-font-scale));
     color: oklch(0.44 0.14 252);
   }
 
   .prose-cisco h2 {
-    font-size: 1.1875rem;
+    font-size: calc(1.1875rem * var(--app-font-scale));
     color: oklch(0.48 0.13 252);
   }
 
   .prose-cisco h3 {
-    font-size: 1.0625rem;
+    font-size: calc(1.0625rem * var(--app-font-scale));
     color: var(--muted-foreground);
   }
 
@@ -926,7 +960,7 @@
     width: 100%;
     border-collapse: collapse;
     margin: 0.5rem 0;
-    font-size: 0.875rem;
+    font-size: calc(0.875rem * var(--app-font-scale));
   }
 
   .prose-cisco th {
@@ -939,7 +973,7 @@
     font-family: var(--font-mono);
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    font-size: 0.75rem;
+    font-size: calc(0.75rem * var(--app-font-scale));
   }
 
   .prose-cisco td {
@@ -1263,4 +1297,90 @@
 
 .clab-canvas .react-flow__edge.selected .react-flow__edge-path {
   filter: drop-shadow(0 0 4px color-mix(in oklch, var(--primary) 60%, transparent));
+}
+
+.text-\[8px\] {
+  font-size: calc(8px * var(--app-font-scale));
+}
+
+.text-\[8\.5px\] {
+  font-size: calc(8.5px * var(--app-font-scale));
+}
+
+.text-\[9px\] {
+  font-size: calc(9px * var(--app-font-scale));
+}
+
+.text-\[9\.5px\] {
+  font-size: calc(9.5px * var(--app-font-scale));
+}
+
+.text-\[10px\] {
+  font-size: calc(10px * var(--app-font-scale));
+}
+
+.text-\[10\.5px\] {
+  font-size: calc(10.5px * var(--app-font-scale));
+}
+
+.text-\[11px\] {
+  font-size: calc(11px * var(--app-font-scale));
+}
+
+.text-\[11\.5px\] {
+  font-size: calc(11.5px * var(--app-font-scale));
+}
+
+.text-\[12px\] {
+  font-size: calc(12px * var(--app-font-scale));
+}
+
+.text-\[12\.5px\] {
+  font-size: calc(12.5px * var(--app-font-scale));
+}
+
+.text-\[13px\] {
+  font-size: calc(13px * var(--app-font-scale));
+}
+
+.text-\[13\.5px\] {
+  font-size: calc(13.5px * var(--app-font-scale));
+}
+
+.text-\[15px\] {
+  font-size: calc(15px * var(--app-font-scale));
+}
+
+.text-\[22px\] {
+  font-size: calc(22px * var(--app-font-scale));
+}
+
+.text-\[0\.625rem\] {
+  font-size: calc(0.625rem * var(--app-font-scale));
+}
+
+.text-\[0\.6875rem\] {
+  font-size: calc(0.6875rem * var(--app-font-scale));
+}
+
+.text-\[0\.8rem\] {
+  font-size: calc(0.8rem * var(--app-font-scale));
+}
+
+.text-\[0\.8125rem\] {
+  font-size: calc(0.8125rem * var(--app-font-scale));
+}
+
+.text-\[1\.75rem\] {
+  font-size: calc(1.75rem * var(--app-font-scale));
+}
+
+@layer utilities {
+  html[data-font-size] .\!text-\[10px\] {
+    font-size: calc(10px * var(--app-font-scale)) !important;
+  }
+
+  html[data-font-size] .\!text-\[11px\] {
+    font-size: calc(11px * var(--app-font-scale)) !important;
+  }
 }

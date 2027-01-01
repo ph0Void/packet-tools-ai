@@ -1,7 +1,20 @@
 const configuration = {
   page: {
     title: "Configuración",
-    description: "Preferencias de sonido y ajustes del sistema.",
+    description: "Preferencias de apariencia, sonido y ajustes del sistema.",
+  },
+  fontSize: {
+    title: "Tamaño de letra",
+    subtitle:
+      "Escala el texto de toda la aplicación. Se guarda solo en este navegador.",
+    ariaLabel: "Tamaño de letra de la aplicación",
+    options: {
+      xs: "Muy pequeño",
+      sm: "Pequeño",
+      md: "Mediano",
+      lg: "Grande",
+      xl: "Muy grande",
+    },
   },
   sounds: {
     title: "Preferencias de sonido",

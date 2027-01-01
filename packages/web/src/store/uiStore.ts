@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { normalizeVersion, UPDATE_SNOOZE_MS } from "@/lib/appUpdate";
+import {
+  DEFAULT_FONT_SIZE,
+  esFontSizeValido,
+  type FontSizeKey,
+} from "@/lib/fontSize";
 
 export const CHAT_PANEL_MIN_WIDTH = 320;
 export const CHAT_PANEL_MAX_WIDTH = 760;
@@ -8,6 +13,7 @@ export const CHAT_PANEL_DEFAULT_WIDTH = 420;
 
 interface stateUIStore {
   theme: "light" | "dark";
+  fontSize: FontSizeKey;
   isMenuOpen: boolean;
 
   isChatPanelOpen: boolean;
@@ -24,6 +30,7 @@ interface stateUIStore {
   closeMenu: () => void;
   toggleMenu: () => void;
   changeTheme: () => void;
+  setFontSize: (fontSize: FontSizeKey) => void;
   openChatPanel: () => void;
   closeChatPanel: () => void;
   toggleChatPanel: () => void;
@@ -39,6 +46,7 @@ export const useUiStore = create<stateUIStore>()(
     (set, get) => ({
 
       theme: "dark",
+      fontSize: DEFAULT_FONT_SIZE,
       isMenuOpen: false,
       isChatPanelOpen: false,
       chatPanelWidth: CHAT_PANEL_DEFAULT_WIDTH,
@@ -54,6 +62,13 @@ export const useUiStore = create<stateUIStore>()(
         set((state) => ({
           theme: state.theme === "light" ? "dark" : "light",
         })),
+
+      setFontSize: (fontSize) =>
+        set({
+          fontSize: esFontSizeValido(fontSize)
+            ? fontSize
+            : DEFAULT_FONT_SIZE,
+        }),
 
       openChatPanel: () => set({ isChatPanelOpen: true }),
       closeChatPanel: () => set({ isChatPanelOpen: false }),
@@ -90,11 +105,26 @@ export const useUiStore = create<stateUIStore>()(
 
       partialize: (state) => ({
         theme: state.theme,
+        fontSize: state.fontSize,
         chatPanelWidth: state.chatPanelWidth,
         updateSnoozedVersion: state.updateSnoozedVersion,
         updateSnoozedUntil: state.updateSnoozedUntil,
         updateDismissedVersion: state.updateDismissedVersion,
       }),
+
+      merge: (persisted, current) => {
+        const guardado =
+          persisted !== null && typeof persisted === "object"
+            ? (persisted as Partial<stateUIStore>)
+            : {};
+        return {
+          ...current,
+          ...guardado,
+          fontSize: esFontSizeValido(guardado.fontSize)
+            ? guardado.fontSize
+            : current.fontSize,
+        };
+      },
     },
   ),
 );
