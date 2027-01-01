@@ -45,6 +45,7 @@
   --color-success-foreground: var(--success-foreground);
   --color-success: var(--success);
   --color-warning-foreground: var(--warning-foreground);
+  --color-warning-text: var(--warning-text);
   --color-warning: var(--warning);
   --color-info-foreground: var(--info-foreground);
   --color-info: var(--info);
@@ -68,6 +69,8 @@
 }
 
 :root {
+  color-scheme: light;
+  accent-color: var(--primary);
   --background: oklch(0.952 0.005 250);
   --foreground: oklch(0.28 0.018 255);
   --card: oklch(0.978 0.003 250);
@@ -99,6 +102,7 @@
   --success: oklch(0.52 0.15 152);
   --success-foreground: oklch(0.985 0 0);
   --warning: oklch(0.68 0.15 75);
+  --warning-text: oklch(0.52 0.15 75);
   --warning-foreground: oklch(0.24 0.03 75);
   --info: oklch(0.5 0.15 252);
   --info-foreground: oklch(0.985 0 0);
@@ -138,6 +142,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.205 0.014 256);
   --foreground: oklch(0.885 0.008 255);
   --card: oklch(0.245 0.017 256);
@@ -169,6 +174,7 @@
   --success: oklch(0.74 0.15 158);
   --success-foreground: oklch(0.17 0.03 256);
   --warning: oklch(0.8 0.14 80);
+  --warning-text: oklch(0.8 0.14 80);
   --warning-foreground: oklch(0.17 0.03 256);
   --info: oklch(0.72 0.13 252);
   --info-foreground: oklch(0.17 0.03 256);
@@ -215,6 +221,12 @@
 
   html {
     @apply font-sans;
+    caret-color: var(--primary);
+  }
+
+  ::selection {
+    background-color: color-mix(in oklch, var(--primary) 30%, transparent);
+    color: var(--foreground);
   }
 
   button:not(:disabled),
@@ -769,6 +781,11 @@
 }
 
 @layer utilities {
+  .custom-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--foreground) 24%, transparent) transparent;
+  }
+
   .custom-scrollbar::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -779,20 +796,12 @@
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: oklch(0.82 0.01 250);
+    background: color-mix(in oklch, var(--foreground) 24%, transparent);
     border-radius: 4px;
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: oklch(0.72 0.014 250);
-  }
-
-  :where(.dark, .dark *) .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: oklch(0.38 0.02 256);
-  }
-
-  :where(.dark, .dark *) .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: oklch(0.46 0.024 256);
+    background: color-mix(in oklch, var(--foreground) 38%, transparent);
   }
 
   .prose-cisco {
@@ -906,8 +915,8 @@
   }
 
   .prose-cisco blockquote {
-    border-left: 3px solid var(--primary);
-    padding-left: 0.75rem;
+    border-left: 1px solid var(--border);
+    padding: 0.15rem 0 0.15rem 0.85rem;
     color: var(--muted-foreground);
     margin: 0.5rem 0;
     font-style: italic;
@@ -1033,12 +1042,8 @@
 
 @keyframes check-pop {
   0% {
-    transform: scale(0.4);
+    transform: scale(0.85);
     opacity: 0;
-  }
-  55% {
-    transform: scale(1.25);
-    opacity: 1;
   }
   100% {
     transform: scale(1);
@@ -1047,7 +1052,7 @@
 }
 
 .anim-check-pop {
-  animation: check-pop 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.3) both;
+  animation: check-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes shake-x {

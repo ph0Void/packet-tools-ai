@@ -55,31 +55,32 @@ export default function CustomNetworkNode({ data, selected }: NodeProps) {
 
   return (
     <div className={`px-4 py-3 rounded-xl border backdrop-blur-md flex items-center gap-3 shadow-lg relative min-w-[160px] select-none transition-colors duration-200 ${isOnline
-      ? "bg-slate-950/80 border-sky-500/30 text-slate-100 shadow-sky-500/5 hover:border-sky-500/50"
-      : "bg-slate-950/40 border-slate-800/80 text-slate-500"
-      } ${selected ? "!border-sky-400 ring-2 ring-sky-400/60" : ""}`}>
-      <Handle type="target" position={Position.Top} className="!bg-slate-800 !w-2.5 !h-2.5" />
+      ? "bg-card border-border text-foreground hover:border-primary/60"
+      : "bg-muted/60 border-border text-muted-foreground"
+      } ${selected ? "border-primary ring-2 ring-primary/50" : ""}`}>
+      <Handle type="target" position={Position.Top} className="!bg-muted-foreground !w-2.5 !h-2.5" />
 
-      <div className={`w-9 h-9 rounded-lg flex items-center justify-center border shrink-0 ${isOnline
-        ? "bg-sky-500/10 border-sky-500/20 text-sky-400"
-        : "bg-slate-900 border-slate-800 text-slate-600"
+      <div className={`size-9 rounded-lg flex items-center justify-center border shrink-0 ${isOnline
+        ? "bg-primary/10 border-primary/20 text-primary"
+        : "bg-muted border-border text-muted-foreground"
         }`}>
-        <Icon className={`w-5 h-5 ${isOnline ? "animate-pulse" : ""}`} />
+        <Icon className="size-5" />
       </div>
 
       <div className="text-left font-mono">
         <p className="text-xs font-bold truncate max-w-[100px]">{data.name}</p>
-        <p className="text-[9px] text-slate-500 mt-0.5">{data.model}</p>
+        <p className="text-[10px] text-muted-foreground mt-0.5">{data.model}</p>
       </div>
 
-      <div className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-        <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${isOnline ? "bg-emerald-400" : "bg-rose-400"
-          }`}></span>
-        <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${isOnline ? "bg-emerald-500" : "bg-rose-500"
-          }`}></span>
+      <div className="absolute -top-1 -right-1 flex size-2.5">
+        {isOnline && (
+          <span className="animate-ping absolute inline-flex size-full rounded-full bg-success opacity-75" />
+        )}
+        <span className={`relative inline-flex rounded-full size-2.5 ${isOnline ? "bg-success" : "bg-destructive"
+          }`} />
       </div>
 
-      <Handle type="source" position={Position.Bottom} className="!bg-slate-800 !w-2.5 !h-2.5" />
+      <Handle type="source" position={Position.Bottom} className="!bg-muted-foreground !w-2.5 !h-2.5" />
     </div>
   );
 }

@@ -127,7 +127,7 @@ const ACTION_OPTIONS: {
     {
       value: "STANDARD",
       icon: Terminal,
-      accent: "text-blue-400",
+      accent: "text-primary",
     },
   ];
 
@@ -156,11 +156,11 @@ function combineDateTime(date: Date | undefined, time: string): Date | null {
 }
 
 const STATUS_STYLES: Record<string, string> = {
-  PENDING: "border-amber-500/30 bg-amber-500/15 text-amber-500",
-  RUNNING: "border-cyan-500/30 bg-cyan-500/15 text-cyan-400",
-  SUCCESS: "border-emerald-500/30 bg-emerald-500/15 text-emerald-500",
-  FAILED: "border-red-500/30 bg-red-500/15 text-red-500",
-  PARTIAL: "border-amber-500/40 bg-amber-500/20 text-amber-300",
+  PENDING: "border-warning/30 bg-warning/15 text-warning",
+  RUNNING: "border-info/30 bg-info/15 text-info",
+  SUCCESS: "border-success/30 bg-success/15 text-success",
+  FAILED: "border-destructive/30 bg-destructive/15 text-destructive",
+  PARTIAL: "border-warning/40 bg-warning/20 text-warning",
   CANCEL: "border-border bg-muted text-muted-foreground",
 };
 
@@ -312,7 +312,7 @@ function FormSection({
 
 const ALERT_TONES = {
   info: "border-border bg-muted/60 text-muted-foreground",
-  warning: "border-amber-500/20 bg-amber-500/10 text-amber-500",
+  warning: "border-warning/30 bg-warning/10 text-warning",
   danger: "border-destructive/20 bg-destructive/10 text-destructive",
 } as const;
 
@@ -702,7 +702,7 @@ export default function CronJobManager({
               {automatizadasEnCurso > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-cyan-400">
+                  <span className="text-info">
                     {interp(t.jobs.header.running, {
                       count: automatizadasEnCurso,
                     })}
@@ -724,8 +724,8 @@ export default function CronJobManager({
         )}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
-        <div className="overflow-x-auto">
+      <div className="relative overflow-hidden rounded-xl border border-border bg-card">
+        <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border bg-muted/50 text-xs font-semibold uppercase text-muted-foreground">
               <tr>
@@ -768,7 +768,7 @@ export default function CronJobManager({
                           {job.actionType === "INTELLIGENT" ? (
                             <Sparkles className="h-4 w-4 text-violet-400" />
                           ) : (
-                            <Terminal className="h-4 w-4 text-blue-400" />
+                            <Terminal className="h-4 w-4 text-info" />
                           )}
                           <span>{job.name}</span>
                         </div>
@@ -784,7 +784,7 @@ export default function CronJobManager({
                           className={cn(
                             job.actionType === "INTELLIGENT"
                               ? "border-violet-500/30 bg-violet-500/15 text-violet-400"
-                              : "border-blue-500/30 bg-blue-500/15 text-blue-400",
+                              : "border-info/30 bg-info/15 text-info",
                           )}
                         >
                           {job.actionType}
@@ -872,7 +872,7 @@ export default function CronJobManager({
                           {enEjecucion && (
                             <Badge
                               variant="outline"
-                              className="gap-1 border-cyan-500/30 bg-cyan-500/15 text-cyan-400"
+                              className="gap-1 border-info/30 bg-info/15 text-info"
                             >
                               <Spinner className="h-3 w-3" />
                               {t.jobs.table.running}
@@ -945,6 +945,7 @@ export default function CronJobManager({
             </tbody>
           </table>
         </div>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 rounded-r-xl bg-gradient-to-l from-card to-transparent sm:hidden" />
       </div>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

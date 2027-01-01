@@ -68,18 +68,18 @@ export default function WorkspaceIndexClient({
       <div className="relative">
         <div className="rounded-full bg-muted p-5 border border-border shadow-inner">
           <Network
-            className={`w-12 h-12 text-muted-foreground ${
-              status === "connected" ? "animate-pulse text-sky-400" : ""
+            className={`size-12 text-muted-foreground ${
+              status === "connected" ? "animate-pulse text-primary" : ""
             }`}
           />
         </div>
         <div
-          className={`absolute -bottom-1 -right-1 rounded-full w-4 h-4 border-2 border-background transition-colors ${
+          className={`absolute -bottom-1 -right-1 rounded-full size-4 border-2 border-background transition-colors ${
             status === "connected"
-              ? "bg-emerald-500"
+              ? "bg-success"
               : status === "connecting"
-                ? "bg-amber-500 animate-pulse"
-                : "bg-zinc-500"
+                ? "bg-warning animate-pulse"
+                : "bg-muted-foreground"
           }`}
         />
       </div>
@@ -98,16 +98,16 @@ export default function WorkspaceIndexClient({
           <Button
             onClick={handleConnectLive}
             disabled={isSyncing}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold gap-2 shadow-lg shadow-emerald-500/10 cursor-pointer w-full sm:w-auto"
+            className="bg-success text-success-foreground hover:bg-success/90 font-semibold gap-2 shadow-lg cursor-pointer w-full sm:w-auto"
           >
             {isSyncing ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="size-4 animate-spin" />
                 {t.workspace.index.syncing}
               </>
             ) : (
               <>
-                <Radio className="w-4 h-4 animate-pulse" />
+                <Radio className="size-4 animate-pulse" />
                 {t.workspace.index.connectLive}
               </>
             )}
@@ -116,18 +116,18 @@ export default function WorkspaceIndexClient({
           <Button
             disabled
             variant="outline"
-            className="border-amber-500/30 text-amber-500 bg-amber-500/5 font-semibold gap-2 w-full sm:w-auto"
+            className="border-warning/30 text-warning bg-warning/5 font-semibold gap-2 w-full sm:w-auto"
           >
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <Loader2 className="size-4 animate-spin" />
             {t.workspace.index.connecting}
           </Button>
         ) : (
           <Button
             disabled
             variant="outline"
-            className="border-rose-500/30 text-rose-500/70 bg-rose-500/5 font-semibold gap-2 w-full sm:w-auto"
+            className="border-destructive/30 text-destructive bg-destructive/5 font-semibold gap-2 w-full sm:w-auto"
           >
-            <AlertTriangle className="w-4 h-4" />
+            <AlertTriangle className="size-4" />
             {t.workspace.index.notDetected}
           </Button>
         )}

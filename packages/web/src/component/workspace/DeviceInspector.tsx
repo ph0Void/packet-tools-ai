@@ -13,9 +13,9 @@ interface DeviceInspectorProps {
 }
 
 const STATUS_STYLES: Record<Device["status"], string> = {
-  online: "bg-emerald-500/10 border-emerald-500/30 text-emerald-400",
-  offline: "bg-zinc-500/10 border-zinc-500/30 text-zinc-400",
-  error: "bg-rose-500/10 border-rose-500/30 text-rose-400",
+  online: "bg-success/10 border-success/30 text-success",
+  offline: "bg-muted border-border text-muted-foreground",
+  error: "bg-destructive/10 border-destructive/30 text-destructive",
 };
 
 export default function DeviceInspector({
@@ -45,11 +45,11 @@ export default function DeviceInspector({
         <Button
           variant="ghost"
           size="icon"
-          className="h-7 w-7 shrink-0"
+          className="size-7 shrink-0"
           onClick={onClose}
           aria-label={t.workspace.inspector.close}
         >
-          <X className="w-4 h-4" />
+          <X className="size-4" />
         </Button>
       </header>
 
@@ -85,7 +85,9 @@ export default function DeviceInspector({
             {t.workspace.inspector.info}
           </p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-            <dt className="text-muted-foreground">Gateway</dt>
+            <dt className="text-muted-foreground">
+              {t.workspace.inspector.gateway}
+            </dt>
             <dd className="font-mono text-right truncate">
               {device.gateway || "—"}
             </dd>
@@ -122,8 +124,8 @@ export default function DeviceInspector({
                 >
                   <span className="truncate flex items-center gap-1.5">
                     <span
-                      className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${
-                        itf.isUp ? "bg-emerald-500" : "bg-rose-500"
+                      className={`inline-block size-1.5 rounded-full shrink-0 ${
+                        itf.isUp ? "bg-success" : "bg-destructive"
                       }`}
                     />
                     {itf.name}

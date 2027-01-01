@@ -108,7 +108,7 @@ export default function PaneSplitter({
       onKeyDown={alTeclear}
       onDoubleClick={onReset}
       className={cn(
-        "group relative z-10 shrink-0 touch-none select-none outline-none",
+        "group relative z-10 shrink-0 touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-0",
         vertical ? "w-1.5 cursor-col-resize" : "h-1.5 w-full cursor-row-resize",
         className,
       )}

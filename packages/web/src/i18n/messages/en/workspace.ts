@@ -40,6 +40,7 @@ const workspace = {
     powerAria: "Powered on (read-only)",
     operability: "Operability",
     info: "Information",
+    gateway: "Gateway",
     position: "Position",
     interfaces: "Interfaces ({count})",
     noInterfaces: "No interfaces reported.",

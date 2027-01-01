@@ -127,8 +127,8 @@ export default function WorkspaceContainer({
       animated: l.status === "up",
       style:
         l.status === "down"
-          ? { stroke: "#ef4444", strokeWidth: 2, strokeDasharray: "6 4" }
-          : { stroke: "#38bdf8", strokeWidth: 2 },
+          ? { stroke: "var(--critical)", strokeWidth: 2, strokeDasharray: "6 4" }
+          : { stroke: "var(--primary)", strokeWidth: 2 },
     }));
   }, [links]);
 
@@ -206,12 +206,12 @@ export default function WorkspaceContainer({
   }, [clearStore, setSelectedDeviceId, t]);
 
   return (
-    <div className="absolute inset-0 flex flex-col overflow-hidden bg-background text-foreground">
+    <div className="-m-4 flex h-[calc(100%+2rem)] flex-col overflow-hidden bg-background text-foreground md:-m-6 md:h-[calc(100%+3rem)]">
       <header className="h-14 border-b border-border bg-card/50 backdrop-blur-md flex items-center justify-between px-4 sm:px-6 shrink-0 z-20">
         <div className="flex items-center gap-3 min-w-0">
-          <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" asChild>
+          <Button variant="ghost" size="icon" className="size-8 shrink-0" asChild>
             <Link href="/dashboard/topology">
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft className="size-4" />
               <span className="sr-only">
                 {t.workspace.header.backToTopologies}
               </span>
@@ -241,9 +241,9 @@ export default function WorkspaceContainer({
               disabled={isSyncing}
             >
               {isSyncing ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
+                <Loader2 className="size-3 animate-spin" />
               ) : (
-                <RefreshCw className="h-3 w-3" />
+                <RefreshCw className="size-3" />
               )}
               <span className="hidden md:inline">
                 {t.workspace.header.syncLive}
@@ -255,11 +255,11 @@ export default function WorkspaceContainer({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8"
+              className="size-8"
               title={t.workspace.header.reloadTitle}
               onClick={() => router.refresh()}
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="size-3.5" />
               <span className="sr-only">{t.workspace.header.reloadSr}</span>
             </Button>
           )}
@@ -273,7 +273,7 @@ export default function WorkspaceContainer({
                 onClick={handleClearCanvas}
                 disabled={!hasInitialData && devices.length === 0}
               >
-                <Eraser className="h-3 w-3" />
+                <Eraser className="size-3" />
                 <span className="hidden md:inline">
                   {t.workspace.header.clear}
                 </span>
@@ -284,7 +284,7 @@ export default function WorkspaceContainer({
                 className="h-8 text-xs gap-1.5"
                 onClick={() => setIsSaveOpen(true)}
               >
-                <Save className="h-3.5 w-3.5" />
+                <Save className="size-3.5" />
                 <span>
                   {topologyId
                     ? t.workspace.header.update
@@ -296,7 +296,7 @@ export default function WorkspaceContainer({
         </div>
       </header>
 
-      <div className="flex-1 w-full relative min-h-0 bg-muted/10 dark:bg-muted/5">
+      <div className="clab-canvas flex-1 w-full relative min-h-0">
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -326,17 +326,17 @@ export default function WorkspaceContainer({
             gap={16}
             size={1}
           />
-          <Controls className="!bg-card !border-border !text-foreground" />
+          <Controls />
           <MiniMap
             nodeColor={() => "var(--primary)"}
             maskColor="rgba(0, 0, 0, 0.1)"
-            className="!bg-card !border-border dark:!bg-slate-950"
+            className="!bg-card !border-border"
           />
         </ReactFlow>
 
         {!canEdit && (
           <div className="absolute top-4 left-4 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-border bg-card/80 backdrop-blur-sm text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            <Database className="h-3 w-3" />
+            <Database className="size-3" />
             {t.workspace.header.readOnly}
           </div>
         )}
@@ -402,7 +402,7 @@ export default function WorkspaceContainer({
             <Button onClick={handleSaveTopology} disabled={isSaving}>
               {isSaving ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="mr-2 size-4 animate-spin" />
                   {t.workspace.saveDialog.saving}
                 </>
               ) : topologyId ? (

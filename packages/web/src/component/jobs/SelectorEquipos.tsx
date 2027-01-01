@@ -166,7 +166,7 @@ export default function SelectorEquipos({
                     <span
                       aria-hidden="true"
                       className={cn(
-                        "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors",
+                        "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border transition-colors",
                         seleccionado
                           ? "border-primary bg-primary text-primary-foreground"
                           : "border-muted-foreground/40",

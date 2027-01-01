@@ -385,8 +385,8 @@ export default function ModelProvidersManager() {
         </Button>
       </div>
 
-      <div className="rounded-xl border border-border overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="relative rounded-xl border border-border overflow-hidden">
+        <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left text-sm">
             <thead className="bg-muted/50 text-xs font-semibold text-muted-foreground uppercase border-b border-border">
               <tr>
@@ -554,6 +554,7 @@ export default function ModelProvidersManager() {
             </tbody>
           </table>
         </div>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 rounded-r-xl bg-gradient-to-l from-card to-transparent sm:hidden" />
       </div>
 
       {dialogoConexion && (

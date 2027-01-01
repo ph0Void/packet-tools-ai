@@ -158,7 +158,7 @@ export default function TableAlertWrapper({
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
             placeholder={t.alerts.filters.searchPlaceholder}
-            className="w-full pl-9 pr-3 py-2 bg-card border border-border rounded-xl text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-sky-500"
+            className="w-full pl-9 pr-3 py-2 bg-card border border-border rounded-xl text-xs text-foreground placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
           />
         </div>
 
@@ -166,7 +166,7 @@ export default function TableAlertWrapper({
           value={severityFilter}
           onChange={(e) => handleSeverityChange(e.target.value)}
           aria-label={t.alerts.filters.severityAria}
-          className="px-3 py-2 bg-card border border-border rounded-xl text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-sky-500 cursor-pointer"
+          className="px-3 py-2 bg-card border border-border rounded-xl text-xs font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer"
         >
           <option value="TODAS">{t.alerts.filters.allSeverities}</option>
           {SEVERITY_OPTIONS.map((severity) => (
@@ -182,7 +182,7 @@ export default function TableAlertWrapper({
             handleStateChange(e.target.value as "ALL" | "ACTIVE" | "RESOLVED")
           }
           aria-label={t.alerts.filters.stateAria}
-          className="px-3 py-2 bg-card border border-border rounded-xl text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-sky-500 cursor-pointer"
+          className="px-3 py-2 bg-card border border-border rounded-xl text-xs font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer"
         >
           <option value="ALL">{t.alerts.filters.all}</option>
           <option value="ACTIVE">{t.alerts.filters.active}</option>

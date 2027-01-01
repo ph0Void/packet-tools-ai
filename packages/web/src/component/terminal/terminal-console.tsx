@@ -199,13 +199,11 @@ function resolverFuente(): string {
     .join(", ");
 }
 
-const MARCO =
-  "border-[#d5dbe3] bg-[#fbfcfd] dark:border-[#2a3040] dark:bg-[#12161e]";
-const CABECERA =
-  "border-[#d5dbe3] bg-[#eef1f5] text-[#57606a] dark:border-[#2a3040] dark:bg-[#1a1f2b] dark:text-[#8b94a8]";
-const TEXTO = "text-[#1f2328] dark:text-[#d5dbe6]";
-const TEXTO_SUAVE = "text-[#57606a] dark:text-[#8b94a8]";
-const SEPARADOR = "bg-[#d5dbe3] dark:bg-[#2a3040]";
+const MARCO = "border-border bg-card";
+const CABECERA = "border-border bg-muted/60 text-muted-foreground";
+const TEXTO = "text-foreground";
+const TEXTO_SUAVE = "text-muted-foreground";
+const SEPARADOR = "bg-border";
 
 const TOKENS: Array<[string, string]> = [
   [
@@ -320,6 +318,7 @@ export function TerminalConsole({ role, className }: TerminalConsoleProps) {
   const comandosRef = useRef<string[]>([]);
 
   const confirmedOpenRef = useRef<string | null>(null);
+  const hadSessionRef = useRef(false);
   const readOnly = role === "USER";
   const status = useTerminalStore((s) => s.status);
   const deviceName = useTerminalStore((s) => s.activeSessionDevice);
@@ -523,6 +522,7 @@ export function TerminalConsole({ role, className }: TerminalConsoleProps) {
     };
 
     const onConnected = (payload: unknown) => {
+      hadSessionRef.current = true;
       const type =
         typeof payload === "object" && payload !== null && "type" in payload
           ? String((payload as { type?: unknown }).type ?? "")
@@ -611,15 +611,19 @@ export function TerminalConsole({ role, className }: TerminalConsoleProps) {
           error: tRef.current.terminal.console.connectionClosedEarly,
         });
       }
+      const teniaSesion = hadSessionRef.current;
+      hadSessionRef.current = false;
       if (store.getState().status === "CONNECTING") return;
       store.getState().setStatus("DISCONNECTED");
       store.getState().setTerminalBusy(false);
       useTerminalStore.getState().clearActiveSessionInfo();
-      term.writeln(
-        `\r\n${SGR.bold}${SGR.yellow}[${
-          tRef.current.terminal.console.connectionClosed
-        }]${SGR.reset}\r\n`,
-      );
+      if (teniaSesion) {
+        term.writeln(
+          `\r\n${SGR.bold}${SGR.yellow}[${
+            tRef.current.terminal.console.connectionClosed
+          }]${SGR.reset}\r\n`,
+        );
+      }
     };
 
     const onTerminalBusy = () =>
@@ -799,10 +803,10 @@ export function TerminalConsole({ role, className }: TerminalConsoleProps) {
 
   const puntoEstado =
     status === "CONNECTED"
-      ? "bg-emerald-500"
+      ? "bg-success"
       : status === "CONNECTING"
-        ? "bg-amber-500 animate-pulse"
-        : "bg-zinc-400";
+        ? "bg-warning animate-pulse"
+        : "bg-muted-foreground";
   const textoEstado =
     status === "CONNECTED"
       ? t.terminal.console.status.online
@@ -811,7 +815,7 @@ export function TerminalConsole({ role, className }: TerminalConsoleProps) {
         : t.terminal.console.status.noSession;
 
   const botonBarra =
-    "inline-flex size-6 items-center justify-center rounded-md transition-colors duration-150 hover:bg-black/10 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring aria-pressed:bg-primary/15 aria-pressed:text-primary data-[state=open]:bg-black/10 dark:data-[state=open]:bg-white/10";
+    "inline-flex size-8 items-center justify-center rounded-md transition-colors duration-150 hover:bg-black/10 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary/15 aria-pressed:text-primary data-[state=open]:bg-black/10 dark:data-[state=open]:bg-white/10";
 
   return (
     <div
@@ -823,7 +827,7 @@ export function TerminalConsole({ role, className }: TerminalConsoleProps) {
     >
       <div
         className={cn(
-          "flex h-9 w-full shrink-0 items-center justify-between gap-3 border-b px-3",
+          "flex h-10 w-full shrink-0 items-center justify-between gap-3 border-b px-3",
           CABECERA,
         )}
       >
@@ -853,7 +857,7 @@ export function TerminalConsole({ role, className }: TerminalConsoleProps) {
             onClick={() =>
               actualizarPrefs({ fontSize: PREFS_DEFECTO.fontSize })
             }
-            className="min-w-9 rounded-md px-1 text-center font-mono text-[11px] tabular-nums transition-colors hover:bg-black/10 dark:hover:bg-white/10"
+            className="h-8 min-w-9 rounded-md px-1 text-center font-mono text-[11px] tabular-nums transition-colors hover:bg-black/10 dark:hover:bg-white/10"
             aria-label={interp(t.terminal.console.fontSizeAria, {
               size: prefs.fontSize,
             })}
@@ -978,7 +982,7 @@ export function TerminalConsole({ role, className }: TerminalConsoleProps) {
       </div>
 
       {readOnly && status === "CONNECTED" && (
-        <div className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-md border border-amber-500/40 bg-background/90 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+        <div className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-md border border-warning/40 bg-background/90 px-2.5 py-1 text-xs font-medium text-warning">
           {t.terminal.console.readOnly}
         </div>
       )}

@@ -77,7 +77,7 @@ export default function NavBar() {
           <Menu className="size-5" />
         </button>
 
-        <h2 className="truncate font-heading text-sm font-semibold tracking-tight text-foreground md:text-base">
+        <h2 className="hidden truncate font-heading text-sm font-semibold tracking-tight text-foreground sm:block md:text-base">
           {t.topbar.assistantTitle}
         </h2>
       </div>

@@ -10,7 +10,7 @@ import {
 import { Toaster } from "sonner";
 
 const ESTILO_TOASTER = {
-  "--border-radius": "10px",
+  "--border-radius": "var(--radius-xl)",
   "--normal-bg": "var(--popover)",
   "--normal-border": "var(--border)",
   "--normal-text": "var(--popover-foreground)",
@@ -29,7 +29,7 @@ export default function SonnerToast() {
         duration: 6000,
         classNames: {
           toast:
-            "max-w-[380px] rounded-[10px] border border-border bg-popover px-3 py-2.5 text-[13px] leading-[1.55] shadow-lg",
+            "max-w-[380px] rounded-xl border border-border bg-popover px-3 py-2.5 text-[13px] leading-[1.55] shadow-lg",
           title: "text-[13px] leading-[1.55] font-medium",
           description: "text-[13px] leading-[1.55] text-muted-foreground",
           icon: "shrink-0",

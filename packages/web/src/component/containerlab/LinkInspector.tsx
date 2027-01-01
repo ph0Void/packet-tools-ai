@@ -189,7 +189,7 @@ export default function LinkInspector({
           </p>
           <h3 className="truncate text-base font-semibold text-foreground">{enlace.id}</h3>
           {endpoint && (
-            <p className={cn("text-[11px] font-medium", down ? "text-rose-500" : "text-emerald-500")}>
+            <p className={cn("text-[11px] font-medium", down ? "text-destructive" : "text-success")}>
               {down ? t.containerlab.inspector.down : t.containerlab.inspector.up}
             </p>
           )}
@@ -258,7 +258,7 @@ export default function LinkInspector({
                         value={valores[campo.clave]}
                         disabled={!canOperate || !nodoActivo || cargando}
                         onChange={(evento) => cambiar(campo.clave, evento.currentTarget.value)}
-                        className="w-20 rounded border border-border bg-background px-1.5 py-0.5 text-right font-mono text-[11px] text-foreground outline-none focus:border-primary disabled:opacity-50"
+                        className="w-20 rounded border border-border bg-background px-1.5 py-0.5 text-right font-mono text-[11px] text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
                       />
                     </span>
                     <input
@@ -310,7 +310,7 @@ export default function LinkInspector({
                 disabled={!canOperate || !nodoActivo || busy !== null || !down}
                 title={motivoReal || (down ? undefined : t.containerlab.linkInspector.simulateUp)}
                 onClick={() => setConfirmacion("up")}
-                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-2 text-[11px] font-medium text-emerald-500 transition-colors hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-success/40 bg-success/10 px-2 py-2 text-[11px] font-medium text-success transition-colors hover:bg-success/20 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {t.containerlab.linkInspector.simulateUp}
               </button>

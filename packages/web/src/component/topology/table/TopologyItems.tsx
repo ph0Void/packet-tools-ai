@@ -27,12 +27,12 @@ export default function TopologyItems({
   const dateLocale = locale === "en" ? "en-US" : "es-ES";
   return (
     <tr className="hover:bg-muted/40 transition-colors bg-card">
-      <td className="py-4 px-6 text-sm text-foreground font-medium whitespace-nowrap">
+      <td className="py-4 px-6 text-sm text-foreground font-medium whitespace-nowrap" title={topology.name}>
         {topology.name}
       </td>
 
-      <td className="py-4 px-6 text-sm whitespace-nowrap text-muted-foreground max-w-md break-words">
-        {topology.description || t.topology.list.noDescription}
+      <td className="py-4 px-6 text-sm text-muted-foreground max-w-md leading-snug" title={topology.description || t.topology.list.noDescription}>
+        <span className="line-clamp-2">{topology.description || t.topology.list.noDescription}</span>
       </td>
 
       <td className="py-4 px-6 text-sm text-muted-foreground whitespace-nowrap">

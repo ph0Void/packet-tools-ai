@@ -250,6 +250,7 @@ export default function SidebarChatHistory() {
                             />
                             <div className="min-w-0 flex-1">
                               <p
+                                title={session.title ?? t.chat.history.noTitle}
                                 className={cn(
                                   "truncate text-[12.5px] font-medium leading-tight",
                                   isActive
@@ -257,8 +258,7 @@ export default function SidebarChatHistory() {
                                     : "text-muted-foreground group-hover:text-foreground",
                                 )}
                               >
-                                {session.title?.substring(0, 15) ??
-                                  t.chat.history.noTitle}
+                                {session.title ?? t.chat.history.noTitle}
                               </p>
                             </div>
                             <span className="shrink-0 font-mono text-[10px] text-muted-foreground/70">

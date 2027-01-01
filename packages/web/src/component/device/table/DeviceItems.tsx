@@ -24,11 +24,11 @@ interface DeviceItemsProps {
 function getStatusDot(status: string): string {
   switch (status.toUpperCase()) {
     case "ONLINE":
-      return "bg-emerald-400 shadow-[0_0_6px] shadow-emerald-400/60";
+      return "bg-success shadow-[0_0_6px] shadow-success/60";
     case "UNREACHABLE":
-      return "bg-rose-400 shadow-[0_0_6px] shadow-rose-400/60";
+      return "bg-destructive shadow-[0_0_6px] shadow-destructive/60";
     default:
-      return "bg-zinc-400";
+      return "bg-muted-foreground";
   }
 }
 
@@ -79,7 +79,7 @@ export default function DeviceItems({
 
   return (
     <tr className="hover:bg-muted/40 transition-colors bg-card">
-      <td className="py-3.5 px-6 text-sm font-semibold text-foreground whitespace-nowrap">
+      <td className="py-3.5 px-6 text-sm font-semibold text-foreground whitespace-nowrap" title={device.name}>
         <span className="inline-flex items-center gap-2">
           <span
             className={cn("h-2 w-2 rounded-full shrink-0", getStatusDot(device.status))}
@@ -89,7 +89,7 @@ export default function DeviceItems({
           {device.isTemporary && (
             <Badge
               variant="outline"
-              className="h-4 border-amber-500/40 bg-amber-500/10 px-1.5 text-[9px] font-medium text-amber-600 dark:text-amber-400"
+              className="h-4 border-warning/40 bg-warning/10 px-1.5 text-[9px] font-medium text-warning-text"
             >
               {t.devices.list.temporary}
             </Badge>
@@ -111,7 +111,7 @@ export default function DeviceItems({
 
       <td
         className="py-3.5 px-6 text-sm text-muted-foreground font-mono whitespace-nowrap max-w-[220px] truncate"
-        title={detalleContainerlab ?? undefined}
+        title={detalleContainerlab ?? getEndpoint(device)}
       >
         {detalleContainerlab ?? getEndpoint(device)}
       </td>
@@ -120,8 +120,8 @@ export default function DeviceItems({
         <span
           className={cn(
             "text-muted-foreground",
-            device.status.toUpperCase() === "ONLINE" && "text-emerald-500 dark:text-emerald-400",
-            device.status.toUpperCase() === "UNREACHABLE" && "text-rose-500 dark:text-rose-400"
+            device.status.toUpperCase() === "ONLINE" && "text-success",
+            device.status.toUpperCase() === "UNREACHABLE" && "text-destructive"
           )}
         >
           {getStatusLabel(device.status)}

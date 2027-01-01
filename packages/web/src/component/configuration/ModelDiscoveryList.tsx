@@ -196,12 +196,12 @@ export default function ModelDiscoveryList({
                   )}
                   disabled={modelo.alreadyAdded || loading}
                   onClick={() => handleToggleModel(modelo)}
-                  className="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed rounded-[4px]"
+                  className="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed rounded-sm"
                 >
                   <span
                     aria-hidden="true"
                     className={cn(
-                      "flex h-4 w-4 items-center justify-center rounded-[4px] border transition-colors",
+                      "flex h-4 w-4 items-center justify-center rounded-sm border transition-colors",
                       elegido
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-muted-foreground/40 bg-background",

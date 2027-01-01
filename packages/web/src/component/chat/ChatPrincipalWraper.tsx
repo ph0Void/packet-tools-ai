@@ -49,7 +49,6 @@ import {
   Conversation,
   ConversationContent,
   ConversationScrollButton,
-  ConversationEmptyState,
 } from "@/components/ai-elements/conversation";
 import { Message, MessageResponse } from "@/components/ai-elements/message";
 import {
@@ -154,17 +153,17 @@ const AGENT_PROGRESS_META: Record<
   terminal_required: {
     icon: AlertTriangle,
     spinner: false,
-    tone: "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    tone: "border-warning/40 bg-warning/10 text-warning",
   },
   connected: {
     icon: PlugZap,
     spinner: false,
-    tone: "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    tone: "border-success/40 bg-success/10 text-success",
   },
   disconnected: {
     icon: PlugZap,
     spinner: false,
-    tone: "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400",
+    tone: "border-destructive/40 bg-destructive/10 text-destructive",
   },
   unknown: {
     icon: Loader2,
@@ -977,6 +976,89 @@ export default function ChatPrincipalWraper({
       .catch(() => undefined);
   }, []);
 
+  const showEmptyState =
+    mounted && messages.length === 0 && !showStreaming;
+
+  const aprobacionesSueltasSection =
+    aprobacionesSueltas.length > 0 ? (
+      <section
+        aria-label={interp(t.chat.standaloneApprovals.title, {
+          count: aprobacionesSueltas.length,
+        })}
+        className="flex w-full flex-col items-start gap-2"
+      >
+        <h2 className="eyebrow text-warning">
+          {interp(t.chat.standaloneApprovals.title, {
+            count: aprobacionesSueltas.length,
+          })}
+        </h2>
+        {aprobacionesSueltas.map((approval) => (
+          <StandaloneApprovalCard
+            key={approval.approvalId}
+            approval={approval}
+            canApprove={canApprove}
+            resolving={resolvingApprovals[approval.toolCallId] === true}
+            onApprove={() => void approveTool(approval.toolCallId)}
+            onReject={() => void rejectTool(approval.toolCallId)}
+          />
+        ))}
+      </section>
+    ) : null;
+
+  const estadoVacio = (
+    <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
+      <div className="flex w-full flex-col items-center gap-3 text-center">
+        <span className="grid size-11 place-items-center rounded-xl border border-info/20 bg-info/10 text-info">
+          <Network className="size-5" />
+        </span>
+        <h1 className="text-[20px] font-semibold text-foreground">
+          {t.chat.main.emptyTitle}
+        </h1>
+        <p className="max-w-[34rem] text-[15px] leading-relaxed text-muted-foreground">
+          {t.chat.main.emptyDescription}
+        </p>
+      </div>
+      <div className="flex w-full max-w-2xl flex-col gap-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {suggestions.map(({ icon: Icon, title, desc, prompt }) => (
+            <button
+              key={title}
+              type="button"
+              onClick={() => void sendMessage(prompt)}
+              className="group flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-card p-3 text-left transition-colors duration-150 hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="mt-0.5 flex shrink-0 items-center justify-center text-muted-foreground transition-colors group-hover:text-primary">
+                <Icon className="size-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[12.5px] font-medium text-foreground">
+                  {title}
+                </span>
+                <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
+                  {desc}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+          <span className="eyebrow">{t.chat.main.moreIdeas}</span>
+          {moreIdeas.map(({ label, prompt }) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => void sendMessage(prompt)}
+              className="inline-flex h-8 cursor-pointer items-center rounded-full border border-border px-3 text-xs text-muted-foreground transition-colors duration-150 hover:border-border hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <TooltipProvider>
       <div
@@ -1083,7 +1165,7 @@ export default function ChatPrincipalWraper({
                   ) : (
                     <Lock className="size-3.5 shrink-0" />
                   )}
-                  <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.09em]">
+                  <span className="hidden font-mono text-[10.5px] font-semibold uppercase tracking-[0.09em] sm:inline">
                     {t.chat.main.autonomousMode}
                   </span>
                   <span className="flex items-center">
@@ -1118,92 +1200,20 @@ export default function ChatPrincipalWraper({
             </span>
           </header>
 
-          <Conversation className="flex-1 min-h-0 custom-scrollbar">
-            <ConversationContent className="mx-auto w-full max-w-[52rem] gap-6 px-4 py-6 sm:px-6">
-              {aprobacionesSueltas.length > 0 && (
-                <section
-                  aria-label={interp(t.chat.standaloneApprovals.title, {
-                    count: aprobacionesSueltas.length,
-                  })}
-                  className="flex w-full flex-col items-start gap-2"
-                >
-                  <h2 className="eyebrow text-warning">
-                    {interp(t.chat.standaloneApprovals.title, {
-                      count: aprobacionesSueltas.length,
-                    })}
-                  </h2>
-                  {aprobacionesSueltas.map((approval) => (
-                    <StandaloneApprovalCard
-                      key={approval.approvalId}
-                      approval={approval}
-                      canApprove={canApprove}
-                      resolving={
-                        resolvingApprovals[approval.toolCallId] === true
-                      }
-                      onApprove={() => void approveTool(approval.toolCallId)}
-                      onReject={() => void rejectTool(approval.toolCallId)}
-                    />
-                  ))}
-                </section>
-              )}
-
-              {!mounted ? null : messages.length === 0 && !showStreaming ? (
-                <ConversationEmptyState className="h-full overflow-y-auto">
-                  <div className="flex w-full flex-col items-center gap-3 py-8 text-center">
-                    <span className="grid size-11 place-items-center rounded-[10px] border border-info/20 bg-info/10 text-info">
-                      <Network className="size-5" />
-                    </span>
-                    <h1 className="text-[20px] font-semibold text-foreground">
-                      {t.chat.main.emptyTitle}
-                    </h1>
-                    <p className="max-w-[34rem] text-[15px] leading-relaxed text-muted-foreground">
-                      {t.chat.main.emptyDescription}
-                    </p>
-                  </div>
-                  <div className="flex w-full max-w-2xl flex-col gap-3">
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {suggestions.map(
-                        ({ icon: Icon, title, desc, prompt }) => (
-                          <button
-                            key={title}
-                            type="button"
-                            onClick={() => void sendMessage(prompt)}
-                            className="group flex cursor-pointer items-start gap-3 rounded-[10px] border border-border bg-card p-3 text-left transition-colors duration-150 hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <span className="mt-0.5 flex shrink-0 items-center justify-center text-muted-foreground transition-colors group-hover:text-primary">
-                              <Icon className="size-4" />
-                            </span>
-                            <span className="min-w-0">
-                              <span className="block text-[12.5px] font-medium text-foreground">
-                                {title}
-                              </span>
-                              <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
-                                {desc}
-                              </span>
-                            </span>
-                          </button>
-                        ),
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-                      <span className="eyebrow">{t.chat.main.moreIdeas}</span>
-                      {moreIdeas.map(({ label, prompt }) => (
-                        <button
-                          key={label}
-                          type="button"
-                          onClick={() => void sendMessage(prompt)}
-                          className="inline-flex h-[26px] cursor-pointer items-center rounded-full border border-border px-2.5 text-[11.5px] text-muted-foreground transition-colors duration-150 hover:border-border hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </ConversationEmptyState>
-              ) : (
-                <>
-                  {messages.map((m) =>
+          {showEmptyState ? (
+            <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
+              <div className="mx-auto flex min-h-full w-full max-w-[52rem] flex-col gap-6 px-4 py-6 sm:px-6">
+                {aprobacionesSueltasSection}
+                {estadoVacio}
+              </div>
+            </div>
+          ) : (
+            <Conversation className="flex-1 min-h-0 custom-scrollbar">
+              <ConversationContent className="mx-auto w-full max-w-[52rem] gap-6 px-4 py-6 sm:px-6">
+                {aprobacionesSueltasSection}
+                {!mounted ? null : (
+                  <>
+                    {messages.map((m) =>
                     m.role === "user" ? (
                       <Message
                         key={m.id}
@@ -1215,7 +1225,7 @@ export default function ChatPrincipalWraper({
                             attachments={m.attachments}
                             role="user"
                           />
-                          <div className="max-w-[80%] rounded-[14px] rounded-br-[4px] border border-border bg-card px-3.5 py-2.5 text-[14px] leading-[1.6] break-words whitespace-pre-wrap text-foreground">
+                          <div className="max-w-[80%] rounded-2xl rounded-br-sm border border-border bg-card px-3.5 py-2.5 text-[14px] leading-[1.6] break-words whitespace-pre-wrap text-foreground">
                             {m.content}
                           </div>
                           <div className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
@@ -1470,11 +1480,12 @@ export default function ChatPrincipalWraper({
                       </div>
                     </Message>
                   )}
-                </>
-              )}
-            </ConversationContent>
-            <ConversationScrollButton />
-          </Conversation>
+                  </>
+                )}
+              </ConversationContent>
+              <ConversationScrollButton />
+            </Conversation>
+          )}
 
           <footer id="chat-composer" className="shrink-0">
             <ChatInputComponent>

@@ -78,7 +78,7 @@ export default function ModalAlert({ isOpen, onClose, mode, alertToEdit, topolog
                 </button>
 
                 <h3 className="text-lg font-bold flex items-center gap-2 mb-4">
-                    <ShieldAlert className="text-rose-500 w-5 h-5" />
+                    <ShieldAlert className="text-destructive w-5 h-5" />
                     {mode === "create" ? t.alerts.modal.createTitle : t.alerts.modal.editTitle}
                 </h3>
 
@@ -103,7 +103,7 @@ export default function ModalAlert({ isOpen, onClose, mode, alertToEdit, topolog
                                     type="text"
                                     name="title"
                                     placeholder={t.alerts.modal.titlePlaceholder}
-                                    className="w-full px-3 py-2 bg-muted border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-sky-500"
+                                    className="w-full px-3 py-2 bg-muted border border-border rounded-xl text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
                                     required
                                 />
                             </div>
@@ -117,7 +117,7 @@ export default function ModalAlert({ isOpen, onClose, mode, alertToEdit, topolog
                                     name="description"
                                     rows={3}
                                     placeholder={t.alerts.modal.descriptionPlaceholder}
-                                    className="w-full px-3 py-2 bg-muted border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-sky-500"
+                                    className="w-full px-3 py-2 bg-muted border border-border rounded-xl text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
                                     required
                                 />
                             </div>
@@ -137,7 +137,7 @@ export default function ModalAlert({ isOpen, onClose, mode, alertToEdit, topolog
                                         ? selectedSeverity
                                         : "MEDIUM"
                                 }
-                                className="w-full px-3 py-2 bg-muted border border-border rounded-xl text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-sky-500 cursor-pointer"
+                                className="w-full px-3 py-2 bg-muted border border-border rounded-xl text-xs font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer"
                             >
                                 {SEVERITY_OPTIONS.includes(selectedSeverity) ? null : (
                                     <option value={selectedSeverity}>{selectedSeverity}</option>
@@ -170,7 +170,7 @@ export default function ModalAlert({ isOpen, onClose, mode, alertToEdit, topolog
                                     id="alert-topology"
                                     name="topology"
                                     required
-                                    className="w-full px-3 py-2 bg-muted border border-border rounded-xl text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-sky-500 cursor-pointer"
+                                    className="w-full px-3 py-2 bg-muted border border-border rounded-xl text-xs font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer"
                                 >
                                     {topologies.length === 0 && (
                                         <option value="">{t.alerts.modal.noTopologies}</option>
@@ -197,7 +197,7 @@ export default function ModalAlert({ isOpen, onClose, mode, alertToEdit, topolog
                         <button
                             type="submit"
                             disabled={isPending}
-                            className="px-4 py-2 text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 rounded-xl transition-all flex items-center gap-1.5 dark:bg-sky-600 dark:hover:bg-sky-500 dark:text-white cursor-pointer disabled:opacity-60 disabled:pointer-events-none"
+                            className="px-4 py-2 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:pointer-events-none"
                         >
                             {isPending ? (
                                 <>

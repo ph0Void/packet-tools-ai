@@ -73,7 +73,7 @@ export default function ModalUser({ isOpen, onClose, mode, userToEdit, onSuccess
                 </button>
 
                 <h3 className="text-lg font-bold text-foreground flex items-center gap-2 mb-4">
-                    <Shield className="text-sky-500 w-5 h-5" />
+                    <Shield className="text-primary w-5 h-5" />
                     {mode === "create" ? t.users.modal.createTitle : t.users.modal.editTitle}
                 </h3>
 
@@ -91,7 +91,7 @@ export default function ModalUser({ isOpen, onClose, mode, userToEdit, onSuccess
                             name="username"
                             defaultValue={mode === "edit" && userToEdit ? userToEdit.username : ""}
                             placeholder={t.users.modal.usernamePlaceholder}
-                            className="w-full px-3 py-2 bg-muted border border-border rounded-xl text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-60"
+                            className="w-full px-3 py-2 bg-muted border border-border rounded-xl text-xs font-mono text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60"
                             required
                             disabled={mode === "edit"}
                         />
@@ -100,14 +100,14 @@ export default function ModalUser({ isOpen, onClose, mode, userToEdit, onSuccess
                     <div>
                         <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1.5 flex justify-between">
                             <span>{t.users.modal.password}</span>
-                            {mode === "edit" && <span className="text-[10px] text-amber-500 font-normal normal-case">{t.users.modal.keepPassword}</span>}
+                            {mode === "edit" && <span className="text-[10px] text-warning font-normal normal-case">{t.users.modal.keepPassword}</span>}
                         </label>
                         <div className="relative">
                             <input
                                 type={showPassword ? "text" : "password"}
                                 name="password"
                                 placeholder={mode === "edit" ? t.users.modal.passwordPlaceholder : t.users.modal.newPasswordPlaceholder}
-                                className="w-full pl-3 pr-10 py-2 bg-muted border border-border rounded-xl text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-sky-500"
+                                className="w-full pl-3 pr-10 py-2 bg-muted border border-border rounded-xl text-xs font-mono text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
                                 required={mode === "create"}
                             />
                             <button
@@ -127,7 +127,7 @@ export default function ModalUser({ isOpen, onClose, mode, userToEdit, onSuccess
                         <select
                             name="role"
                             defaultValue={mode === "edit" && userToEdit ? userToEdit.role : "USER"}
-                            className="w-full px-3 py-2 bg-muted border border-border rounded-xl text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-sky-500"
+                            className="w-full px-3 py-2 bg-muted border border-border rounded-xl text-xs font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
                         >
                             <option value="USER">{t.users.modal.roleUser}</option>
                             <option value="STAFF">{t.users.modal.roleStaff}</option>
@@ -147,7 +147,7 @@ export default function ModalUser({ isOpen, onClose, mode, userToEdit, onSuccess
                         <button
                             type="submit"
                             disabled={isPending}
-                            className="px-4 py-2 text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 rounded-xl transition-all flex items-center gap-1.5"
+                            className="px-4 py-2 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:pointer-events-none"
                         >
                             {isPending ? (
                                 <>

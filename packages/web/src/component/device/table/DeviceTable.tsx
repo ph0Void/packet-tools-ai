@@ -39,8 +39,9 @@ export default function DeviceTable({
 
   return (
     <div className="space-y-4 w-full">
-      <div className="overflow-x-auto border border-border rounded-lg shadow-sm bg-card custom-scrollbar">
-        <table className="w-full text-left border-collapse">
+      <div className="relative">
+        <div className="overflow-x-auto border border-border rounded-lg shadow-sm bg-card custom-scrollbar">
+          <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-border bg-muted/50 text-muted-foreground uppercase text-xs font-semibold tracking-wider">
               <th className="py-3 px-6">{t.devices.list.table.device}</th>
@@ -78,7 +79,9 @@ export default function DeviceTable({
               </tr>
             )}
           </tbody>
-        </table>
+          </table>
+        </div>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 rounded-r-lg bg-gradient-to-l from-card to-transparent sm:hidden" />
       </div>
 
       <div className="flex items-center justify-between pt-2 px-1">
