@@ -1,41 +1,27 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import {
-  BookOpen,
-  Pencil,
-  Plus,
-  Save,
-  Sparkles,
-  Trash2,
-  X,
-} from "lucide-react";
+import { useState } from "react";
+import { BookOpen, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { notifyError } from "@/lib/notify";
 import { playSound } from "@/lib/sounds/playSound";
 import {
-  createSkillAction,
   deleteSkillAction,
   toggleSkillAction,
-  updateSkillAction,
-  type FormSkillState,
 } from "@/action/SkillAction";
+import SkillFormDialog from "@/component/skills/SkillFormDialog";
 import type { Skill } from "@/service/SkillService";
 import { interp } from "@/i18n/interp";
 import { useT } from "@/hooks/useT";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 
 interface SkillsManagerProps {
   initialSkills: Skill[];
   canEdit: boolean;
   canDelete: boolean;
 }
-
-const ESTADO_INICIAL: FormSkillState<Skill> = { success: false, message: "" };
 
 export default function SkillsManager({
   initialSkills,
@@ -45,65 +31,10 @@ export default function SkillsManager({
   const t = useT();
   const skills = initialSkills;
 
-  const [formId, setFormId] = useState<string | null | undefined>(undefined);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingSkill, setEditingSkill] = useState<Skill | null>(null);
   const [borrando, setBorrando] = useState<string | null>(null);
   const [alternando, setAlternando] = useState<string | null>(null);
-
-  const [creando, guardarNueva, creandoPendiente] = useActionState(
-    async (prev: FormSkillState<Skill>, formData: FormData) => {
-      const res = await createSkillAction(prev, formData);
-      if (res.success) {
-        toast.success(res.message);
-        playSound("create");
-        setFormId(undefined);
-      } else {
-        notifyError(res.message || t.skills.toasts.createFailed);
-      }
-      return res;
-    },
-    ESTADO_INICIAL,
-  );
-
-  const [actualizando, guardarCambios, actualizandoPendiente] = useActionState(
-    async (prev: FormSkillState<Skill>, formData: FormData) => {
-      const res = await updateSkillAction(prev, formData);
-      if (res.success) {
-        toast.success(res.message);
-        playSound("update");
-        setFormId(undefined);
-      } else {
-        notifyError(res.message || t.skills.toasts.updateFailed);
-      }
-      return res;
-    },
-    ESTADO_INICIAL,
-  );
-
-  // OJO: el tercer elemento de `useActionState` es `isPending`. Los dos primeros son
-  // [estado, acción] y el estado es SIEMPRE un objeto truthy: usarlo como bandera de
-  // "guardando" deja el botón deshabilitado para siempre y ninguna skill se puede
-  // crear ni editar desde el panel.
-  const guardando = creandoPendiente || actualizandoPendiente;
-  const formularioAbierto = formId !== undefined;
-  const skillEnEdicion = formId
-    ? skills.find((s) => s.id === formId)
-    : undefined;
-
-  // El estado de la acción se usa para pintar el error bajo el formulario: el toast
-  // desaparece y esto deja claro por qué no se guardó (título vacío, contenido vacío,
-  // slug duplicado...). Al abrir el formulario en modo creación se muestra `creando` y en
-  // modo edición `actualizando`.
-  const estadoDelFormulario = formularioAbierto
-    ? formId
-      ? actualizando
-      : creando
-    : null;
-  const errorDelFormulario =
-    estadoDelFormulario &&
-    estadoDelFormulario.success === false &&
-    estadoDelFormulario.message
-      ? estadoDelFormulario.message
-      : "";
 
   const eliminar = async (skill: Skill) => {
     const confirmado = window.confirm(
@@ -149,9 +80,12 @@ export default function SkillsManager({
           </p>
         </div>
 
-        {canEdit && !formularioAbierto && (
+        {canEdit && (
           <Button
-            onClick={() => setFormId(null)}
+            onClick={() => {
+              setEditingSkill(null);
+              setDialogOpen(true);
+            }}
             className="gap-2 self-start sm:self-auto shrink-0"
           >
             <Plus className="h-4 w-4" />
@@ -159,125 +93,6 @@ export default function SkillsManager({
           </Button>
         )}
       </div>
-
-      {formularioAbierto && (
-        <form
-          action={formId ? guardarCambios : guardarNueva}
-          className="space-y-3 rounded-lg border border-border/60 bg-muted/20 p-4"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">
-              {formId ? t.skills.form.editTitle : t.skills.form.createTitle}
-            </h2>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => setFormId(undefined)}
-              className="cursor-pointer"
-              aria-label={t.skills.actions.close}
-            >
-              <X className="size-3.5" />
-            </Button>
-          </div>
-
-          <input type="hidden" name="id" value={formId ?? ""} />
-
-          {errorDelFormulario && (
-            <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {errorDelFormulario}
-            </p>
-          )}
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <label
-                htmlFor="skill-title"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                {t.skills.form.titleLabel}
-              </label>
-              <Input
-                id="skill-title"
-                name="title"
-                defaultValue={skillEnEdicion?.title ?? ""}
-                key={`titulo-${formId ?? "nueva"}`}
-                placeholder={t.skills.form.titlePlaceholder}
-                className="text-sm"
-              />
-            </div>
-            <div className="space-y-1">
-              <label
-                htmlFor="skill-description"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                {t.skills.form.whenToUse}
-              </label>
-              <Input
-                id="skill-description"
-                name="description"
-                defaultValue={skillEnEdicion?.description ?? ""}
-                key={`descripcion-${formId ?? "nueva"}`}
-                placeholder={t.skills.form.whenToUsePlaceholder}
-                className="text-sm"
-              />
-            </div>
-          </div>
-
-          {formId && (
-            <p className="text-[11px] text-muted-foreground">
-              {t.skills.form.identifier}{" "}
-              <code className="font-mono">{skillEnEdicion?.slug}</code>.{" "}
-              {t.skills.form.identifierHintStart}{" "}
-              <code className="font-mono">@skill:</code>{" "}
-              {t.skills.form.identifierHintEnd}
-            </p>
-          )}
-
-          <div className="space-y-1">
-            <label
-              htmlFor="skill-content"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              {t.skills.form.content}
-            </label>
-            <Textarea
-              id="skill-content"
-              name="content"
-              defaultValue={
-                skillEnEdicion?.content ?? t.skills.form.contentTemplate
-              }
-              key={`contenido-${formId ?? "nueva"}`}
-              rows={14}
-              className="font-mono text-xs"
-            />
-            <p className="text-[11px] text-muted-foreground">
-              {t.skills.form.contentHint}
-            </p>
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setFormId(undefined)}
-              className="cursor-pointer"
-            >
-              {t.common.cancel}
-            </Button>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={guardando}
-              className="cursor-pointer"
-            >
-              <Save className="size-3.5" />
-              {formId ? t.skills.form.saveChanges : t.skills.form.create}
-            </Button>
-          </div>
-        </form>
-      )}
 
       {skills.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/60 p-8 text-center">
@@ -344,8 +159,11 @@ export default function SkillsManager({
                   {canEdit && (
                     <Button
                       variant="ghost"
-                      size="icon-xs"
-                      onClick={() => setFormId(skill.id)}
+                      size="icon-sm"
+                      onClick={() => {
+                        setEditingSkill(skill);
+                        setDialogOpen(true);
+                      }}
                       className="cursor-pointer"
                       aria-label={interp(t.skills.actions.edit, {
                         title: skill.title,
@@ -357,10 +175,10 @@ export default function SkillsManager({
                   {canDelete && (
                     <Button
                       variant="ghost"
-                      size="icon-xs"
+                      size="icon-sm"
                       disabled={borrando === skill.id}
                       onClick={() => eliminar(skill)}
-                      className="cursor-pointer text-red-500 hover:text-red-600"
+                      className="cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive"
                       aria-label={interp(t.skills.actions.delete, {
                         title: skill.title,
                       })}
@@ -374,6 +192,12 @@ export default function SkillsManager({
           ))}
         </ul>
       )}
+
+      <SkillFormDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        skill={editingSkill}
+      />
     </div>
   );
 }

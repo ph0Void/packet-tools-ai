@@ -18,6 +18,7 @@ import { notifyError } from "@/lib/notify";
 import { DATA_EVENTS, subscribeDataEvent } from "@/lib/dataEvents";
 import { useUiStore } from "@/store/uiStore";
 import { interp } from "@/i18n/interp";
+import { cn } from "@/lib/utils";
 import { useT } from "@/hooks/useT";
 
 import {
@@ -117,9 +118,13 @@ function AttachButton() {
 
 interface ChatAgentSelectorProps {
   children?: React.ReactNode;
+  compact?: boolean;
 }
 
-export function ChatInputComponent({ children }: ChatAgentSelectorProps) {
+export function ChatInputComponent({
+  children,
+  compact = false,
+}: ChatAgentSelectorProps) {
   const t = useT();
   const {
     sendMessage,
@@ -362,13 +367,13 @@ export function ChatInputComponent({ children }: ChatAgentSelectorProps) {
               />
             </PromptInputBody>
 
-            <PromptInputFooter className="px-2 py-[7px]">
-              <div className="flex min-w-0 items-center gap-2">
+            <PromptInputFooter className="flex-wrap gap-x-2 gap-y-1.5 px-2 py-[7px]">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                 <McpSelector />
                 {children}
               </div>
 
-              <PromptInputTools className="justify-end gap-1.5">
+              <PromptInputTools className="ml-auto shrink-0 justify-end gap-1.5">
                 <AttachButton />
 
                 <PromptInputSubmit
@@ -394,8 +399,13 @@ export function ChatInputComponent({ children }: ChatAgentSelectorProps) {
         </div>
 
         {mostrarHints && (
-          <p className="flex items-center gap-1.5 px-1 pt-2 text-[11.5px] text-muted-foreground">
-            <span className="hidden items-center gap-1.5 sm:inline-flex">
+          <p className="flex flex-wrap items-center gap-1.5 px-1 pt-2 text-[11.5px] text-muted-foreground">
+            <span
+              className={cn(
+                "items-center gap-1.5",
+                compact ? "hidden" : "hidden sm:inline-flex",
+              )}
+            >
               <kbd className={CLASE_KBD}>Enter</kbd>
               <span>{t.chat.input.hints.send}</span>
               <kbd className={CLASE_KBD}>Shift</kbd>
@@ -405,7 +415,12 @@ export function ChatInputComponent({ children }: ChatAgentSelectorProps) {
               <kbd className={CLASE_KBD}>@</kbd>
               <span>{t.chat.input.hints.mentions}</span>
             </span>
-            <span className="inline-flex items-center gap-1.5 sm:hidden">
+            <span
+              className={cn(
+                "inline-flex flex-wrap items-center gap-1.5",
+                compact ? "" : "sm:hidden",
+              )}
+            >
               <kbd className={CLASE_KBD}>Enter</kbd>
               <span>{t.chat.input.hints.send}</span>
               <kbd className={CLASE_KBD}>@</kbd>

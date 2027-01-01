@@ -24,7 +24,6 @@ import {
   Plus,
   Trash2,
   Network,
-  Clock,
   Search,
   X,
 } from "lucide-react";
@@ -93,7 +92,15 @@ function groupSessionsByDate(
   return groups.filter((g) => g.sessions.length > 0);
 }
 
-export default function SidebarChatHistory() {
+interface SidebarChatHistoryProps {
+  mostrarCabecera?: boolean;
+  onNavegar?: () => void;
+}
+
+export default function SidebarChatHistory({
+  mostrarCabecera = true,
+  onNavegar,
+}: SidebarChatHistoryProps) {
   const {
     chats,
     hayMasChats,
@@ -129,39 +136,56 @@ export default function SidebarChatHistory() {
   return (
     <TooltipProvider>
       <div className="flex h-full flex-col gap-2 py-2">
+        {mostrarCabecera && (
+          <div className="flex items-center gap-2 px-3 pr-10 pt-3">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {t.chat.history.title}
+            </span>
+            <Badge
+              variant="secondary"
+              className="h-4 px-1.5 py-0 font-mono text-[9px]"
+            >
+              {hayMasChats ? `${chats.length}+` : chats.length}
+            </Badge>
+          </div>
+        )}
+
         <div className="px-3">
           <Button
             id="btn-new-chat"
-            className="h-[30px] w-full cursor-pointer justify-start gap-2 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 dark:bg-primary/5 dark:hover:bg-primary/15 dark:border-primary/15 transition-all duration-200"
+            className="h-9 w-full cursor-pointer justify-start gap-2 rounded-lg border border-primary/25 bg-primary/10 px-3 text-[13px] font-medium text-primary hover:bg-primary/15"
             variant="ghost"
-            onClick={() => newChat()}
+            onClick={() => {
+              newChat();
+              onNavegar?.();
+            }}
           >
             <Plus className="size-4 shrink-0" />
-            <span className="truncate text-[12.5px] font-medium">
-              {t.chat.history.newChat}
-            </span>
+            <span className="truncate">{t.chat.history.newChat}</span>
           </Button>
         </div>
 
         {chats.length > 3 && (
-          <div className="px-3 relative">
-            <Search className="absolute left-5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground pointer-events-none" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t.chat.history.searchPlaceholder}
-              className="pl-7 h-7 text-xs bg-muted/50 border-border/50 focus-visible:ring-1"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label={t.chat.history.clearSearch}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded-sm cursor-pointer"
-              >
-                <X className="size-3" />
-              </button>
-            )}
+          <div className="px-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.chat.history.searchPlaceholder}
+                className="h-8 rounded-lg border-border/50 bg-muted/40 pl-8 pr-7 text-xs focus-visible:ring-1"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label={t.chat.history.clearSearch}
+                  className="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X className="size-3" />
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -171,26 +195,16 @@ export default function SidebarChatHistory() {
           </p>
         )}
 
-        {chats.length > 0 && (
-          <div className="px-3 flex items-center gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              {t.chat.history.title}
-            </span>
-            <Badge
-              variant="secondary"
-              className="text-[9px] px-1.5 py-0 h-4 font-mono"
-            >
-              {hayMasChats ? `${chats.length}+` : chats.length}
-            </Badge>
-          </div>
-        )}
-
         <ScrollArea className="flex-1 min-h-0 px-1">
           {loadingChats && chats.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-3 py-8">
-              <p className="text-xs text-muted-foreground">
-                {t.chat.history.loading}
-              </p>
+            <div className="space-y-1 py-1" role="status">
+              <p className="sr-only">{t.chat.history.loading}</p>
+              {[0, 1, 2].map((n) => (
+                <div
+                  key={n}
+                  className="mx-2 h-10 animate-pulse rounded-lg bg-muted/60"
+                />
+              ))}
             </div>
           ) : chats.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-3 py-8 text-center px-3">
@@ -216,75 +230,86 @@ export default function SidebarChatHistory() {
             <div className="space-y-3 pb-2">
               {grouped.map((group) => (
                 <div key={group.label}>
-                  <p className="sticky top-0 z-10 flex items-center gap-1.5 bg-card px-3 pt-2 pb-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.105em] text-muted-foreground">
-                    <Clock className="size-2.5" />
-                    {group.label}
-                  </p>
-                  <div className="space-y-1.5">
+                  <div className="sticky top-0 z-10 flex items-center gap-2 bg-card/95 px-3 pb-1.5 pt-2.5 backdrop-blur-sm">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                      {group.label}
+                    </span>
+                    <span className="h-px flex-1 bg-border/70" />
+                  </div>
+                  <div className="space-y-0.5 pb-2">
                     {group.sessions.map((session) => {
                       const isActive = session.id === activeChatId;
                       return (
                         <div
                           key={session.id}
                           className={cn(
-                            "group relative mx-2 flex h-8 min-h-[32px] items-center rounded-md transition-colors duration-150 cursor-pointer",
+                            "group relative mx-2 flex items-stretch rounded-lg transition-colors duration-150",
                             isActive
-                              ? "bg-accent text-accent-foreground"
-                              : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                              ? "bg-accent/70 text-accent-foreground"
+                              : "hover:bg-muted/60",
                           )}
-                          onClick={() => selectChat(session.id)}
-                          id={`chat-session-${session.id}`}
                         >
                           {isActive && (
-                            <div className="absolute -left-2 top-[6px] bottom-[6px] w-0.5 rounded-full bg-primary" />
+                            <div className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-primary" />
                           )}
 
-                          <div className="flex min-w-0 flex-1 items-center gap-2 px-2">
-                            <MessageSquare
+                          <button
+                            type="button"
+                            id={`chat-session-${session.id}`}
+                            onClick={() => {
+                              selectChat(session.id);
+                              onNavegar?.();
+                            }}
+                            className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-lg py-2 pl-3 pr-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <span
                               className={cn(
-                                "size-3.5 shrink-0 transition-colors",
+                                "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border bg-background/60 text-muted-foreground transition-colors",
                                 isActive
-                                  ? "text-primary"
-                                  : "text-muted-foreground group-hover:text-foreground",
+                                  ? "border-primary/25 bg-primary/10 text-primary"
+                                  : "border-border/60",
                               )}
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p
+                            >
+                              <MessageSquare className="size-3" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span
                                 title={session.title ?? t.chat.history.noTitle}
                                 className={cn(
-                                  "truncate text-[12.5px] font-medium leading-tight",
+                                  "line-clamp-2 text-[12.5px] leading-snug",
                                   isActive
-                                    ? "text-foreground"
-                                    : "text-muted-foreground group-hover:text-foreground",
+                                    ? "font-semibold text-foreground"
+                                    : "font-medium text-foreground/85 group-hover:text-foreground",
                                 )}
                               >
                                 {session.title ?? t.chat.history.noTitle}
-                              </p>
-                            </div>
-                            <span className="shrink-0 font-mono text-[10px] text-muted-foreground/70">
-                              {formatRelativeTime(
-                                new Date(
-                                  session.updatedAt ?? session.createdAt,
-                                ),
-                                t,
-                                locale,
-                              )}
+                              </span>
+                              <span className="mt-1 block font-mono text-[10px] leading-none text-muted-foreground/80">
+                                {formatRelativeTime(
+                                  new Date(
+                                    session.updatedAt ?? session.createdAt,
+                                  ),
+                                  t,
+                                  locale,
+                                )}
+                              </span>
                             </span>
-                          </div>
+                          </button>
 
                           {canDelete && (
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <button
+                                  type="button"
                                   id={`btn-delete-session-${session.id}`}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setDeleteTarget(session.id);
                                   }}
                                   aria-label={t.chat.history.deleteAria}
-                                  className="mr-1 cursor-pointer shrink-0 rounded p-1 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all duration-150"
+                                  className="my-auto mr-1.5 flex size-7 shrink-0 cursor-pointer items-center justify-center self-center rounded-md text-muted-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
-                                  <Trash2 className="size-3" />
+                                  <Trash2 className="size-3.5" />
                                 </button>
                               </TooltipTrigger>
                               <TooltipContent side="right" className="text-xs">
@@ -309,7 +334,7 @@ export default function SidebarChatHistory() {
                 size="sm"
                 disabled={cargandoMas}
                 onClick={() => void pedirMas()}
-                className="h-7 w-full cursor-pointer text-[11px] text-muted-foreground"
+                className="h-8 w-full cursor-pointer rounded-lg text-xs text-muted-foreground"
               >
                 {cargandoMas
                   ? t.chat.history.loadingMore

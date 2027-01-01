@@ -37,11 +37,13 @@ export default function ChatContextMeter({
   usage,
   images = 0,
   isStreaming = false,
+  compact = false,
   className,
 }: {
   usage: ChatUsage | null;
   images?: number;
   isStreaming?: boolean;
+  compact?: boolean;
   className?: string;
 }) {
   const t = useT().chat.context.usage;
@@ -61,7 +63,8 @@ export default function ChatContextMeter({
       <TooltipPrimitive.Trigger asChild>
         <div
           className={cn(
-            "flex h-[26px] shrink-0 cursor-default items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2.5 font-mono text-[10.5px] text-muted-foreground",
+            "flex h-[26px] shrink-0 cursor-default items-center gap-1.5 rounded-full border border-border bg-muted/50 font-mono text-[10.5px] text-muted-foreground",
+            compact ? "px-2" : "px-2.5",
             className,
           )}
           aria-label={t.label}
@@ -76,16 +79,19 @@ export default function ChatContextMeter({
           <span className="font-semibold text-foreground">
             {formatTokens(total)}
           </span>
-          <span className="hidden text-[10px] sm:inline">{t.short}</span>
-          {labels.map((label) => (
-            <span
-              key={label}
-              className="hidden text-[10px] text-foreground/70 lg:inline"
-            >
-              {label}
-            </span>
-          ))}
-          {images > labels.length && (
+          {!compact && (
+            <span className="hidden text-[10px] sm:inline">{t.short}</span>
+          )}
+          {!compact &&
+            labels.map((label) => (
+              <span
+                key={label}
+                className="hidden text-[10px] text-foreground/70 lg:inline"
+              >
+                {label}
+              </span>
+            ))}
+          {!compact && images > labels.length && (
             <span className="hidden text-[10px] text-foreground/70 lg:inline">
               +{images - labels.length}
             </span>

@@ -1006,7 +1006,7 @@ export default function ChatPrincipalWraper({
     ) : null;
 
   const estadoVacio = (
-    <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
+    <div className="@container flex flex-1 flex-col items-center justify-center gap-6 text-center">
       <div className="flex w-full flex-col items-center gap-3 text-center">
         <span className="grid size-11 place-items-center rounded-xl border border-info/20 bg-info/10 text-info">
           <Network className="size-5" />
@@ -1019,7 +1019,7 @@ export default function ChatPrincipalWraper({
         </p>
       </div>
       <div className="flex w-full max-w-2xl flex-col gap-3">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 @min-[384px]:grid-cols-2">
           {suggestions.map(({ icon: Icon, title, desc, prompt }) => (
             <button
               key={title}
@@ -1073,7 +1073,7 @@ export default function ChatPrincipalWraper({
               "hidden shrink-0 flex-col overflow-hidden border-r border-border bg-card transition-all duration-300 ease-in-out md:flex",
               isCollapsed
                 ? "w-0 opacity-0 border-r-0"
-                : "w-[236px] opacity-100",
+                : "w-[272px] opacity-100",
             )}
           >
             <div className="flex h-11 shrink-0 items-center justify-between border-b border-border px-3">
@@ -1097,7 +1097,7 @@ export default function ChatPrincipalWraper({
               </Tooltip>
             </div>
             <div className="flex-1 min-h-0 overflow-hidden">
-              <SidebarChatHistory />
+              <SidebarChatHistory mostrarCabecera={false} />
             </div>
           </aside>
         )}
@@ -1136,16 +1136,20 @@ export default function ChatPrincipalWraper({
               <History className="size-4" />
             </Button>
 
-            <p className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-[-0.005em] text-foreground">
+            <p
+              className={cn(
+                "min-w-0 flex-1 truncate font-semibold tracking-[-0.005em] text-foreground",
+                isPanel ? "text-[13.5px]" : "text-[15px]",
+              )}
+            >
               {activeChat?.title ?? t.chat.main.newConversation}
             </p>
-
-            <span className="spacer hidden flex-1 sm:block" />
 
             <ChatContextMeter
               usage={usage}
               images={imagenesDelContexto(messages)}
               isStreaming={showStreaming}
+              compact={isPanel}
               className="shrink-0"
             />
 
@@ -1160,12 +1164,18 @@ export default function ChatPrincipalWraper({
                       : "border-border bg-transparent text-muted-foreground hover:bg-muted/60",
                   )}
                 >
-                  {modoAutonomoVisible ? (
-                    <Zap className="size-3.5 shrink-0" />
-                  ) : (
-                    <Lock className="size-3.5 shrink-0" />
-                  )}
-                  <span className="hidden font-mono text-[10.5px] font-semibold uppercase tracking-[0.09em] sm:inline">
+                  {!isPanel &&
+                    (modoAutonomoVisible ? (
+                      <Zap className="size-3.5 shrink-0" />
+                    ) : (
+                      <Lock className="size-3.5 shrink-0" />
+                    ))}
+                  <span
+                    className={cn(
+                      "font-mono text-[10.5px] font-semibold uppercase tracking-[0.09em]",
+                      isPanel ? "hidden" : "hidden sm:inline",
+                    )}
+                  >
                     {t.chat.main.autonomousMode}
                   </span>
                   <span className="flex items-center">
@@ -1195,9 +1205,11 @@ export default function ChatPrincipalWraper({
               </TooltipContent>
             </Tooltip>
 
-            <span className="hidden size-6 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-[10.5px] font-semibold text-muted-foreground sm:flex">
-              <User className="size-3.5" />
-            </span>
+            {!isPanel && (
+              <span className="hidden size-6 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-[10.5px] font-semibold text-muted-foreground sm:flex">
+                <User className="size-3.5" />
+              </span>
+            )}
           </header>
 
           {showEmptyState ? (
@@ -1488,7 +1500,7 @@ export default function ChatPrincipalWraper({
           )}
 
           <footer id="chat-composer" className="shrink-0">
-            <ChatInputComponent>
+            <ChatInputComponent compact={isPanel}>
               <Select
                 value={modeloVisible ?? "default"}
                 onValueChange={(v) =>
@@ -1499,7 +1511,7 @@ export default function ChatPrincipalWraper({
                   id="select-model"
                   aria-label={t.chat.main.modelLabel}
                   title={modeloEtiqueta}
-                  className="h-8 w-[130px] sm:w-[190px] justify-between gap-1.5 text-[11px] font-mono cursor-pointer focus-visible:ring-1 focus-visible:ring-ring"
+                  className="h-8 w-auto min-w-0 flex-1 basis-[104px] max-w-[190px] justify-between gap-1.5 text-[11px] font-mono cursor-pointer focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   <Sparkles className="size-3 text-primary shrink-0" />
                   <span className="min-w-0 flex-1 truncate text-left">
@@ -1536,7 +1548,7 @@ export default function ChatPrincipalWraper({
                   id="select-connection"
                   aria-label={t.chat.main.connectionLabel}
                   title={conexionEtiqueta}
-                  className="h-8 w-[120px] sm:w-[190px] justify-between gap-1.5 text-[11px] font-mono cursor-pointer focus-visible:ring-1 focus-visible:ring-ring"
+                  className="h-8 w-auto min-w-0 flex-1 basis-[104px] max-w-[190px] justify-between gap-1.5 text-[11px] font-mono cursor-pointer focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   <PlugZap className="size-3 text-muted-foreground shrink-0" />
                   <span className="min-w-0 flex-1 truncate text-left">
@@ -1575,12 +1587,14 @@ export default function ChatPrincipalWraper({
         </main>
 
         <Dialog open={mobileHistoryOpen} onOpenChange={setMobileHistoryOpen}>
-          <DialogContent className="p-0 h-[75dvh] max-w-sm w-[calc(100vw-2rem)] overflow-hidden flex flex-col">
+          <DialogContent className="p-0 h-[78dvh] max-w-sm w-[calc(100vw-2rem)] overflow-hidden flex flex-col">
             <DialogTitle className="sr-only">
               {t.chat.main.conversationHistory}
             </DialogTitle>
             <div className="flex-1 min-h-0 overflow-hidden">
-              <SidebarChatHistory />
+              <SidebarChatHistory
+                onNavegar={() => setMobileHistoryOpen(false)}
+              />
             </div>
           </DialogContent>
         </Dialog>

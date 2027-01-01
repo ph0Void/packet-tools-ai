@@ -74,6 +74,8 @@ docs/
 examples/
 prototipos/
 skills/
+# el módulo de skills del frontend sí se versiona (Tailwind escanea esta carpeta)
+!packages/web/src/component/skills/
 
 # agents
 .agents/*

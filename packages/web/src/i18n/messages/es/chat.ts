@@ -58,6 +58,9 @@ const chat = {
     download: "Descargar {name}",
     unavailableTitle: "El contenido de este adjunto ya no está disponible",
     remove: "Quitar {name}",
+    viewImage: "Ver imagen ampliada: {name}",
+    closeViewer: "Cerrar vista ampliada",
+    imagePreview: "Vista ampliada de la imagen",
   },
   mentions: {
     rag: "Fuerza la búsqueda en la base de conocimiento",
