@@ -500,7 +500,7 @@ function AssistantSegments({
           className="mb-0 w-full"
         >
           <ReasoningTrigger
-            className="w-auto text-[12.5px] text-muted-foreground hover:text-foreground"
+            className="w-auto text-[13.5px] text-muted-foreground hover:text-foreground"
             getThinkingMessage={() => <span>{t.chat.main.reasoningTitle}</span>}
           />
           <ReasoningContent className="mt-2">
@@ -1011,10 +1011,10 @@ export default function ChatPrincipalWraper({
         <span className="grid size-11 place-items-center rounded-xl border border-info/20 bg-info/10 text-info">
           <Network className="size-5" />
         </span>
-        <h1 className="text-[20px] font-semibold text-foreground">
+        <h1 className="text-2xl font-semibold text-foreground">
           {t.chat.main.emptyTitle}
         </h1>
-        <p className="max-w-[34rem] text-[15px] leading-relaxed text-muted-foreground">
+        <p className="max-w-[34rem] text-base leading-relaxed text-muted-foreground">
           {t.chat.main.emptyDescription}
         </p>
       </div>
@@ -1031,10 +1031,10 @@ export default function ChatPrincipalWraper({
                 <Icon className="size-4" />
               </span>
               <span className="min-w-0">
-                <span className="block text-[12.5px] font-medium text-foreground">
+                <span className="block text-sm font-medium text-foreground">
                   {title}
                 </span>
-                <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
+                <span className="mt-0.5 block text-[13px] text-muted-foreground">
                   {desc}
                 </span>
               </span>
@@ -1223,8 +1223,8 @@ export default function ChatPrincipalWraper({
             <Conversation className="flex-1 min-h-0 custom-scrollbar">
               <ConversationContent
                 className={cn(
-                  "mx-auto w-full max-w-[96rem] gap-6",
-                  isPanel ? "px-4 py-6" : "px-4 py-6 sm:px-6 xl:px-8",
+                  "mx-auto w-full max-w-[52rem] gap-6",
+                  isPanel ? "px-4 py-6" : "px-4 py-6 sm:px-6",
                 )}
               >
                 {aprobacionesSueltasSection}
@@ -1242,7 +1242,7 @@ export default function ChatPrincipalWraper({
                             attachments={m.attachments}
                             role="user"
                           />
-                          <div className="max-w-[min(80%,56rem)] rounded-2xl rounded-br-sm border border-border bg-card px-3.5 py-2.5 text-[14px] leading-[1.6] break-words whitespace-pre-wrap text-foreground">
+                          <div className="max-w-[min(80%,56rem)] rounded-2xl rounded-br-sm border border-border bg-card px-4 py-2.5 text-base leading-[1.65] break-words whitespace-pre-wrap text-foreground">
                             {m.content}
                           </div>
                           <div className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
@@ -1268,7 +1268,7 @@ export default function ChatPrincipalWraper({
                               attachments={m.attachments}
                               role="assistant"
                             />
-                            <div className="w-full min-w-0 text-[14px] leading-[1.72] text-foreground">
+                            <div className="w-full min-w-0 text-base leading-[1.7] text-foreground">
                               <AssistantSegments
                                 message={m}
                                 copiedId={copiedId}
@@ -1348,7 +1348,7 @@ export default function ChatPrincipalWraper({
                               className="mb-0 w-full"
                             >
                               <ReasoningTrigger
-                                className="w-auto text-[12.5px] text-muted-foreground hover:text-foreground"
+                                className="w-auto text-[13.5px] text-muted-foreground hover:text-foreground"
                                 getThinkingMessage={(streaming) =>
                                   streaming ? (
                                     <Shimmer duration={1}>
@@ -1450,7 +1450,7 @@ export default function ChatPrincipalWraper({
                               ) : segment.text.trim() ? (
                                 <div
                                   key={`seg-text-${idx}`}
-                                  className="w-full min-w-0 text-[14px] leading-[1.72] text-foreground"
+                                  className="w-full min-w-0 text-base leading-[1.7] text-foreground"
                                 >
                                   <div className="prose-cisco relative">
                                     <MessageResponse>
@@ -1465,8 +1465,8 @@ export default function ChatPrincipalWraper({
                               ) : null,
                             )
                           ) : (
-                            <div className="w-full min-w-0 text-[14px] leading-[1.72]">
-                              <Shimmer as="span" className="text-sm">
+                            <div className="w-full min-w-0 text-base leading-[1.7]">
+                              <Shimmer as="span" className="text-base">
                                 {toolsInFlight.some(
                                   (t) => t.status === "running",
                                 )

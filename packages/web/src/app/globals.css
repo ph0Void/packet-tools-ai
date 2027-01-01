@@ -805,8 +805,8 @@
   }
 
   .prose-cisco {
-    font-size: 0.8125rem;
-    line-height: 1.65;
+    font-size: 1rem;
+    line-height: 1.7;
     color: var(--foreground);
   }
 
@@ -825,17 +825,17 @@
   }
 
   .prose-cisco h1 {
-    font-size: 1.0625rem;
+    font-size: 1.3125rem;
     color: oklch(0.44 0.14 252);
   }
 
   .prose-cisco h2 {
-    font-size: 0.9375rem;
+    font-size: 1.1875rem;
     color: oklch(0.48 0.13 252);
   }
 
   .prose-cisco h3 {
-    font-size: 0.875rem;
+    font-size: 1.0625rem;
     color: var(--muted-foreground);
   }
 
@@ -867,7 +867,7 @@
     padding: 0.12em 0.4em;
     border-radius: 4px;
     font-family: var(--font-mono);
-    font-size: 0.78em;
+    font-size: 0.86em;
     border: 1px solid var(--border);
   }
 
@@ -888,7 +888,7 @@
     background: transparent;
     border: none;
     padding: 0;
-    font-size: 0.86em;
+    font-size: 0.875em;
     color: oklch(0.36 0.09 210);
   }
 
@@ -926,7 +926,7 @@
     width: 100%;
     border-collapse: collapse;
     margin: 0.5rem 0;
-    font-size: 0.8rem;
+    font-size: 0.875rem;
   }
 
   .prose-cisco th {
@@ -939,7 +939,7 @@
     font-family: var(--font-mono);
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
   }
 
   .prose-cisco td {

@@ -297,8 +297,8 @@ export function ChatInputComponent({
       <div className="border-t border-border/40 bg-background/80 backdrop-blur-md">
         <div
           className={cn(
-            "mx-auto w-full max-w-[96rem]",
-            compact ? "px-3 py-3" : "px-4 py-3 sm:px-6 sm:py-4 xl:px-8",
+            "mx-auto w-full max-w-[52rem]",
+            compact ? "px-3 py-3" : "px-4 py-3 sm:px-6 sm:py-4",
           )}
         >
         {continuationPending && !isStreaming && (
@@ -361,7 +361,7 @@ export function ChatInputComponent({
                 ref={registrarTextarea}
                 value={texto}
                 placeholder={t.chat.input.placeholder}
-                className="max-h-[180px] min-h-[52px] resize-none bg-transparent px-4 pt-[11px] text-[13.5px] placeholder:text-muted-foreground"
+                className="max-h-[180px] min-h-[52px] resize-none bg-transparent px-4 pt-[12px] text-[15px] leading-relaxed md:text-[15px] placeholder:text-muted-foreground"
                 onChange={manejarCambio}
                 onKeyDown={manejarTecla}
                 onClick={(e) =>
