@@ -515,7 +515,7 @@ function AssistantSegments({
             segment.tool ? (
               <div
                 key={`tool-${segment.tool.id}`}
-                className="my-2 max-w-2xl w-full"
+                className="my-2 w-full"
               >
                 <ToolCardBound tool={segment.tool} chat={chat} />
               </div>
@@ -538,7 +538,7 @@ function AssistantSegments({
           ) : segment.kind === "report" ? (
             <div
               key={`report-${message.id}-${idx}`}
-              className="my-2 w-full max-w-2xl"
+              className="my-2 w-full"
             >
               <ReportCard report={segment.report} />
             </div>
@@ -578,7 +578,7 @@ function AssistantSegments({
               segment.kind === "tool" ? (
                 <div
                   key={`tool-${segment.tool.id}`}
-                  className="my-2 max-w-2xl w-full"
+                  className="my-2 w-full"
                 >
                   <ToolCardBound tool={segment.tool} chat={chat} />
                 </div>
@@ -1221,7 +1221,12 @@ export default function ChatPrincipalWraper({
             </div>
           ) : (
             <Conversation className="flex-1 min-h-0 custom-scrollbar">
-              <ConversationContent className="mx-auto w-full max-w-[52rem] gap-6 px-4 py-6 sm:px-6">
+              <ConversationContent
+                className={cn(
+                  "mx-auto w-full max-w-[96rem] gap-6",
+                  isPanel ? "px-4 py-6" : "px-4 py-6 sm:px-6 xl:px-8",
+                )}
+              >
                 {aprobacionesSueltasSection}
                 {!mounted ? null : (
                   <>
@@ -1237,7 +1242,7 @@ export default function ChatPrincipalWraper({
                             attachments={m.attachments}
                             role="user"
                           />
-                          <div className="max-w-[80%] rounded-2xl rounded-br-sm border border-border bg-card px-3.5 py-2.5 text-[14px] leading-[1.6] break-words whitespace-pre-wrap text-foreground">
+                          <div className="max-w-[min(80%,56rem)] rounded-2xl rounded-br-sm border border-border bg-card px-3.5 py-2.5 text-[14px] leading-[1.6] break-words whitespace-pre-wrap text-foreground">
                             {m.content}
                           </div>
                           <div className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
@@ -1412,7 +1417,7 @@ export default function ChatPrincipalWraper({
                               segment.kind === "tool" ? (
                                 <div
                                   key={`seg-tool-${segment.tool.id}`}
-                                  className="my-1 w-full max-w-2xl"
+                                  className="my-1 w-full"
                                 >
                                   <ToolCardBound
                                     tool={segment.tool}
@@ -1438,7 +1443,7 @@ export default function ChatPrincipalWraper({
                               ) : segment.kind === "report" ? (
                                 <div
                                   key={`seg-report-${idx}`}
-                                  className="my-1 w-full max-w-2xl"
+                                  className="my-1 w-full"
                                 >
                                   <ReportCard report={segment.report} />
                                 </div>

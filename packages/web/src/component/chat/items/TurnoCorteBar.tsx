@@ -71,7 +71,7 @@ export function TurnoCorteBar({
     <div
       role="status"
       className={cn(
-        "flex w-full max-w-2xl flex-wrap items-center gap-3 rounded-[10px] border px-4 py-2",
+        "flex w-full max-w-full flex-wrap items-center gap-3 rounded-[10px] border px-4 py-2",
         meta.clase,
       )}
     >

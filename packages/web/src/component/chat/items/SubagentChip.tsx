@@ -39,7 +39,7 @@ export function SubagentChip({
   if (subagents.length === 0) return null;
 
   return (
-    <div className={cn("flex w-full max-w-2xl flex-col", className)}>
+    <div className={cn("flex w-full max-w-full flex-col", className)}>
       {subagents.map((sub) => {
         const enCurso = !sub.summary;
         const abierto = expandido === sub.name;

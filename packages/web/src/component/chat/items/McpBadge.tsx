@@ -60,7 +60,7 @@ export function McpBadge({
   return (
     <TooltipProvider>
       <div
-        className={cn("flex w-full max-w-2xl flex-wrap items-center gap-1.5", className)}
+        className={cn("flex w-full max-w-full flex-wrap items-center gap-1.5", className)}
         aria-label={t.chat.mcp.selectorTitle}
       >
         {servers.map((server) => {

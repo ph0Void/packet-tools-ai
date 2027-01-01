@@ -47,7 +47,7 @@ export function StandaloneApprovalCard({
   return (
     <div
       className={cn(
-        "w-full max-w-2xl overflow-hidden rounded-[10px] border bg-card",
+        "w-full max-w-full overflow-hidden rounded-[10px] border bg-card",
         peligroso
           ? "border-destructive/40 bg-destructive/5"
           : "border-warning/40 bg-warning/5",

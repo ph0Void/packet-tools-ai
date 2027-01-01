@@ -100,7 +100,7 @@ export function PlanOpciones({
   return (
     <div
       className={cn(
-        "w-full max-w-2xl overflow-hidden rounded-[10px] border border-border bg-card",
+        "w-full max-w-full overflow-hidden rounded-[10px] border border-border bg-card",
         bloqueado && "opacity-70",
         className,
       )}

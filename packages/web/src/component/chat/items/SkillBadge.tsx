@@ -31,7 +31,7 @@ export function SkillBadge({
 
   if (skill) {
     return (
-      <div className={cn("relative grid w-full max-w-2xl grid-cols-[22px_minmax(0,1fr)] gap-x-3 py-[5px]", className)}>
+      <div className={cn("relative grid w-full max-w-full grid-cols-[22px_minmax(0,1fr)] gap-x-3 py-[5px]", className)}>
         <span className="absolute top-0 bottom-0 left-[10.5px] w-px bg-border" aria-hidden="true" />
         <span className="relative z-[1] grid h-[22px] w-[22px] place-items-center">
           <i className="grid h-[15px] w-[15px] place-items-center rounded-full border border-primary/40 bg-card text-primary">
@@ -51,7 +51,7 @@ export function SkillBadge({
 
   if (recienCargada) {
     return (
-      <div className={cn("relative grid w-full max-w-2xl grid-cols-[22px_minmax(0,1fr)] gap-x-3 py-[5px]", className)}>
+      <div className={cn("relative grid w-full max-w-full grid-cols-[22px_minmax(0,1fr)] gap-x-3 py-[5px]", className)}>
         <span className="absolute top-0 bottom-0 left-[10.5px] w-px bg-border" aria-hidden="true" />
         <span className="relative z-[1] grid h-[22px] w-[22px] place-items-center">
           <i className="grid h-[15px] w-[15px] place-items-center rounded-full border border-success/40 bg-success/10 text-success">
