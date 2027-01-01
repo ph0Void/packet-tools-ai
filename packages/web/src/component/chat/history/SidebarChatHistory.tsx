@@ -160,7 +160,7 @@ export default function SidebarChatHistory({
               onNavegar?.();
             }}
           >
-            <Plus className="size-4 shrink-0" />
+            <Plus className="size-[1.125rem] shrink-0" />
             <span className="truncate">{t.chat.history.newChat}</span>
           </Button>
         </div>
@@ -168,21 +168,21 @@ export default function SidebarChatHistory({
         {chats.length > 3 && (
           <div className="px-3">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t.chat.history.searchPlaceholder}
-                className="h-8 rounded-lg border-border/50 bg-muted/40 pl-8 pr-7 text-xs focus-visible:ring-1"
+                className="h-8 rounded-lg border-border/50 bg-muted/40 pl-8 pr-8 text-xs focus-visible:ring-1"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
                   aria-label={t.chat.history.clearSearch}
-                  className="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="absolute right-1 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <X className="size-3" />
+                  <X className="size-3.5" />
                 </button>
               )}
             </div>
@@ -202,7 +202,7 @@ export default function SidebarChatHistory({
               {[0, 1, 2].map((n) => (
                 <div
                   key={n}
-                  className="mx-2 h-10 animate-pulse rounded-lg bg-muted/60"
+                  className="mx-2 h-12 animate-pulse rounded-lg bg-muted/60"
                 />
               ))}
             </div>
@@ -260,17 +260,17 @@ export default function SidebarChatHistory({
                               selectChat(session.id);
                               onNavegar?.();
                             }}
-                            className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-lg py-2 pl-3 pr-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-lg py-2 pl-3 pr-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <span
                               className={cn(
-                                "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border bg-background/60 text-muted-foreground transition-colors",
+                                "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border bg-background/60 text-muted-foreground transition-colors",
                                 isActive
                                   ? "border-primary/25 bg-primary/10 text-primary"
                                   : "border-border/60",
                               )}
                             >
-                              <MessageSquare className="size-3" />
+                              <MessageSquare className="size-4" />
                             </span>
                             <span className="min-w-0 flex-1">
                               <span
@@ -307,9 +307,9 @@ export default function SidebarChatHistory({
                                     setDeleteTarget(session.id);
                                   }}
                                   aria-label={t.chat.history.deleteAria}
-                                  className="my-auto mr-1.5 flex size-7 shrink-0 cursor-pointer items-center justify-center self-center rounded-md text-muted-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  className="my-auto mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center self-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
-                                  <Trash2 className="size-3.5" />
+                                  <Trash2 className="size-4" />
                                 </button>
                               </TooltipTrigger>
                               <TooltipContent side="right" className="text-xs">

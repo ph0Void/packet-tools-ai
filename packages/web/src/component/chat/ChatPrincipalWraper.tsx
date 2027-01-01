@@ -1085,12 +1085,12 @@ export default function ChatPrincipalWraper({
                   <Button
                     id="btn-collapse-sidebar"
                     variant="ghost"
-                    size="icon-xs"
+                    size="icon"
                     aria-label={t.chat.main.collapseHistory}
-                    className="text-muted-foreground hover:text-foreground"
+                    className="size-8 text-muted-foreground hover:text-foreground"
                     onClick={() => setIsCollapsed(true)}
                   >
-                    <PanelLeftClose className="size-3.5" />
+                    <PanelLeftClose className="size-4" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>{t.chat.main.collapseHistory}</TooltipContent>
@@ -1115,7 +1115,7 @@ export default function ChatPrincipalWraper({
                     className="shrink-0 text-muted-foreground hover:text-foreground"
                     onClick={() => setIsCollapsed(false)}
                   >
-                    <PanelLeftOpen className="size-4" />
+                    <PanelLeftOpen className="size-[1.125rem]" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>{t.chat.main.showHistory}</TooltipContent>
@@ -1133,7 +1133,7 @@ export default function ChatPrincipalWraper({
               )}
               onClick={() => setMobileHistoryOpen(true)}
             >
-              <History className="size-4" />
+              <History className="size-[1.125rem]" />
             </Button>
 
             <p
