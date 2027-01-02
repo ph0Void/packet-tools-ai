@@ -2,6 +2,15 @@
 
 Release notes for Packet Tools AI, newest first.
 
+## v1.4.6
+
+All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.6.
+
+- **Containerlab deploy recovery**: `containerlab deploy` now detects stopped/stale containers belonging to the lab before deploying and automatically passes `--reconfigure`, with a single retry on stale-container runner failures (`container "..." exited`, `network namespace is not available`, `cannot be reconciled`, `cannot exec a command`). Transient states, other labs' containers, `TIMEOUT` and unrelated errors never trigger reconfiguration; inspect failures are logged to the operation console without blocking the deploy. The UI "Redesplegar" button also forces `reconfigure: true`.
+- **Node context menu lifecycle actions**: right-clicking a node now offers `Iniciar`, `Detener`, `Reiniciar`, `Eliminar del esquema` (ADMIN/STAFF), `Abrir consola` and `Copiar IP de gestión` in that order, while the side panel keeps all options.
+- **Containerlab console log deduplication**: Socket.IO replayed log lines are merged by `id` and sorted chronologically by `at`, eliminating React duplicate-key warnings and keeping the console in order when loading API snapshots alongside newer socket lines.
+- **Tests and checks**: 9 new backend tests for stale-container recovery and 16 new web checks for log merging; targeted backend suites, web logic checks, lint, typecheck, build and browser E2E all pass.
+
 ## v1.4.5
 
 All packages (`root`, `server`, `web`, `mcp`, `app`, `desktop`) share version 1.4.5.

@@ -1,6 +1,6 @@
 {
   "name": "@package/desktop",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "description": "Version Desktop de Packet Tools",
   "homepage": "https://packet-tools-ai.vercel.app",
   "main": "main.js",
