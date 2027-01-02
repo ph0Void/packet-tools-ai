@@ -42,6 +42,8 @@ class FakeRunner implements ContainerlabRunner {
 
   saveFails = false;
 
+  deployResults: Array<{ code?: number; timedOut?: boolean; stderr?: string }> = [];
+
   private readonly mtimes = new Map<string, number>();
 
   async run(bin: string, args: string[], options?: RunOptions): Promise<RunResult> {
@@ -88,6 +90,15 @@ class FakeRunner implements ContainerlabRunner {
       if (this.saveGate) await this.saveGate;
     }
     if (args[0] === "deploy" && this.streamGate) await this.streamGate;
+    if (args[0] === "deploy" && this.deployResults.length > 0) {
+      const resultado = this.deployResults.shift() ?? {};
+      return {
+        stdout: "",
+        stderr: resultado.stderr ?? "",
+        code: resultado.code ?? 0,
+        timedOut: resultado.timedOut ?? false,
+      };
+    }
     return { stdout: "", stderr: "", code: 0, timedOut: false };
   }
 
@@ -1097,5 +1108,181 @@ describe("ContainerlabService.pingNode y pullImage", () => {
     expect(resultado.image).toBe("ghcr.io/nokia/srlinux:latest");
     const pull = runner.runs.find((llamada) => llamada.args[0] === "pull");
     expect(pull?.options?.timeoutMs).toBe(300_000);
+  });
+});
+
+describe("ContainerlabService deploy con contenedores obsoletos", () => {
+  function deploys(runner: FakeRunner): string[][] {
+    return runner.streamRuns
+      .filter((llamada) => llamada.args[0] === "deploy")
+      .map((llamada) => llamada.args);
+  }
+
+  it("activa --reconfigure automáticamente si inspect devuelve un nodo detenido", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = conContenedor("exited");
+
+    await servicio.deploy(ACTOR, "lab", {});
+    const terminada = await servicio.waitOperation("lab", 5_000);
+
+    expect(terminada.status).toBe("succeeded");
+    const llamadas = deploys(runner);
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0]).toContain("--reconfigure");
+    expect(terminada.lines.some((linea) => /--reconfigure/.test(linea.line))).toBe(true);
+  });
+
+  it("reintenta una sola vez con --reconfigure ante el error de contenedor obsoleto", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = conContenedor("running");
+    runner.deployResults = [
+      {
+        code: 1,
+        stderr:
+          'container "clab-lab-a" exited; container output: ... Desired endpoint a:eth1 cannot be reconciled: node "a": cannot exec a command, container network namespace is not available (status=Stopped)',
+      },
+    ];
+
+    await servicio.deploy(ACTOR, "lab", {});
+    const terminada = await servicio.waitOperation("lab", 5_000);
+
+    expect(terminada.status).toBe("succeeded");
+    const llamadas = deploys(runner);
+    expect(llamadas).toHaveLength(2);
+    expect(llamadas[0]).not.toContain("--reconfigure");
+    expect(llamadas[1]).toContain("--reconfigure");
+  });
+
+  it("no activa --reconfigure ante estados transitorios", async () => {
+    for (const estado of ["starting", "paused", "unknown", "destroying"]) {
+      const runner = new FakeRunner();
+      const servicio = servicioCon(runner);
+      runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+      runner.inspectAll.lab = [{ container_name: "clab-lab-a", state: estado }];
+
+      await servicio.deploy(ACTOR, "lab", {});
+      const terminada = await servicio.waitOperation("lab", 5_000);
+
+      expect(terminada.status, estado).toBe("succeeded");
+      const llamadas = deploys(runner);
+      expect(llamadas, estado).toHaveLength(1);
+      expect(llamadas[0], estado).not.toContain("--reconfigure");
+    }
+  });
+
+  it("no dispara --reconfigure por un contenedor detenido de otro laboratorio", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = [{ container_name: "clab-otro-a", state: "exited" }];
+
+    await servicio.deploy(ACTOR, "lab", {});
+    const terminada = await servicio.waitOperation("lab", 5_000);
+
+    expect(terminada.status).toBe("succeeded");
+    const llamadas = deploys(runner);
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0]).not.toContain("--reconfigure");
+  });
+
+  it("registra una línea system si el inspect previo falla y no aborta el despliegue", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    const spy = vi
+      .spyOn(ContainerlabClient.prototype, "inspectLab")
+      .mockRejectedValueOnce(new Error("inspect roto"));
+
+    try {
+      await servicio.deploy(ACTOR, "lab", {});
+      const terminada = await servicio.waitOperation("lab", 5_000);
+
+      expect(terminada.status).toBe("succeeded");
+      expect(
+        terminada.lines.some(
+          (linea) =>
+            linea.stream === "system" && /No se pudo consultar el estado/.test(linea.line),
+        ),
+      ).toBe(true);
+      expect(deploys(runner)).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("no reintenta ante TIMEOUT aunque el stderr parezca contenedor obsoleto", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = conContenedor("running");
+    runner.deployResults = [
+      { timedOut: true, stderr: 'container "clab-lab-a" exited' },
+    ];
+
+    await servicio.deploy(ACTOR, "lab", {});
+    const terminada = await servicio.waitOperation("lab", 5_000);
+
+    expect(terminada.status).toBe("failed");
+    const llamadas = deploys(runner);
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0]).not.toContain("--reconfigure");
+  });
+
+  it("no reintenta ante errores RUNNER no relacionados (bridge ya existe, OOM)", async () => {
+    for (const stderr of [
+      'Error response from daemon: network with name clab already exists',
+      'failed to start container "clab-lab-a": OOMKilled',
+      "process exited with status 1",
+    ]) {
+      const runner = new FakeRunner();
+      const servicio = servicioCon(runner);
+      runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+      runner.inspectAll.lab = conContenedor("running");
+      runner.deployResults = [{ code: 1, stderr }];
+
+      await servicio.deploy(ACTOR, "lab", {});
+      const terminada = await servicio.waitOperation("lab", 5_000);
+
+      expect(terminada.status, stderr).toBe("failed");
+      const llamadas = deploys(runner);
+      expect(llamadas, stderr).toHaveLength(1);
+      expect(llamadas[0], stderr).not.toContain("--reconfigure");
+    }
+  });
+
+  it("no reintenta si ya se pidió reconfigure", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = conContenedor("running");
+    runner.deployResults = [{ code: 1, stderr: 'container "clab-lab-a" exited' }];
+
+    await servicio.deploy(ACTOR, "lab", { reconfigure: true });
+    const terminada = await servicio.waitOperation("lab", 5_000);
+
+    expect(terminada.status).toBe("failed");
+    const llamadas = deploys(runner);
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0]).toContain("--reconfigure");
+  });
+
+  it("no reintenta ante un error no relacionado", async () => {
+    const runner = new FakeRunner();
+    const servicio = servicioCon(runner);
+    runner.files.set(`${rootLocal()}/lab.clab.yml`, LAB_PLAIN);
+    runner.inspectAll.lab = conContenedor("running");
+    runner.deployResults = [{ code: 1, stderr: "dial unix /var/run/docker.sock: connect: no such file" }];
+
+    await servicio.deploy(ACTOR, "lab", {});
+    const terminada = await servicio.waitOperation("lab", 5_000);
+
+    expect(terminada.status).toBe("failed");
+    const llamadas = deploys(runner);
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0]).not.toContain("--reconfigure");
   });
 });

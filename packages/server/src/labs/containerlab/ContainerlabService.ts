@@ -63,6 +63,14 @@ import {
 const MAX_YAML_BYTES = 1024 * 1024;
 const PREFIJO_INVENTARIO = "CLAB · ";
 const ARCHIVO_HASHES = ".deployed-hashes.json";
+const PATRON_ERROR_CONTENEDOR_OBSOLETO =
+  /container "[^"]+" exited|network namespace is not available|cannot be reconciled|cannot exec a command/i;
+
+function esErrorDeContenedorObsoleto(error: unknown): boolean {
+  if (!(error instanceof ContainerlabError)) return false;
+  if (error.code !== "RUNNER") return false;
+  return PATRON_ERROR_CONTENEDOR_OBSOLETO.test(`${error.message}\n${error.detail ?? ""}`);
+}
 
 function prefijoInventario(lab: string): string {
   return `${PREFIJO_INVENTARIO}${lab} · `;
@@ -1185,6 +1193,41 @@ export class ContainerlabService {
     });
   }
 
+  private async contenedoresDetenidos(
+    client: ContainerlabClient,
+    labName: string,
+    topology: ParsedTopology,
+    operation: OperationState,
+  ): Promise<string[]> {
+    try {
+      const status = await client.inspectLab(labName);
+      const nombres = new Set(topology.nodes.map((nodo) => nodo.name));
+      const contenedoresEsperados = new Set(
+        [...nombres].map((nombre) => nombreContenedor(labName, nombre)),
+      );
+      const obsoletos: string[] = [];
+      for (const nodo of status.nodes) {
+        // Solo un contenedor realmente detenido es obsoleto: los estados transitorios
+        // (`starting`, `paused`, `destroying`, `unknown`) no deben forzar `--reconfigure`.
+        if (nodo.state !== "stopped") continue;
+        // Pertenencia exacta a este laboratorio: `clab-<lab>-<nodo>` o el nombre corto
+        // literal; cualquier contenedor de otro laboratorio queda fuera.
+        const pertenece =
+          contenedoresEsperados.has(nodo.containerName) || nombres.has(nodo.containerName);
+        if (pertenece) obsoletos.push(nodo.containerName || nodo.name);
+      }
+      return obsoletos;
+    } catch (error) {
+      // Un inspect fallido nunca debe impedir el despliegue, pero debe quedar visible.
+      this.registrarLinea(
+        operation,
+        `No se pudo consultar el estado del laboratorio antes del despliegue: ${mensajeDeError(error)}`,
+        "system",
+      );
+      return [];
+    }
+  }
+
   private async procesoDeploy(
     actor: ContainerlabActor,
     name: string,
@@ -1196,18 +1239,45 @@ export class ContainerlabService {
   ): Promise<void> {
     const client = await this.cliente();
     const runner = await this.runner();
+    let reconfigure = options.reconfigure === true;
+    const onLine = (line: string, stream: LogStream): void =>
+      this.registrarLinea(operation, line, stream);
     try {
       this.actualizarOperacion(operation, "running", null);
-      await client.deploy(file, {
-        reconfigure: options.reconfigure === true,
-        onLine: (line, stream) => this.registrarLinea(operation, line, stream),
-      });
+      if (!reconfigure) {
+        const obsoletos = await this.contenedoresDetenidos(
+          client,
+          topology.name || name,
+          topology,
+          operation,
+        );
+        if (obsoletos.length > 0) {
+          reconfigure = true;
+          this.registrarLinea(
+            operation,
+            `Se detectaron contenedores detenidos u obsoletos (${obsoletos.join(", ")}); se reconfigurará el laboratorio con --reconfigure.`,
+            "system",
+          );
+        }
+      }
+      try {
+        await client.deploy(file, { reconfigure, onLine });
+      } catch (error) {
+        if (reconfigure || !esErrorDeContenedorObsoleto(error)) throw error;
+        reconfigure = true;
+        this.registrarLinea(
+          operation,
+          "El despliegue falló por contenedores existentes en mal estado; se reintenta una vez con --reconfigure.",
+          "system",
+        );
+        await client.deploy(file, { reconfigure, onLine });
+      }
       this.deployedHashes.set(name, sha256(yaml));
       await this.guardarHashes(runner);
       this.actualizarOperacion(operation, "succeeded", null);
       await this.auditar(actor, "deploy", name, {
         file,
-        reconfigure: options.reconfigure === true,
+        reconfigure,
         nodes: topology.nodes.length,
       });
       if (envConfig.CONTAINERLAB_SYNC_INVENTORY) {

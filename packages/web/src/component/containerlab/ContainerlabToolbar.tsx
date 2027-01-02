@@ -251,7 +251,9 @@ export default function ContainerlabToolbar({
         <Button
           size="sm"
           className="h-8"
-          onClick={() => void deploy(undefined, t.containerlab.toasts.deployed)}
+          onClick={() =>
+            void deploy(enMarcha ? { reconfigure: true } : undefined, t.containerlab.toasts.deployed)
+          }
           disabled={!puedeOperar || isDirty || !sinErrores}
           title={motivo || undefined}
         >

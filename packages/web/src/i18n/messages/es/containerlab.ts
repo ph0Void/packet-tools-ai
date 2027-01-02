@@ -352,12 +352,12 @@ const containerlab = {
       "Analiza el laboratorio {lab} de Containerlab. Nodo: {node} (kind {kind}, IP {ip}, estado {status}). Contexto del YAML (recortado):\n```yaml\n{yaml}\n```\n¿Qué debo revisar y qué comandos uso para diagnosticarlo?",
   },
   menu: {
-    copyIp: "Copiar IP de gestión",
-    console: "Abrir consola",
-    logs: "Ver registros",
-    saveConfig: "Guardar configuración",
-    askAi: "Consultar IA",
+    start: "Iniciar",
+    stop: "Detener",
+    restart: "Reiniciar",
     removeFromSchema: "Eliminar del esquema",
+    console: "Abrir consola",
+    copyIp: "Copiar IP de gestión",
   },
 };
 

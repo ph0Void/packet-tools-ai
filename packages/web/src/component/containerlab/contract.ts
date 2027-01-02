@@ -171,6 +171,48 @@ export function normalizarLineaLog(valor: unknown): LabLogLine {
   };
 }
 
+// Tope por defecto de líneas de la consola (el mismo que tenía el store).
+export const MAX_LOGS = 800;
+
+// Fusiona líneas sin duplicar ids: una línea repetida (p. ej. el replay del
+// socket tras cargar el detalle) conserva su última aparición y su contenido
+// más reciente. El resultado se ordena cronológicamente por `at`; si la fecha
+// falta, no se puede interpretar o se repite, manda el orden de entrada. Así,
+// un snapshot de la API más antiguo fusionado tras líneas de socket recientes
+// (loadLogs) no queda detrás de las líneas nuevas solo por ir como entrante.
+export function fusionarLogs(
+  actuales: LabLogLine[],
+  entrantes: LabLogLine[] | LabLogLine,
+  maximo: number = MAX_LOGS,
+): LabLogLine[] {
+  const combinadas = [
+    ...(Array.isArray(actuales) ? actuales : []),
+    ...(Array.isArray(entrantes) ? entrantes : entrantes ? [entrantes] : []),
+  ];
+  const ultimaPosicion = new Map<string, number>();
+  combinadas.forEach((linea, indice) => {
+    if (linea?.id) ultimaPosicion.set(linea.id, indice);
+  });
+  const fusionadas = combinadas.filter(
+    (linea, indice) => !linea?.id || ultimaPosicion.get(linea.id) === indice,
+  );
+  const decoradas = fusionadas.map((linea, indice) => ({
+    linea,
+    indice,
+    tiempo: Date.parse(linea?.at ?? ""),
+  }));
+  decoradas.sort((a, b) => {
+    if (Number.isFinite(a.tiempo) && Number.isFinite(b.tiempo) && a.tiempo !== b.tiempo) {
+      return a.tiempo - b.tiempo;
+    }
+    return a.indice - b.indice;
+  });
+  const ordenadas = decoradas.map((decorada) => decorada.linea);
+  const limite = Math.floor(maximo);
+  if (!Number.isFinite(limite) || limite <= 0) return [];
+  return ordenadas.length > limite ? ordenadas.slice(-limite) : ordenadas;
+}
+
 export function normalizarLabDetail(valor: unknown): LabDetail {
   const datos = obj(valor);
   const anidado = obj(datos.lab);

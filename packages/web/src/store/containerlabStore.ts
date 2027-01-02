@@ -49,6 +49,7 @@ import {
 import {
   estadoDesdeDatos,
   finalizarEnvioPosiciones,
+  fusionarLogs,
   iniciarEnvioPosiciones,
   normalizarLabDetail,
   normalizarLineaLog,
@@ -79,7 +80,6 @@ export interface TerminalSession {
 }
 
 const ACTIVE_KEY = "pt-containerlab-active";
-const MAX_LOGS = 800;
 const MAX_EVENTOS_TERMINAL = 400;
 
 let temporizadorParseo: ReturnType<typeof setTimeout> | null = null;
@@ -317,7 +317,7 @@ export const useContainerlabStore = create<ContainerlabState>()((set, get) => ({
         runtime,
         socketStatus: estado,
         operation: detalle.operation ?? null,
-        logs: Array.isArray(detalle.logs) ? detalle.logs : [],
+        logs: fusionarLogs([], Array.isArray(detalle.logs) ? detalle.logs : []),
         needsRedeploy: detalle.lab.needsRedeploy ?? false,
         isDirty: false,
         ...vista,
@@ -700,7 +700,8 @@ export const useContainerlabStore = create<ContainerlabState>()((set, get) => ({
     try {
       const lineas = await getLogs(laboratorio, tail);
       if (!respuestaVigente(get().activeLab, laboratorio)) return;
-      set({ logs: lineas.map(normalizarLineaLog) });
+      const normalizadas = lineas.map(normalizarLineaLog);
+      set((estado) => ({ logs: fusionarLogs(estado.logs, normalizadas) }));
     } catch (error) {
       if (!respuestaVigente(get().activeLab, laboratorio)) return;
       notifyError(mensajeError(error));
@@ -741,7 +742,7 @@ export const useContainerlabStore = create<ContainerlabState>()((set, get) => ({
     if (lab !== get().activeLab) return;
     const normalizada = normalizarLineaLog(line);
     set((estado) => ({
-      logs: [...estado.logs.slice(-(MAX_LOGS - 1)), normalizada],
+      logs: fusionarLogs(estado.logs, normalizada),
     }));
   },
 

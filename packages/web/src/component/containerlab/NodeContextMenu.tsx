@@ -4,9 +4,9 @@ import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   Copy,
-  FileText,
-  Save,
-  Sparkles,
+  Play,
+  RotateCcw,
+  Square,
   TerminalSquare,
   Trash2,
   type LucideIcon,
@@ -36,6 +36,7 @@ interface NodeContextMenuProps {
 export default function NodeContextMenu({ target, actions, onClose }: NodeContextMenuProps) {
   const t = useT();
   const removeNode = useContainerlabStore((s) => s.removeNode);
+  const nodeAction = useContainerlabStore((s) => s.nodeAction);
   const busy = useContainerlabStore((s) => s.busy);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -62,37 +63,31 @@ export default function NodeContextMenu({ target, actions, onClose }: NodeContex
     deshabilitada?: boolean;
   }> = [
     {
-      clave: "ip",
-      icono: Copy,
-      etiqueta: t.containerlab.menu.copyIp,
-      accion: () => actions.onCopyIp(target.ip),
-      deshabilitada: target.ip === "—",
+      clave: "start",
+      icono: Play,
+      etiqueta: t.containerlab.menu.start,
+      accion: () => {
+        void nodeAction(target.nodo.name, "start", t.containerlab.toasts.started);
+      },
+      deshabilitada: !actions.canOperate || busy !== null,
     },
     {
-      clave: "console",
-      icono: TerminalSquare,
-      etiqueta: t.containerlab.menu.console,
-      accion: () => actions.onConsole(target.nodo),
-      deshabilitada: !actions.canOperate,
+      clave: "stop",
+      icono: Square,
+      etiqueta: t.containerlab.menu.stop,
+      accion: () => {
+        void nodeAction(target.nodo.name, "stop", t.containerlab.toasts.stopped);
+      },
+      deshabilitada: !actions.canOperate || busy !== null,
     },
     {
-      clave: "logs",
-      icono: FileText,
-      etiqueta: t.containerlab.menu.logs,
-      accion: () => actions.onLogs(target.nodo),
-    },
-    {
-      clave: "save",
-      icono: Save,
-      etiqueta: t.containerlab.menu.saveConfig,
-      accion: () => actions.onSaveConfig(target.nodo),
-      deshabilitada: !actions.canOperate,
-    },
-    {
-      clave: "ai",
-      icono: Sparkles,
-      etiqueta: t.containerlab.menu.askAi,
-      accion: () => actions.onAskAi(target.nodo),
+      clave: "restart",
+      icono: RotateCcw,
+      etiqueta: t.containerlab.menu.restart,
+      accion: () => {
+        void nodeAction(target.nodo.name, "restart", t.containerlab.toasts.restarted);
+      },
+      deshabilitada: !actions.canOperate || busy !== null,
     },
     ...(actions.canManage
       ? [
@@ -123,6 +118,20 @@ export default function NodeContextMenu({ target, actions, onClose }: NodeContex
           },
         ]
       : []),
+    {
+      clave: "console",
+      icono: TerminalSquare,
+      etiqueta: t.containerlab.menu.console,
+      accion: () => actions.onConsole(target.nodo),
+      deshabilitada: !actions.canOperate,
+    },
+    {
+      clave: "ip",
+      icono: Copy,
+      etiqueta: t.containerlab.menu.copyIp,
+      accion: () => actions.onCopyIp(target.ip),
+      deshabilitada: target.ip === "—",
+    },
   ];
 
   if (typeof document === "undefined") return null;

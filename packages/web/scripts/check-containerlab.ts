@@ -34,8 +34,10 @@ import {
 import { useContainerlabLayoutStore } from "../src/store/containerlabLayoutStore";
 import { useContainerlabStore } from "../src/store/containerlabStore";
 import {
+  MAX_LOGS,
   estadoDesdeDatos,
   finalizarEnvioPosiciones,
+  fusionarLogs,
   iniciarEnvioPosiciones,
   normalizarCapabilities,
   normalizarImpairments,
@@ -46,7 +48,7 @@ import {
   operacionTerminada,
   respuestaVigente,
 } from "../src/component/containerlab/contract";
-import type { LabRuntimeStatus } from "../src/service/client/ContainerlabService";
+import type { LabLogLine, LabRuntimeStatus } from "../src/service/client/ContainerlabService";
 
 let failures = 0;
 let total = 0;
@@ -744,6 +746,153 @@ check(
 const idLog1 = normalizarLineaLog({}).id;
 const idLog2 = normalizarLineaLog({}).id;
 check("ids sintéticos de log no se repiten", idLog1 !== idLog2, `${idLog1} / ${idLog2}`);
+
+section("fusionarLogs: deduplica por id (replay del socket y recarga)");
+
+const lineaLog = (id: string, text = id, at = "2026-12-06T10:00:00Z"): LabLogLine => ({
+  id,
+  at,
+  stream: "info",
+  text,
+});
+const idsDe = (lineas: LabLogLine[]) => lineas.map((l) => l.id).join(",");
+
+const replay = fusionarLogs(
+  [lineaLog("a"), lineaLog("b"), lineaLog("c")],
+  lineaLog("b", "b actualizada"),
+);
+check(
+  "replay de una línea ya presente no la duplica y la deja en su última posición",
+  replay.length === 3 && idsDe(replay) === "a,c,b" && replay[2]?.text === "b actualizada",
+  JSON.stringify(replay),
+);
+check(
+  "entrante en array deduplica también dentro del propio array",
+  idsDe(fusionarLogs([lineaLog("a")], [lineaLog("b"), lineaLog("b", "b2"), lineaLog("c")])) ===
+    "a,b,c" &&
+    fusionarLogs([lineaLog("a")], [lineaLog("b"), lineaLog("b", "b2"), lineaLog("c")])[1]?.text ===
+      "b2",
+);
+check(
+  "duplicados ya presentes en las actuales se eliminan al fusionar",
+  idsDe(fusionarLogs([lineaLog("a"), lineaLog("b"), lineaLog("a", "a2")], [])) === "b,a",
+);
+check(
+  "sin duplicados conserva el orden cronológico de entrada",
+  idsDe(fusionarLogs([lineaLog("a"), lineaLog("b")], [lineaLog("c"), lineaLog("d")])) ===
+    "a,b,c,d",
+);
+check(
+  "una línea sola y en array fusionan igual",
+  idsDe(fusionarLogs([lineaLog("a")], lineaLog("b"))) ===
+    idsDe(fusionarLogs([lineaLog("a")], [lineaLog("b")])),
+);
+check(
+  "líneas sin id no se deduplican entre sí",
+  fusionarLogs([lineaLog("")], [lineaLog("")]).length === 2,
+);
+check(
+  "el tope explícito conserva solo las últimas líneas",
+  idsDe(
+    fusionarLogs(
+      [lineaLog("1"), lineaLog("2"), lineaLog("3"), lineaLog("4"), lineaLog("5")],
+      lineaLog("6"),
+      3,
+    ),
+  ) === "4,5,6",
+);
+const sobresaturado = fusionarLogs(
+  [],
+  Array.from({ length: MAX_LOGS + 25 }, (_, i) => lineaLog(`id-${i}`)),
+);
+check(
+  "el tope por defecto es MAX_LOGS y descarta las más antiguas",
+  sobresaturado.length === MAX_LOGS && sobresaturado[0]?.id === "id-25",
+  `len=${sobresaturado.length} first=${sobresaturado[0]?.id}`,
+);
+
+const T1 = "2026-12-06T10:00:01Z";
+const T2 = "2026-12-06T10:00:02Z";
+const T3 = "2026-12-06T10:00:03Z";
+// Caso del rechazo: loadLogs fusiona estado.logs (socket, T2..T3) con el
+// snapshot de la API (entrante, T1). Sin ordenar por `at`, T1 quedaba tras T3.
+check(
+  "snapshot de API más antiguo que el socket no invierte el orden cronológico",
+  idsDe(
+    fusionarLogs(
+      [lineaLog("sock-t2", "sock-t2", T2), lineaLog("sock-t3", "sock-t3", T3)],
+      [lineaLog("api-t1", "api-t1", T1)],
+    ),
+  ) === "api-t1,sock-t2,sock-t3",
+  idsDe(
+    fusionarLogs(
+      [lineaLog("sock-t2", "sock-t2", T2), lineaLog("sock-t3", "sock-t3", T3)],
+      [lineaLog("api-t1", "api-t1", T1)],
+    ),
+  ),
+);
+check(
+  "mismo `at` conserva el orden de entrada (desempate estable)",
+  idsDe(
+    fusionarLogs(
+      [lineaLog("a", "a", T2)],
+      [lineaLog("b", "b", T2), lineaLog("c", "c", T1)],
+    ),
+  ) === "c,a,b",
+);
+check(
+  "`at` ausente o inválido no reordena: manda el orden de entrada",
+  idsDe(
+    fusionarLogs(
+      [lineaLog("a", "a", ""), lineaLog("b", "b", "no-es-fecha")],
+      [lineaLog("c", "c", "")],
+    ),
+  ) === "a,b,c",
+);
+check(
+  "el tope se aplica tras ordenar: conserva las líneas más recientes",
+  idsDe(
+    fusionarLogs(
+      [lineaLog("sock-t3", "sock-t3", T3)],
+      [lineaLog("api-t1", "api-t1", T1), lineaLog("api-t2", "api-t2", T2)],
+      2,
+    ),
+  ) === "api-t2,sock-t3",
+);
+
+useContainerlabStore.setState({
+  activeLab: "demo-fusion",
+  logs: [lineaLog("a"), lineaLog("b")],
+});
+useContainerlabStore.getState().applySocketLog("demo-fusion", {
+  id: "a",
+  at: "2026-12-06T10:00:00Z",
+  stream: "info",
+  text: "a repetida por socket",
+});
+const trasReplay = useContainerlabStore.getState().logs;
+check(
+  "applySocketLog no duplica la línea reproducida por el socket",
+  trasReplay.length === 2 && idsDe(trasReplay) === "b,a",
+  JSON.stringify(trasReplay),
+);
+useContainerlabStore.getState().applySocketLog(
+  "demo-fusion",
+  lineaLog("vieja", "vieja", "2026-12-06T09:59:59Z"),
+);
+check(
+  "applySocketLog con `at` más antiguo se inserta en orden cronológico",
+  idsDe(useContainerlabStore.getState().logs) === "vieja,b,a",
+  idsDe(useContainerlabStore.getState().logs),
+);
+useContainerlabStore.getState().applySocketLog("otro-lab", lineaLog("z"));
+check(
+  "applySocketLog de otro lab se ignora",
+  useContainerlabStore.getState().logs.length === 3,
+);
+useContainerlabStore.getState().clearLogs();
+check("clearLogs deja la consola vacía", useContainerlabStore.getState().logs.length === 0);
+useContainerlabStore.setState({ activeLab: null, logs: [] });
 
 section("layout de paneles");
 
